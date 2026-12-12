@@ -1,0 +1,43 @@
+{
+  "name": "intelligent-ui-web",
+  "version": "0.1.0",
+  "description": "Browser side of the intelligent UI: store, registry, sandbox and the app",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/gen-types.mjs && tsc -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "gen-types": "node scripts/gen-types.mjs",
+    "test": "node --experimental-strip-types --test test/*.test.ts && tsx --test test/*.test.tsx test/mermaid.test.ts",
+    "test:sandbox": "node --experimental-strip-types test/sandbox.spec.mjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@pipecat-ai/client-js": "^1.19.0",
+    "@pipecat-ai/small-webrtc-transport": "^1.12.0",
+    "ajv": "^8.20.0",
+    "echarts": "^6.1.0",
+    "fast-json-patch": "^3.1.3",
+    "katex": "^0.19.1",
+    "leaflet": "^1.9.4",
+    "mermaid": "^12.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
+    "json-schema-to-typescript": "^16.0.0",
+    "playwright": "^1.66.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "private": true
+}

@@ -1,0 +1,40 @@
+import { readSSE } from "./sse.ts";
+import { VisualStore, type Envelope } from "./store.ts";
+
+export type Meta =
+  | { type: "session"; token: string; mode: "claude" | "demo" }
+  | { type: "picked"; visual_id: string; component: string }
+  | { type: "done"; visual_id: string; seq: number }
+  | { type: "none"; reason: string }
+  | { type: "error"; message: string };
+
+export type KindHint = "auto" | "chart" | "table" | "diagram" | "map" | "math" | "widget";
+
+/** Ask the server for a visual for any text. Envelopes go into the store exactly as they
+ *  would from the voice bot; meta events (which component, done, errors) go to onMeta. */
+export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m: Meta) => void,
+                                    onStore: (s: VisualStore) => void = () => {},
+                                    fetchImpl: typeof fetch = fetch): Promise<VisualStore> {
+  let token = "";
+  const store = new VisualStore(
+    () => {},   // the text path has no back channel; a gap just leaves the visual stale
+    async (url) => (await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } })).json() as Promise<Envelope>,
+  );
+  onStore(store);   // subscribe before the first envelope arrives
+  const res = await fetchImpl("/api/visualize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, kind_hint: kindHint }),
+  });
+  if (!res.ok || !res.body) { onMeta({ type: "error", message: `server answered ${res.status}` }); return store; }
+  for await (const { event, data } of readSSE(res.body)) {
+    if (event === "meta") {
+      const m = data as Meta;
+      if (m.type === "session") token = m.token;
+      onMeta(m);
+    } else {
+      await store.receive(data as Envelope);
+    }
+  }
+  return store;
+}

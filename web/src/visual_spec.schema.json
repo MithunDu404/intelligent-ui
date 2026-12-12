@@ -1,0 +1,319 @@
+{
+  "$defs": {
+    "Bar": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "Bar",
+      "type": "object"
+    },
+    "BarChart": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "bar_chart",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "bars": {
+          "items": {
+            "$ref": "#/$defs/Bar"
+          },
+          "title": "Bars",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "unit",
+        "bars"
+      ],
+      "title": "BarChart",
+      "type": "object"
+    },
+    "Column": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "title": "Column",
+      "type": "object"
+    },
+    "Diagram": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "diagram",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "mermaid": {
+          "title": "Mermaid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "mermaid"
+      ],
+      "title": "Diagram",
+      "type": "object"
+    },
+    "LineChart": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "line_chart",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "series": {
+          "items": {
+            "$ref": "#/$defs/Series"
+          },
+          "title": "Series",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "unit",
+        "series"
+      ],
+      "title": "LineChart",
+      "type": "object"
+    },
+    "MapView": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "map",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "markers": {
+          "items": {
+            "$ref": "#/$defs/Marker"
+          },
+          "title": "Markers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "markers"
+      ],
+      "title": "MapView",
+      "type": "object"
+    },
+    "Marker": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "lat": {
+          "title": "Lat",
+          "type": "number"
+        },
+        "lon": {
+          "title": "Lon",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "lat",
+        "lon"
+      ],
+      "title": "Marker",
+      "type": "object"
+    },
+    "Math": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "math",
+          "title": "Component",
+          "type": "string"
+        },
+        "latex": {
+          "title": "Latex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "latex"
+      ],
+      "title": "Math",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "string"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "Series": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "points"
+      ],
+      "title": "Series",
+      "type": "object"
+    },
+    "Table": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "table",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "columns",
+        "rows"
+      ],
+      "title": "Table",
+      "type": "object"
+    }
+  },
+  "anyOf": [
+    {
+      "$ref": "#/$defs/BarChart"
+    },
+    {
+      "$ref": "#/$defs/LineChart"
+    },
+    {
+      "$ref": "#/$defs/Table"
+    },
+    {
+      "$ref": "#/$defs/Diagram"
+    },
+    {
+      "$ref": "#/$defs/MapView"
+    },
+    {
+      "$ref": "#/$defs/Math"
+    }
+  ]
+}

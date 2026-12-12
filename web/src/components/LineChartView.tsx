@@ -1,0 +1,22 @@
+import { useEffect, useRef } from "react";
+import * as echarts from "echarts/core";
+import { LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent, TitleComponent, LegendComponent, AriaComponent } from "echarts/components";
+import { SVGRenderer } from "echarts/renderers";
+import type { LineChart as Spec } from "../visual-spec.gen.ts";
+import { toLineOption } from "./line-chart-option.ts";
+
+echarts.use([LineChart, GridComponent, TooltipComponent, TitleComponent, LegendComponent, AriaComponent, SVGRenderer]);
+
+export default function LineChartView({ spec }: { spec: Spec }) {
+  const el = useRef<HTMLDivElement>(null);
+  const chart = useRef<echarts.ECharts | null>(null);
+  useEffect(() => {
+    chart.current = echarts.init(el.current!, undefined, { renderer: "svg" });
+    const ro = new ResizeObserver(() => chart.current?.resize());
+    ro.observe(el.current!);
+    return () => { ro.disconnect(); chart.current?.dispose(); };
+  }, []);
+  useEffect(() => { chart.current?.setOption(toLineOption(spec), { notMerge: true }); }, [spec]);
+  return <div ref={el} style={{ width: "100%", height: 320 }} />;
+}

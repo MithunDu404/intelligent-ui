@@ -1,0 +1,18 @@
+"""The HTTP app: by-reference envelopes (app.api), the text path (app.text_api),
+and, after `npm run build` in web/, the built browser app itself."""
+import pathlib
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+from app.api import app  # noqa: E402
+from app.text_api import router  # noqa: E402
+
+app.include_router(router)
+
+DIST = pathlib.Path(__file__).resolve().parents[2] / "web" / "dist"
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="web")

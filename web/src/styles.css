@@ -1,0 +1,21 @@
+:root { font-family: system-ui, sans-serif; color-scheme: light dark; }
+body { margin: 0; }
+main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { margin: 0 0 4px; }
+header p { margin: 0 0 16px; opacity: 0.75; }
+textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 8px; }
+.row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.examples { display: flex; gap: 6px; flex-wrap: wrap; }
+.examples button { font-size: 12px; padding: 4px 8px; opacity: 0.85; }
+.status { padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); }
+.visuals { display: grid; gap: 16px; margin-top: 16px; }
+.card { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; padding: 12px 16px; }
+.card small { display: block; opacity: 0.6; margin-bottom: 8px; }
+.visual-skeleton { height: 200px; border-radius: 8px; background: linear-gradient(90deg, #8881, #8882, #8881); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+table { border-collapse: collapse; width: 100%; }
+caption { text-align: left; font-weight: 600; margin-bottom: 6px; }
+th, td { border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding: 6px 8px; text-align: left; }
+.math { font-size: 1.3em; overflow-x: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -1,0 +1,60 @@
+import json
+
+import jsonpatch
+import pytest
+from fastapi.testclient import TestClient
+
+from app.spec_writer import demo_classify, demo_write_spec
+from app.text_api import VisualizeRequest, visualize_events
+from schemas.components import visual_adapter
+
+
+def parse(events: list[str]):
+    out = []
+    for e in events:
+        lines = dict(line.split(": ", 1) for line in e.strip().split("\n"))
+        out.append((lines.get("event", "message"), json.loads(lines["data"])))
+    return out
+
+
+async def run(text, kind="auto"):
+    writer = lambda c, i, r: demo_write_spec(c, i, r, delay=0)  # noqa: E731
+    return parse([e async for e in visualize_events(VisualizeRequest(text=text, kind_hint=kind),
+                                                    writer, demo_classify, "demo")])
+
+
+@pytest.mark.asyncio
+async def test_text_task_streams_patches_that_rebuild_a_valid_spec():
+    evs = await run("compare the three phone plans")
+    assert evs[0][1]["type"] == "session" and evs[0][1]["mode"] == "demo"
+    assert evs[1][1] == {"type": "picked", "visual_id": evs[1][1]["visual_id"], "component": "table"}
+    envs = [d for kind, d in evs if kind == "message"]
+    assert envs[0]["type"] == "ui.render" and len(envs) > 2
+    doc = envs[0]["spec"]
+    for e in envs[1:]:
+        doc = jsonpatch.apply_patch(doc, e["ops"])
+    assert visual_adapter.validate_python(doc).component == "table"
+    assert evs[-1][1]["type"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_widget_hint_goes_to_the_sandbox_tier():
+    evs = await run("a calculator for loan EMIs", "widget")
+    assert evs[1][1]["component"] == "widget"
+
+
+@pytest.mark.asyncio
+async def test_no_rule_and_no_classifier_means_no_visual():
+    evs = await run("hello there")
+    assert evs[-1][1]["type"] == "none"
+
+
+def test_http_endpoint_in_demo_mode(monkeypatch):
+    monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
+    from app.main import app
+    c = TestClient(app)
+    assert c.get("/api/health").json() == {"ok": True, "mode": "demo"}
+    r = c.post("/api/visualize", json={"text": "how the login flow works", "kind_hint": "auto"})
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert '"component":"diagram"' in r.text and '"type":"done"' in r.text
+    assert c.post("/api/visualize", json={"text": ""}).status_code == 422
