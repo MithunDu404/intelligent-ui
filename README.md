@@ -25,6 +25,7 @@ It follows the architecture from the "Intelligent UI on any stack" report: Pytho
 | `server/app/router.py` | Rules router that picks a component before any model runs. |
 | `server/app/spec_writer.py` | Writes the spec. `OpenRouterSpecWriter` calls any OpenRouter model with structured outputs so every chunk is a prefix of valid JSON (and falls back to plain JSON mode for models without it); `demo_write_spec` streams canned specs with no key. Also an LLM classifier for text the rules can't place. |
 | `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
+| `server/app/model_settings.py`, `settings_api.py` | Which OpenRouter model writes the visuals and which one you talk to, our recommended picks, and the `/api/settings` and `/api/models` endpoints behind the Settings page. |
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
 | `server/bot.py` | The voice bot: Deepgram speech-to-text, an OpenRouter LLM with the `show_visual` tool, Cartesia or Sarvam text-to-speech, Silero VAD, WebRTC. |
 | `server/app/api.py` | Serves large envelopes by reference, scoped to the session that made them. |
@@ -82,6 +83,34 @@ The first version, for comparison: [before.png](docs/screenshots/before.png).
 
 For a single-server setup, run `npm run build` in `web/`; the FastAPI app then serves `web/dist` at http://localhost:8000.
 
+### Choosing models
+
+Open **Settings** (the gear at the top right, or click the model name beside it). There are two choices, one for each part of the app:
+
+- **Visuals:** the model that writes every chart, table, diagram, map, formula and widget.
+- **Voice conversation:** the model you talk to on a call, which decides when to show a visual.
+
+For each one you see what it uses now and where that came from, our picks with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering.
+
+Our picks, read from OpenRouter on 12 Dec 2026:
+
+| Badge | Model | Price per 1M tokens (in / out) | Why |
+| --- | --- | --- | --- |
+| Recommended | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | Reliable tool calls and valid specs at a low price. The default when nothing is chosen. |
+| Cheapest | `z-ai/glm-5.3-flash` | $0.036 / $0.082 | About a quarter of Haiku's cost; quality depends on which provider serves it. |
+| Fastest for voice | `openai/gpt-6-luna` | $0.10 / $0.50 | Quickest first word on a call, weaker at deciding when to show a visual. |
+| Best quality | `anthropic/claude-sonnet-5.5` | $2.00 / $10.00 | Richest visuals and widgets, at about 20 times Haiku's cost. |
+
+They come from OpenRouter's listings and its tool-calling test, not from live runs, so a few real requests with your own key are the real test.
+
+Saving writes `server/settings.json` (git-ignored). Visuals switch from the next request and voice from the next call; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Reset to defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit; the key itself stays in `server/.env` and never reaches the browser. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
+
+| Picking a model | Every OpenRouter model |
+| --- | --- |
+| ![Settings: our picks](docs/screenshots/settings.png) | ![Settings: the model list](docs/screenshots/settings-models.png) |
+
+(The model list in the second screenshot is a small sample, because openrouter.ai was blocked where it was taken.)
+
 ### 3. Voice (optional)
 
 ```bash
@@ -101,7 +130,10 @@ All in `server/.env` (copy from `.env.example`; `.env` is git-ignored, never com
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | unset | Your OpenRouter key. Without it, the text path runs in demo mode. |
-| `OPENROUTER_MODEL` | `openai/gpt-4.1` | Any OpenRouter model id, used for spec writing and the voice bot. Pick one that supports tool calling and structured outputs. |
+| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Model for the visuals, used only when the Settings page hasn't saved one. |
+| `OPENROUTER_VOICE_MODEL` | `OPENROUTER_MODEL` | Model for voice calls, used only when the Settings page hasn't saved one. |
+| `INTELLIGENT_UI_SETTINGS` | `server/settings.json` | Where the Settings page saves your model choices. |
+| `INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS` | unset | Set to `1` to let other computers change models (for example behind your own login). |
 | `INTELLIGENT_UI_DEMO` | unset | Set to `1` to force demo mode. |
 | `DEEPGRAM_API_KEY` | unset | Voice bot only: speech-to-text. |
 | `TTS_PROVIDER` | `cartesia` | Voice bot's text-to-speech: `cartesia` or `sarvam`. |
@@ -116,17 +148,18 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 58 tests
-cd web && npm run build && npm test       # type check + 23 tests
+cd server && python -m pytest -q          # 77 tests
+cd web && npm run build && npm test       # type check + 31 tests
 ```
 
-What the tests cover: schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, and that widget HTML only ever lands in the sandboxed iframe.
+What the tests cover: schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
 
 `web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`. It passes: every escape is blocked and `host.emit` still reaches the page.
 
 ## What has not been run yet
 
-- **Real OpenRouter calls.** The writer and classifier are tested against a mocked OpenRouter stream, not the live API, because openrouter.ai wasn't reachable from where this was built. The first run with your key is the real check, including whether `openai/gpt-4.1` is the model you want.
+- **Real OpenRouter calls.** The writer and classifier are tested against a mocked OpenRouter stream, not the live API, because openrouter.ai wasn't reachable from where this was built. The first run with your key is the real check, including whether our recommended models behave as their listings suggest.
+- **The live model list and thinking settings.** The Settings page was tested with a sample list, because OpenRouter's model list couldn't be fetched from here. How each model treats the thinking setting (`reasoning` sent as `enabled: false`, or `effort: none` for OpenAI models) is from OpenRouter's documented parameter, not seen live.
 - **The voice bot end to end.** The pipeline is built in tests, but a live call needs the OpenRouter and Deepgram keys, a Cartesia or Sarvam key, a microphone and a browser. Sarvam's voice and language defaults come from Pipecat 1.18's Sarvam service; Sarvam's own docs weren't reachable from where this was built.
 - **Map tiles** load from `tile.openstreetmap.org`; they were blocked where the screenshots were taken, so maps show grey there. Follow its usage policy, or point `MapView.tsx` at your own tile server for production.
 

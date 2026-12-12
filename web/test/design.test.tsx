@@ -72,3 +72,28 @@ test("widgets report their height so the frame can fit them", () => {
   assert.match(doc, /__widget_height/);
   assert.match(doc, /connect-src 'none'/);                         // the sandbox policy is unchanged
 });
+
+test("the model picker shows our picks with badges, the current choice and where it came from", async () => {
+  const { RolePicker } = await import("../src/SettingsDialog.tsx");
+  const picks = [
+    { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", badge: "Recommended", roles: ["visuals", "voice"] as ("visuals" | "voice")[], price_in: 0.1, price_out: 0.5, why: "Best balance." },
+    { id: "openai/gpt-6-luna", name: "GPT-6 Luna", badge: "Fastest for voice", roles: ["voice"] as ("visuals" | "voice")[], price_in: 0.1, price_out: 0.5, why: "Quick." },
+  ];
+  const models = { source: "openrouter" as const, models: [
+    { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", context: 200000, price_in: 0.1, price_out: 0.5, tools: true, structured: true, reasoning: true, badge: "Recommended" },
+    { id: "zeta/no-json", name: "Zeta", context: 8000, price_in: 1, price_out: 2, tools: true, structured: false, reasoning: false, badge: null },
+  ] };
+  const props = { current: { model: "anthropic/claude-haiku-5.5", thinking: "off" as const, source: "default" as const },
+    choice: { model: "anthropic/claude-haiku-5.5", thinking: "off" as const }, picks, models, modelsLoading: false,
+    disabled: false, onChange: () => {}, onRefresh: () => {} };
+  const visuals = await html(<RolePicker role="visuals" {...props} />);
+  assert.match(visuals, /Using now/);
+  assert.match(visuals, /App default/);
+  assert.doesNotMatch(visuals, /GPT-6 Luna/);                 // a voice-only pick isn't offered for visuals
+  assert.doesNotMatch(visuals, /zeta\/no-json/);              // filtered: no structured outputs
+  assert.match(visuals, /aria-pressed="true"/);
+  const voice = await html(<RolePicker role="voice" {...props} choice={{ model: "zeta/no-json", thinking: "auto" }} />);
+  assert.match(voice, /Fastest for voice/);
+  assert.match(voice, /Will use/);
+  assert.match(voice, /Not saved yet/);
+});

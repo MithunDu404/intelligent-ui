@@ -1,0 +1,343 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Icon } from "./icons.tsx";
+import {
+  ROLE_TEXT, SOURCE_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatContext, formatPrice,
+  getModels, getSettings, isModelId, resetSettings, saveSettings,
+  type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
+} from "./settings-client.ts";
+
+type Choice = { model: string; thinking: Thinking };
+type Draft = Record<Role, Choice>;
+const ROLES: Role[] = ["visuals", "voice"];
+const SHOW_MAX = 150;
+
+const fromState = (s: SettingsState): Draft => ({
+  visuals: { model: s.roles.visuals.model, thinking: s.roles.visuals.thinking },
+  voice: { model: s.roles.voice.model, thinking: s.roles.voice.thinking },
+});
+const same = (a: Choice, b: Choice) => a.model === b.model && a.thinking === b.thinking;
+
+/** The settings page, as a modal dialog. Loads its own data each time it opens. */
+export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [state, setState] = useState<SettingsState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [models, setModels] = useState<ModelList | null>(null);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [tab, setTab] = useState<Role>("visuals");
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  async function loadModels(refresh = false) {
+    setModelsLoading(true);
+    try { setModels(await getModels(refresh)); }
+    catch (e) { setModels({ models: [], source: "offline", error: `Couldn't load the model list (${(e as Error).message}).` }); }
+    finally { setModelsLoading(false); }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    setMessage(null); setLoadError(null);
+    getSettings().then((s) => { setState(s); setDraft(fromState(s)); })
+      .catch((e) => setLoadError(`Couldn't read the settings from the server (${(e as Error).message}).`));
+    if (!models) void loadModels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const saved = state ? fromState(state) : null;
+  const changed = !!(draft && saved) && ROLES.filter((r) => !same(draft[r], saved[r]));
+  const dirty = !!changed && changed.length > 0;
+
+  function close() {
+    if (dirty && !window.confirm("Discard the model changes you haven't saved?")) return;
+    onClose();
+  }
+
+  async function save() {
+    if (!draft || !changed || !changed.length) return;
+    setSaving(true); setMessage(null);
+    try {
+      const body: Partial<Draft> = {};
+      for (const r of changed) body[r] = draft[r];
+      const s = await saveSettings(body);
+      setState(s); setDraft(fromState(s)); onSaved();
+      const parts = changed.map((r) => r === "visuals"
+        ? `visuals use ${s.roles.visuals.model} from your next request`
+        : `voice uses ${s.roles.voice.model} from your next call`);
+      setMessage({ tone: "ok", text: `Saved. ${cap(parts.join(", and "))}.` });
+    } catch (e) {
+      setMessage({ tone: "error", text: `Not saved: ${(e as Error).message}` });
+    } finally { setSaving(false); }
+  }
+
+  async function reset() {
+    if (!window.confirm("Forget the models chosen here? The app goes back to server/.env, or to our recommended default.")) return;
+    setSaving(true); setMessage(null);
+    try {
+      const s = await resetSettings();
+      setState(s); setDraft(fromState(s)); onSaved();
+      setMessage({ tone: "ok", text: "Reset. The app now uses server/.env or the recommended default." });
+    } catch (e) { setMessage({ tone: "error", text: `Not reset: ${(e as Error).message}` }); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <dialog ref={ref} className="settings" aria-labelledby={titleId}
+      onCancel={(e) => { e.preventDefault(); close(); }}
+      onClick={(e) => { if (e.target === ref.current) close(); }}>
+      <div className="settings-inner">
+        <header className="settings-head">
+          <div>
+            <h2 id={titleId}>Settings</h2>
+            <p className="muted">Pick the OpenRouter model for each part of the app. Our picks are marked; the choice is yours.</p>
+          </div>
+          <button type="button" className="icon-btn" aria-label="Close settings" onClick={close}><Icon name="close" /></button>
+        </header>
+
+        {loadError ? <div className="notice notice-error" role="alert"><Icon name="alert" /><span>{loadError}</span></div>
+          : !state || !draft ? <div className="settings-loading" aria-busy="true"><span className="spinner" />Loading settings…</div>
+          : <>
+            <KeyStatus state={state} />
+            {!state.editable && (
+              <div className="notice notice-warn" role="status"><Icon name="alert" />
+                <span>You can look, but only the computer running the server can change models, since they spend your OpenRouter credit.</span></div>
+            )}
+
+            <div className="seg settings-tabs" role="tablist" aria-label="Which part of the app">
+              {ROLES.map((r) => (
+                <button key={r} type="button" role="tab" id={`tab-${r}`} aria-selected={tab === r} aria-controls={`panel-${r}`}
+                  className={`seg-btn${tab === r ? " on" : ""}`} onClick={() => setTab(r)}>
+                  {ROLE_TEXT[r].title}
+                  {changed && changed.includes(r) && <span className="dirty-dot" aria-label="unsaved" />}
+                </button>
+              ))}
+            </div>
+
+            {ROLES.map((r) => (
+              <div key={r} role="tabpanel" id={`panel-${r}`} aria-labelledby={`tab-${r}`} hidden={tab !== r}>
+                <RolePicker role={r} current={state.roles[r]} choice={draft[r]} picks={state.recommended}
+                  models={models} modelsLoading={modelsLoading} disabled={!state.editable || saving}
+                  onRefresh={() => void loadModels(true)}
+                  onChange={(c) => { setMessage(null); setDraft({ ...draft, [r]: c }); }} />
+              </div>
+            ))}
+
+            <Speech state={state} />
+          </>}
+
+        <footer className="settings-foot">
+          <div className="settings-status" role="status" aria-live="polite">
+            {message ? <span className={message.tone === "ok" ? "ok-text" : "danger-text"}>{message.text}</span>
+              : dirty ? <span className="muted">Unsaved changes</span> : null}
+          </div>
+          {state?.editable && (state.roles.visuals.source === "settings" || state.roles.voice.source === "settings") &&
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void reset()} disabled={saving}>Reset to defaults</button>}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={close}>{dirty ? "Cancel" : "Close"}</button>
+          {state?.editable && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()} disabled={!dirty || saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          )}
+        </footer>
+      </div>
+    </dialog>
+  );
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function KeyStatus({ state }: { state: SettingsState }) {
+  if (state.mode === "openrouter") {
+    return <div className="notice notice-info"><Icon name="check" /><span>Your OpenRouter key is set in server/.env. It never reaches the browser.</span></div>;
+  }
+  return (
+    <div className="notice notice-warn" role="status"><Icon name="alert" />
+      <span>{state.openrouter_key
+        ? "Demo mode is forced (INTELLIGENT_UI_DEMO=1), so visuals are samples. Your choices are saved for when it's off."
+        : "No OpenRouter key yet, so visuals are samples. Add OPENROUTER_API_KEY to server/.env and restart the server."}</span>
+    </div>
+  );
+}
+
+function Speech({ state }: { state: SettingsState }) {
+  const s = state.speech;
+  return (
+    <section className="settings-section" aria-labelledby="speech-h">
+      <h3 id="speech-h">Speech on calls</h3>
+      <dl className="facts">
+        <div><dt>Hearing you</dt><dd>Deepgram <KeyBadge set={s.stt_key} name="DEEPGRAM_API_KEY" /></dd></div>
+        <div><dt>Speaking</dt><dd>{s.tts === "sarvam" ? "Sarvam" : "Cartesia"} <KeyBadge set={s.tts_key} name={s.tts === "sarvam" ? "SARVAM_API_KEY" : "CARTESIA_API_KEY"} /></dd></div>
+      </dl>
+      <p className="muted small">Change these with TTS_PROVIDER and the keys in server/.env.</p>
+    </section>
+  );
+}
+
+function KeyBadge({ set, name }: { set: boolean; name: string }) {
+  return <span className={`tag ${set ? "tag-ok" : "tag-warn"}`} title={name}>{set ? "key set" : "no key"}</span>;
+}
+
+/** One role: what it uses now, our picks for it, every OpenRouter model, and the thinking level. */
+export function RolePicker({ role, current, choice, picks, models, modelsLoading, disabled, onChange, onRefresh }: {
+  role: Role; current: RoleState; choice: Choice; picks: Pick[];
+  models: ModelList | null; modelsLoading: boolean; disabled: boolean;
+  onChange: (c: Choice) => void; onRefresh: () => void;
+}) {
+  const info = ROLE_TEXT[role];
+  const [query, setQuery] = useState("");
+  const [onlyCapable, setOnlyCapable] = useState(true);
+  const [sort, setSort] = useState<SortKey>("recommended");
+  const [custom, setCustom] = useState("");
+  const listId = useId();
+
+  const rolePicks = picks.filter((p) => p.roles.includes(role));
+  const all = models?.models ?? [];
+  const byId = useMemo(() => new Map(all.map((m) => [m.id, m])), [all]);
+  const shown = useMemo(() => filterModels(all, { query, needs: onlyCapable ? info.needs : null, sort }),
+    [all, query, onlyCapable, sort, info.needs]);
+  const choose = (id: string) => onChange({ model: id, thinking: id === choice.model ? choice.thinking : defaultThinking(id, picks) });
+
+  const selected = byId.get(choice.model) ?? picks.find((p) => p.id === choice.model);
+  const pick = picks.find((p) => p.id === choice.model);
+  const unsupported = models?.source === "openrouter" && byId.has(choice.model) && !byId.get(choice.model)![info.needs];
+  const unknown = models?.source === "openrouter" && all.length > 0 && !byId.has(choice.model);
+  const changed = !same(choice, { model: current.model, thinking: current.thinking });
+
+  return (
+    <div className="role">
+      <p className="muted">{info.does}</p>
+
+      <section className="now" aria-label={`${info.title} model`}>
+        <div className="now-main">
+          <span className="now-label">{changed ? "Will use" : "Using now"}</span>
+          <strong className="now-name">{selected?.name ?? choice.model}</strong>
+          <code className="now-id">{choice.model}</code>
+        </div>
+        <div className="now-meta">
+          {pick && <span className="tag tag-accent">{pick.badge}</span>}
+          <span className="tag">{changed ? "Not saved yet" : SOURCE_TEXT[current.source]}</span>
+          {selected && <span className="price">{formatPrice(selected.price_in)} in · {formatPrice(selected.price_out)} out <span className="muted">per 1M tokens</span></span>}
+        </div>
+        {unsupported && <p className="warn-text small"><Icon name="alert" size={14} /> OpenRouter doesn't list {info.needsText} for this model, which this part of the app needs.</p>}
+        {unknown && <p className="warn-text small"><Icon name="alert" size={14} /> This id isn't in OpenRouter's list right now. Check the spelling.</p>}
+      </section>
+
+      <section className="settings-section" aria-labelledby={`picks-${role}`}>
+        <h3 id={`picks-${role}`}>Our picks for {info.title.toLowerCase()}</h3>
+        <ul className="picks">
+          {rolePicks.map((p) => {
+            const on = p.id === choice.model;
+            const live = byId.get(p.id);
+            return (
+              <li key={p.id}>
+                <button type="button" className={`pick${on ? " on" : ""}`} aria-pressed={on} disabled={disabled} onClick={() => choose(p.id)}>
+                  <span className="pick-top"><span className="tag tag-accent">{p.badge}</span>{on && <Icon name="check" size={16} />}</span>
+                  <span className="pick-name">{p.name}</span>
+                  <code className="pick-id">{p.id}</code>
+                  <span className="pick-why">{p.why}</span>
+                  <span className="price">{formatPrice(live?.price_in ?? p.price_in)} in · {formatPrice(live?.price_out ?? p.price_out)} out</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="muted small">Picked on 12 Dec 2026 from OpenRouter's listings and its tool-calling test, not from live runs. Prices shown live when OpenRouter's list loads.</p>
+      </section>
+
+      <section className="settings-section" aria-labelledby={`all-${role}`}>
+        <div className="section-head">
+          <h3 id={`all-${role}`}>All OpenRouter models</h3>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onRefresh} disabled={modelsLoading}>
+            {modelsLoading ? "Loading…" : "Refresh"}</button>
+        </div>
+        {models?.error && <div className="notice notice-warn small" role="status"><Icon name="alert" /><span>{models.error}</span></div>}
+        <div className="model-tools">
+          <label className="search">
+            <Icon name="search" size={16} />
+            <span className="sr-only">Search models</span>
+            <input type="search" placeholder="Search, e.g. claude, llama, free" value={query}
+              onChange={(e) => setQuery(e.target.value)} aria-controls={listId} />
+          </label>
+          <label className="select">
+            <span className="sr-only">Sort by</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+              <option value="recommended">Our picks first</option>
+              <option value="price">Cheapest first</option>
+              <option value="name">Name</option>
+              <option value="context">Longest context</option>
+            </select>
+          </label>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={onlyCapable} onChange={(e) => setOnlyCapable(e.target.checked)} />
+          Only models with {info.needsText}
+        </label>
+
+        <div className="model-list" id={listId} role="group" aria-label={`Models for ${info.title.toLowerCase()}`} aria-busy={modelsLoading}>
+          {modelsLoading && !all.length ? <p className="muted small pad">Loading OpenRouter's models…</p>
+            : !shown.length ? <p className="muted small pad">No model matches. Try fewer words, or untick the filter.</p>
+            : shown.slice(0, SHOW_MAX).map((m) => <ModelRow key={m.id} m={m} on={m.id === choice.model} disabled={disabled} onPick={() => choose(m.id)} />)}
+        </div>
+        <p className="muted small">
+          {shown.length > SHOW_MAX ? `Showing ${SHOW_MAX} of ${shown.length}. Search to narrow it down.`
+            : all.length ? `${shown.length} of ${all.length} models.` : ""}
+        </p>
+
+        <form className="custom-id" onSubmit={(e) => { e.preventDefault(); if (isModelId(custom)) { choose(custom.trim()); setCustom(""); } }}>
+          <label htmlFor={`custom-${role}`} className="small">Or type any model id</label>
+          <div className="custom-row">
+            <input id={`custom-${role}`} placeholder="provider/model" value={custom} disabled={disabled}
+              onChange={(e) => setCustom(e.target.value)} aria-invalid={custom !== "" && !isModelId(custom)} spellCheck={false} autoCapitalize="off" />
+            <button type="submit" className="btn btn-secondary btn-sm" disabled={disabled || !isModelId(custom)}>Use</button>
+          </div>
+        </form>
+      </section>
+
+      <section className="settings-section" aria-labelledby={`think-${role}`}>
+        <h3 id={`think-${role}`}>Thinking</h3>
+        <div className="chips" role="radiogroup" aria-labelledby={`think-${role}`}>
+          {(Object.keys(THINKING_TEXT) as Thinking[]).map((t) => (
+            <label key={t} className={`chip${choice.thinking === t ? " on" : ""}`}>
+              <input type="radio" name={`thinking-${role}`} value={t} checked={choice.thinking === t} disabled={disabled}
+                onChange={() => onChange({ ...choice, thinking: t })} />
+              {THINKING_TEXT[t]}
+            </label>
+          ))}
+        </div>
+        <p className="muted small">Thinking makes a model reason before answering: slower and dearer, sometimes better.
+          {role === "voice" ? " Keep it off for calls, where every second of silence shows." : " Off suits most visuals."}
+          {" "}Models that can't think ignore it.</p>
+      </section>
+    </div>
+  );
+}
+
+function ModelRow({ m, on, disabled, onPick }: { m: ModelInfo; on: boolean; disabled: boolean; onPick: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} className={`model-row${on ? " on" : ""}`} disabled={disabled} onClick={onPick}>
+      <span className="model-main">
+        <span className="model-name">{m.name}{m.badge && <span className="tag tag-accent">{m.badge}</span>}</span>
+        <code className="model-id">{m.id}</code>
+      </span>
+      <span className="model-meta">
+        <span className="price">{formatPrice(m.price_in)} / {formatPrice(m.price_out)}</span>
+        <span className="caps">
+          {formatContext(m.context) && <span title="Context window">{formatContext(m.context)}</span>}
+          {m.tools && <span title="Supports tool calling">tools</span>}
+          {m.structured && <span title="Supports structured outputs">JSON</span>}
+          {m.reasoning && <span title="Can think before answering">thinks</span>}
+        </span>
+      </span>
+      {on && <Icon name="check" size={16} className="model-check" />}
+    </button>
+  );
+}

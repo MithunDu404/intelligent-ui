@@ -1,0 +1,97 @@
+/** Talks to /api/settings and /api/models, plus the pure helpers the settings page uses. */
+
+export type Role = "visuals" | "voice";
+export type Thinking = "auto" | "off" | "low" | "medium" | "high";
+export type Source = "settings" | "env" | "default";
+
+export interface RoleState { model: string; thinking: Thinking; source: Source }
+export interface Pick {
+  id: string; name: string; badge: string; roles: Role[];
+  price_in: number; price_out: number; why: string;
+}
+export interface SettingsState {
+  mode: "openrouter" | "demo";
+  openrouter_key: boolean;
+  roles: Record<Role, RoleState>;
+  recommended: Pick[];
+  default_model: string;
+  speech: { stt: string; stt_key: boolean; tts: string; tts_key: boolean };
+  editable: boolean;
+}
+export interface ModelInfo {
+  id: string; name: string; context: number | null;
+  price_in: number | null; price_out: number | null;
+  tools: boolean; structured: boolean; reasoning: boolean; badge: string | null;
+}
+export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
+
+export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
+  visuals: { title: "Visuals", does: "Writes every chart, table, diagram, map, formula and widget, for typed text and on calls.",
+    needs: "structured", needsText: "structured outputs" },
+  voice: { title: "Voice conversation", does: "The model you talk to on a call. It answers you and decides when to show a visual.",
+    needs: "tools", needsText: "tool calling" },
+};
+
+export const SOURCE_TEXT: Record<Source, string> = {
+  settings: "Chosen here", env: "From server/.env", default: "App default",
+};
+
+export const THINKING_TEXT: Record<Thinking, string> = {
+  auto: "Model's default", off: "Off (fastest)", low: "Low", medium: "Medium", high: "High (slowest)",
+};
+
+const MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*(:[a-z0-9-]+)?$/;
+export const isModelId = (s: string) => s.length <= 120 && MODEL_ID.test(s.trim());
+
+/** Our picks get thinking off; anything else keeps the model's own default. */
+export const defaultThinking = (id: string, picks: Pick[]): Thinking =>
+  picks.some((p) => p.id === id) ? "off" : "auto";
+
+export function formatPrice(p: number | null | undefined): string {
+  if (p == null) return "?";
+  if (p === 0) return "free";
+  return `$${p < 0.1 ? p.toFixed(3).replace(/0+$/, "") : p.toFixed(2)}`;
+}
+
+export function formatContext(n: number | null | undefined): string {
+  if (!n) return "";
+  return n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`;
+}
+
+export type SortKey = "recommended" | "price" | "name" | "context";
+
+/** Search, capability filter and sort for the model list. Pure, so it is tested without a browser. */
+export function filterModels(models: ModelInfo[], opts: { query?: string; needs?: "tools" | "structured" | null; sort?: SortKey }): ModelInfo[] {
+  const words = (opts.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  let out = models.filter((m) => {
+    if (opts.needs && !m[opts.needs]) return false;
+    const hay = `${m.id} ${m.name}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const price = (m: ModelInfo) => (m.price_in ?? Infinity) + (m.price_out ?? Infinity);
+  switch (opts.sort ?? "recommended") {
+    case "price": out = [...out].sort((a, b) => price(a) - price(b) || a.name.localeCompare(b.name)); break;
+    case "name": out = [...out].sort((a, b) => a.name.localeCompare(b.name)); break;
+    case "context": out = [...out].sort((a, b) => (b.context ?? 0) - (a.context ?? 0)); break;
+    default: break;   // the server already puts our picks first
+  }
+  return out;
+}
+
+async function json<T>(r: Response): Promise<T> {
+  if (!r.ok) {
+    let detail = `${r.status}`;
+    try { const b = await r.json(); detail = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail); } catch { /* keep status */ }
+    throw new Error(detail);
+  }
+  return r.json() as Promise<T>;
+}
+
+export const getSettings = (f: typeof fetch = fetch) => f("/api/settings").then((r) => json<SettingsState>(r));
+export const getModels = (refresh = false, f: typeof fetch = fetch) =>
+  f(`/api/models${refresh ? "?refresh=1" : ""}`).then((r) => json<ModelList>(r));
+export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking }>>, f: typeof fetch = fetch) =>
+  f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then((r) => json<SettingsState>(r));
+export const resetSettings = (f: typeof fetch = fetch) =>
+  f("/api/settings", { method: "DELETE" }).then((r) => json<SettingsState>(r));

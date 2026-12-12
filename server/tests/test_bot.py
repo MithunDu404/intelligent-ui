@@ -69,3 +69,17 @@ def test_unknown_tts_provider_fails_clearly(monkeypatch):
     import bot
     with pytest.raises(ValueError, match="cartesia, sarvam"):
         bot.make_tts()
+
+
+def test_voice_model_comes_from_settings(monkeypatch):
+    import bot
+    from app import model_settings as ms
+    monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    llm = bot.make_llm()
+    assert llm._settings.model == "anthropic/claude-haiku-5.5"
+    assert llm._settings.extra == {"extra_body": {"reasoning": {"enabled": False}}}
+    ms.save(ms.SavedSettings(voice=ms.RoleChoice(model="openai/gpt-6-luna", thinking="off")))
+    llm = bot.make_llm()
+    assert llm._settings.model == "openai/gpt-6-luna"
+    assert llm._settings.extra == {"extra_body": {"reasoning": {"effort": "none"}}}

@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# your model choices from the settings page
+server/settings.json
+
 # python
 __pycache__/
 *.pyc

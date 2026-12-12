@@ -87,6 +87,18 @@ async def test_model_comes_from_env(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_writer_uses_the_saved_visuals_model_and_thinking(monkeypatch):
+    from app import model_settings as ms
+    ms.save(ms.SavedSettings(visuals=ms.RoleChoice(model="anthropic/claude-sonnet-5.5", thinking="off")))
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(200, ['{"visual":"none"}'], "stop")], seen))
+    await w.classify("hello")
+    assert seen[0]["model"] == "anthropic/claude-sonnet-5.5"
+    assert seen[0]["reasoning"] == {"enabled": False}
+    assert seen[0]["provider"] == {"require_parameters": True}
+
+
+@pytest.mark.asyncio
 async def test_falls_back_to_json_mode_when_model_lacks_json_schema():
     spec = json.dumps(DEMO_SPECS["diagram"])
     seen: list = []

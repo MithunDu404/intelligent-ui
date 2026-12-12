@@ -30,7 +30,8 @@ from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import TransportParams
 
 from app.router import route
-from app.spec_writer import DEFAULT_MODEL, WIDGET, DocStore, make_writer
+from app import model_settings
+from app.spec_writer import WIDGET, DocStore, make_writer
 from app.ui_bridge import SHOW_VISUAL_SCHEMA, VisualStreamProcessor, make_show_visual
 
 load_dotenv(override=True)
@@ -75,12 +76,22 @@ def make_tts():
     raise ValueError(f"TTS_PROVIDER must be one of {', '.join(TTS_PROVIDERS)}, not {provider!r}")
 
 
+def make_llm() -> OpenRouterLLMService:
+    """The model you talk to, as chosen for "voice" on the settings page (read at each call's start)."""
+    chosen = model_settings.resolve("voice")
+    extra = model_settings.extra_body("voice")
+    logger.info(f"voice model: {chosen['model']} (thinking {chosen['thinking']}, from {chosen['source']})")
+    return OpenRouterLLMService(
+        api_key=os.environ.get("OPENROUTER_API_KEY", ""),
+        settings=OpenRouterLLMService.Settings(model=chosen["model"],
+                                               extra={"extra_body": extra} if extra else {}))
+
+
 def build_pipeline(transport_input, transport_output, *, write_spec=None):
     """Everything between the transport's input and output. Split out so it can be tested."""
     stt = DeepgramSTTService(api_key=os.environ["DEEPGRAM_API_KEY"])
     tts = make_tts()
-    llm = OpenRouterLLMService(api_key=os.environ.get("OPENROUTER_API_KEY", ""),
-                               settings=OpenRouterLLMService.Settings(model=os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)))
+    llm = make_llm()
     if write_spec is None:
         write_spec, _classify, mode = make_writer(DocStore())
         logger.info(f"visual spec writer: {mode}")

@@ -9,9 +9,11 @@ load_dotenv()
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from app.api import app  # noqa: E402
+from app.settings_api import router as settings_router  # noqa: E402
 from app.text_api import router  # noqa: E402
 
 app.include_router(router)
+app.include_router(settings_router)
 
 DIST = pathlib.Path(__file__).resolve().parents[2] / "web" / "dist"
 if DIST.is_dir():

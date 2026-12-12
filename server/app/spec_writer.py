@@ -17,7 +17,9 @@ from collections.abc import AsyncIterator, Callable
 from schemas.components import COMPONENTS, Widget
 from schemas.strict_check import to_strict
 
-DEFAULT_MODEL = "openai/gpt-4.1"   # any OpenRouter model id; set OPENROUTER_MODEL to change it
+from app import model_settings
+from app.model_settings import DEFAULT_MODEL  # noqa: F401  (re-exported)
+
 WIDGET = "widget"
 
 # --------------------------------------------------------------------------- data refs
@@ -135,24 +137,31 @@ class OpenRouterSpecWriter:
     If the chosen model has no structured-output support at all, it retries once in plain JSON mode
     with the schema in the prompt; the browser validates the result either way."""
 
-    def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None):
+    def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None,
+                 extra: dict | None = None):
         if client is None:
             from openai import AsyncOpenAI
             client = AsyncOpenAI(base_url=os.getenv("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
                                  api_key=os.environ["OPENROUTER_API_KEY"],
                                  default_headers={"X-Title": "Intelligent UI"})
         self.client = client
-        self.model = model or os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)
+        if model is None:   # the model chosen on the settings page, in .env, or our default
+            chosen = model_settings.resolve("visuals")
+            model = chosen["model"]
+            if extra is None:
+                extra = model_settings.extra_body("visuals")
+        self.model = model
+        self.extra = dict(extra or {})   # e.g. {"reasoning": {"enabled": False}}
         self.docs = docs or DocStore()
 
     def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True) -> dict:
         if strict:
             response_format = {"type": "json_schema",
                                "json_schema": {"name": name, "strict": True, "schema": schema}}
-            extra_body = {"provider": {"require_parameters": True}}
+            extra_body = {**self.extra, "provider": {"require_parameters": True}}
         else:   # fallback for models without json_schema support
             system += "\n\nReply with only a JSON object that matches this JSON Schema:\n" + json.dumps(schema)
-            response_format, extra_body = {"type": "json_object"}, {}
+            response_format, extra_body = {"type": "json_object"}, dict(self.extra)
         return dict(model=self.model, response_format=response_format, extra_body=extra_body,
                     messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
 

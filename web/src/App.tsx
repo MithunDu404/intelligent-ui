@@ -6,6 +6,7 @@ import { fetchHealth, type Health } from "./health.ts";
 import { ThemeContext, useThemePref, type ThemePref } from "./theme.ts";
 import { Icon, COMPONENT_META, type IconName } from "./icons.tsx";
 import { VisualCard } from "./VisualCard.tsx";
+import { SettingsDialog } from "./SettingsDialog.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import { nextPhase, PHASE_TEXT, type VoicePhase, type VoiceSignal } from "./voice-state.ts";
 
@@ -54,7 +55,9 @@ export function App() {
   const input = useRef<HTMLTextAreaElement>(null);
   const orb = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { void fetchHealth().then(setHealth); }, []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const refreshHealth = useCallback(() => { void fetchHealth().then(setHealth); }, []);
+  useEffect(refreshHealth, [refreshHealth]);
 
   // "/" focuses the text box from anywhere on the page.
   useEffect(() => {
@@ -170,11 +173,17 @@ export function App() {
           <span className="brand-name">Intelligent UI</span>
         </div>
         <div className="topbar-right">
-          <span className={`pill pill-${status.tone}`} title={health?.mode === "demo"
-            ? "No OPENROUTER_API_KEY on the server, so visuals are samples" : health ? "Model that writes the visuals" : undefined}>
-            <span className="dot" aria-hidden="true" />{status.text}
-          </span>
+          <button type="button" className={`pill pill-btn pill-${status.tone}`} onClick={() => setSettingsOpen(true)}
+            disabled={health === null}
+            title={health?.mode === "demo" ? "No OPENROUTER_API_KEY on the server, so visuals are samples. Open settings."
+              : health ? "Model that writes the visuals. Open settings to change it." : undefined}>
+            <span className="dot" aria-hidden="true" /><span className="pill-text">{status.text}</span>
+          </button>
           <ThemeSwitch pref={pref} onChange={setPref} />
+          <button type="button" className="icon-btn icon-btn-lg" aria-label="Settings" title="Settings: choose models"
+            onClick={() => setSettingsOpen(true)} disabled={health === null}>
+            <Icon name="gear" size={19} />
+          </button>
         </div>
       </header>
 
@@ -259,6 +268,7 @@ export function App() {
           )}
         </main>
       </div>
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={refreshHealth} />
     </ThemeContext.Provider>
   );
 }
