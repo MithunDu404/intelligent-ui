@@ -4,7 +4,7 @@ from pipecat.processors.frame_processor import FrameProcessor
 
 
 def test_pipeline_builds_with_show_visual(monkeypatch):
-    for k in ("DEEPGRAM_API_KEY", "CARTESIA_API_KEY", "CARTESIA_VOICE_ID", "ANTHROPIC_API_KEY"):
+    for k in ("DEEPGRAM_API_KEY", "CARTESIA_API_KEY", "CARTESIA_VOICE_ID", "OPENROUTER_API_KEY"):
         monkeypatch.setenv(k, "test")
     import bot
     from app.ui_bridge import VisualStreamProcessor

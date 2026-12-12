@@ -6,7 +6,7 @@ It follows the architecture from the "Intelligent UI on any stack" report: Pytho
 
 ```
  text box ──POST /api/visualize──┐                     ┌── SSE: ui.render / ui.patch ──> browser
-                                 ├─ router ─ spec writer (Claude, structured output)
+                                 ├─ router ─ spec writer (OpenRouter LLM, structured output)
  voice ──Pipecat bot─show_visual─┘                     └── RTVI server messages ─────> browser
                                                                                          │
                          VisualStore (seq-ordered JSON patches, resync on gaps)          │
@@ -21,10 +21,10 @@ It follows the architecture from the "Intelligent UI on any stack" report: Pytho
 | `schemas/visual_spec.schema.json` | The shared schema, generated from the Pydantic models. Both sides validate against it. |
 | `server/schemas/` | Pydantic component models, strict-mode checker, and `PatchStreamer`, which turns a growing JSON string into numbered RFC 6902 patches. |
 | `server/app/router.py` | Rules router that picks a component before any model runs. |
-| `server/app/spec_writer.py` | Writes the spec. `ClaudeSpecWriter` uses Claude with structured outputs so every chunk is a prefix of valid JSON; `demo_write_spec` streams canned specs with no key. Also an LLM classifier for text the rules can't place. |
+| `server/app/spec_writer.py` | Writes the spec. `OpenRouterSpecWriter` calls any OpenRouter model with structured outputs so every chunk is a prefix of valid JSON (and falls back to plain JSON mode for models without it); `demo_write_spec` streams canned specs with no key. Also an LLM classifier for text the rules can't place. |
 | `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
-| `server/bot.py` | The voice bot: Deepgram speech-to-text, Claude, Cartesia text-to-speech, Silero VAD, WebRTC. |
+| `server/bot.py` | The voice bot: Deepgram speech-to-text, an OpenRouter LLM with the `show_visual` tool, Cartesia text-to-speech, Silero VAD, WebRTC. |
 | `server/app/api.py` | Serves large envelopes by reference, scoped to the session that made them. |
 | `server/app/vega.py` | Server-side Vega-Lite rendering to SVG or PNG (for email, PDF, previews). |
 | `web/src/store.ts` | `VisualStore`: applies patches in order, marks a visual stale on a gap and asks for a snapshot. |
@@ -47,7 +47,7 @@ cp .env.example .env          # then fill in what you have (see below)
 uvicorn app.main:app --reload --port 8000
 ```
 
-With no Anthropic credentials the server runs in **demo mode**: the whole pipeline works (routing, streaming patches, registry, sandbox), but every visual is a canned example. To get real visuals from your own text, either run `ant auth login` once (Claude Console sign-in, no key to copy), or put `ANTHROPIC_API_KEY` in `server/.env`. `GET /api/health` tells you which mode is on.
+The LLM runs through [OpenRouter](https://openrouter.ai), so one OpenRouter key is all you need: copy `server/.env.example` to `server/.env` and set `OPENROUTER_API_KEY`. Without a key the server runs in **demo mode**: the whole pipeline works (routing, streaming patches, registry, sandbox), but every visual is a canned example. `GET /api/health` tells you which mode is on (`openrouter` or `demo`).
 
 ### 2. Web app
 
@@ -68,7 +68,7 @@ cd server && . .venv/bin/activate
 python bot.py                 # Pipecat dev runner on http://localhost:7860
 ```
 
-Then press **Start voice** in the web app and allow the microphone. Ask something like "compare the three phone plans" and the bot calls `show_visual` while it talks. The bot needs `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `CARTESIA_API_KEY` and `CARTESIA_VOICE_ID` in `server/.env`.
+Then press **Start voice** in the web app and allow the microphone. Ask something like "compare the three phone plans" and the bot calls `show_visual` while it talks. The bot needs `OPENROUTER_API_KEY`, `DEEPGRAM_API_KEY`, `CARTESIA_API_KEY` and `CARTESIA_VOICE_ID` in `server/.env`.
 
 ## Settings
 
@@ -76,29 +76,28 @@ All in `server/.env` (copy from `.env.example`; `.env` is git-ignored, never com
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | unset | Claude credentials. `ant auth login` works too for the text path. |
-| `CLAUDE_MODEL` | `claude-opus-5-5` | Model for spec writing and the voice bot. |
-| `CLAUDE_SPEC_EFFORT` | `low` | Effort for spec writing. Specs are short, so low keeps visuals fast. |
+| `OPENROUTER_API_KEY` | unset | Your OpenRouter key. Without it, the text path runs in demo mode. |
+| `OPENROUTER_MODEL` | `openai/gpt-4.1` | Any OpenRouter model id, used for spec writing and the voice bot. Pick one that supports tool calling and structured outputs. |
 | `INTELLIGENT_UI_DEMO` | unset | Set to `1` to force demo mode. |
 | `DEEPGRAM_API_KEY`, `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID` | unset | Voice bot only. |
 
-Spec requests turn on Anthropic's server-side fallback (`fallbacks: "default"`): if a safety classifier declines, the API retries on a fallback model in the same call. Remove it in `ClaudeSpecWriter(fallbacks=False)` if you don't want that.
+Spec requests ask OpenRouter for strict `json_schema` output and set `provider.require_parameters` so they only go to providers that support it. If your model has no such provider, the writer retries once in `json_object` mode with the schema in the prompt; the browser validates every spec either way.
 
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 51 tests
+cd server && python -m pytest -q          # 53 tests
 cd web && npm run build && npm test       # type check + 17 tests
 ```
 
-What the tests cover: schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the Claude writer's request (structured output, effort, fallbacks) against a mocked API stream, refusal handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, and that widget HTML only ever lands in the sandboxed iframe.
+What the tests cover: schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, and that widget HTML only ever lands in the sandboxed iframe.
 
 `web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`.
 
 ## What has not been run yet
 
-- **Real Claude calls.** The Claude writer and classifier are tested against a mocked API stream, not the live API. The first run with your key is the real check.
-- **The voice bot end to end.** The pipeline is built in tests, but a live call needs the Deepgram, Cartesia and Anthropic keys, a microphone and a browser.
+- **Real OpenRouter calls.** The writer and classifier are tested against a mocked OpenRouter stream, not the live API, because openrouter.ai wasn't reachable from where this was built. The first run with your key is the real check, including whether `openai/gpt-4.1` is the model you want.
+- **The voice bot end to end.** The pipeline is built in tests, but a live call needs the OpenRouter, Deepgram and Cartesia keys, a microphone and a browser.
 - **The app in a browser and the sandbox escape test.** The app type-checks, builds and its pieces are tested in Node, but no browser was available when this was built.
 - **Map tiles** load from `tile.openstreetmap.org`; follow its usage policy, or point `MapView.tsx` at your own tile server for production.
 

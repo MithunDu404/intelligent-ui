@@ -2,7 +2,7 @@ import { readSSE } from "./sse.ts";
 import { VisualStore, type Envelope } from "./store.ts";
 
 export type Meta =
-  | { type: "session"; token: string; mode: "claude" | "demo" }
+  | { type: "session"; token: string; mode: "openrouter" | "demo" }
   | { type: "picked"; visual_id: string; component: string }
   | { type: "done"; visual_id: string; seq: number }
   | { type: "none"; reason: string }

@@ -46,7 +46,7 @@ export function App() {
     const prompt = text.trim();
     try {
       await visualizeText(prompt, hint, (m: Meta) => {
-        if (m.type === "session") setStatus(m.mode === "demo" ? "Demo mode: canned visuals (add ANTHROPIC_API_KEY for real ones)" : "Writing the visual with Claude...");
+        if (m.type === "session") setStatus(m.mode === "demo" ? "Demo mode: canned visuals (add OPENROUTER_API_KEY for real ones)" : "Writing the visual...");
         if (m.type === "picked") upsert(m.visual_id, { component: m.component, prompt, streaming: true });
         if (m.type === "done") { upsert(m.visual_id, { streaming: false }); setStatus(""); }
         if (m.type === "none") setStatus("No visual fits this text. Try a kind hint.");

@@ -2,7 +2,7 @@
 
     python bot.py          # starts Pipecat's dev runner on http://localhost:7860 (WebRTC)
 
-Needs ANTHROPIC_API_KEY (or `ant auth login`), DEEPGRAM_API_KEY, CARTESIA_API_KEY and
+Needs OPENROUTER_API_KEY, DEEPGRAM_API_KEY, CARTESIA_API_KEY and
 CARTESIA_VOICE_ID in server/.env. The web app's "Start voice" button connects to it.
 """
 import os
@@ -21,7 +21,7 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair, LLMUserAggregatorParams)
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
-from pipecat.services.anthropic.llm import AnthropicLLMService
+from pipecat.services.openrouter.llm import OpenRouterLLMService
 from pipecat.services.cartesia.tts import CartesiaTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.transports.base_transport import TransportParams
@@ -58,8 +58,8 @@ def build_pipeline(transport_input, transport_output, *, write_spec=None):
     stt = DeepgramSTTService(api_key=os.environ["DEEPGRAM_API_KEY"])
     tts = CartesiaTTSService(api_key=os.environ["CARTESIA_API_KEY"],
                              settings=CartesiaTTSService.Settings(voice=os.environ["CARTESIA_VOICE_ID"]))
-    llm = AnthropicLLMService(api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
-                              settings=AnthropicLLMService.Settings(model=os.getenv("CLAUDE_MODEL", DEFAULT_MODEL)))
+    llm = OpenRouterLLMService(api_key=os.environ.get("OPENROUTER_API_KEY", ""),
+                               settings=OpenRouterLLMService.Settings(model=os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)))
     if write_spec is None:
         write_spec, _classify, mode = make_writer(DocStore())
         logger.info(f"visual spec writer: {mode}")

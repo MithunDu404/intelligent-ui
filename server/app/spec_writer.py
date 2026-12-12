@@ -4,7 +4,7 @@ Two implementations share one signature, so the voice bot and the text API never
 
 - `demo_write_spec` needs no keys. It streams a canned spec per component, chunk by chunk,
   so the whole pipeline (patches, store, registry, sandbox) can be seen working offline.
-- `ClaudeSpecWriter` asks Claude for the spec with structured outputs (`output_config.format`),
+- `OpenRouterSpecWriter` asks any model on OpenRouter for the spec with structured outputs,
   so every chunk is a prefix of JSON that validates against that component's schema.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator, Callable
 from schemas.components import COMPONENTS, Widget
 from schemas.strict_check import to_strict
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "openai/gpt-4.1"   # any OpenRouter model id; set OPENROUTER_MODEL to change it
 WIDGET = "widget"
 
 # --------------------------------------------------------------------------- data refs
@@ -103,8 +103,9 @@ async def demo_classify(intent: str) -> str | None:
     return None
 
 
-# --------------------------------------------------------------------------- Claude writer
+# --------------------------------------------------------------------------- OpenRouter writer
 
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 SPEC_SYSTEM = (
     "You write the data for one visual that appears next to an assistant's answer. "
     "Fill the JSON schema you are given with real content drawn from the request and the data. "
@@ -126,79 +127,93 @@ CLASSIFY_SYSTEM = (
 CHOICES = [*COMPONENTS, WIDGET, "none"]
 
 
-class ClaudeSpecWriter:
-    """Writes specs with Claude. Structured outputs guarantee the final text validates against the
-    component's schema; the text streams as it is generated, so the visual grows on screen."""
+class OpenRouterSpecWriter:
+    """Writes specs with any OpenRouter model through its OpenAI-compatible API.
 
-    def __init__(self, client=None, model: str | None = None, effort: str | None = None,
-                 docs: DocStore | None = None, fallbacks: bool = True):
+    It asks for structured output (`response_format` json_schema, strict) and tells OpenRouter to route
+    only to providers that support it, so the streamed text is a prefix of JSON that fits the schema.
+    If the chosen model has no structured-output support at all, it retries once in plain JSON mode
+    with the schema in the prompt; the browser validates the result either way."""
+
+    def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None):
         if client is None:
-            from anthropic import AsyncAnthropic
-            client = AsyncAnthropic()
+            from openai import AsyncOpenAI
+            client = AsyncOpenAI(base_url=os.getenv("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
+                                 api_key=os.environ["OPENROUTER_API_KEY"],
+                                 default_headers={"X-Title": "Intelligent UI"})
         self.client = client
-        self.model = model or os.getenv("CLAUDE_MODEL", DEFAULT_MODEL)
-        self.effort = effort or os.getenv("CLAUDE_SPEC_EFFORT", "low")   # specs are short: favour speed
+        self.model = model or os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)
         self.docs = docs or DocStore()
-        self.fallbacks = fallbacks
 
-    def _request(self, system: str, user: str, schema: dict, max_tokens: int = 16000) -> dict:
-        req = dict(model=self.model, max_tokens=max_tokens, system=system,
-                   messages=[{"role": "user", "content": user}],
-                   output_config={"effort": self.effort,
-                                  "format": {"type": "json_schema", "schema": schema}})
-        if self.fallbacks:
-            # If a safety classifier declines, the API reruns the request on a fallback model.
-            req.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
-        return req
+    def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True) -> dict:
+        if strict:
+            response_format = {"type": "json_schema",
+                               "json_schema": {"name": name, "strict": True, "schema": schema}}
+            extra_body = {"provider": {"require_parameters": True}}
+        else:   # fallback for models without json_schema support
+            system += "\n\nReply with only a JSON object that matches this JSON Schema:\n" + json.dumps(schema)
+            response_format, extra_body = {"type": "json_object"}, {}
+        return dict(model=self.model, response_format=response_format, extra_body=extra_body,
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+
+    async def _stream(self, req: dict) -> AsyncIterator[str]:
+        stream = await self.client.chat.completions.create(stream=True, **req)
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            if choice.delta and choice.delta.content:
+                yield choice.delta.content
+            if choice.finish_reason == "length":
+                raise RuntimeError("the visual was cut off at the model's length limit")
+            if choice.finish_reason == "content_filter":
+                raise RuntimeError("the model declined to write this visual")
 
     async def __call__(self, component: str, intent: str, data_refs: list[str]) -> AsyncIterator[str]:
+        from openai import BadRequestError, NotFoundError
+
         data = self.docs.resolve(data_refs)
         user = f"Visual type: {component}\nWhat it should show: {intent}"
         if data:
             user += f"\n\nData:\n{data}"
         system = WIDGET_SYSTEM if component == WIDGET else SPEC_SYSTEM
-        async with self.client.beta.messages.stream(
-                **self._request(system, user, component_schema(component))) as stream:
-            async for text in stream.text_stream:
+        schema = component_schema(component)
+        sent = False
+        try:
+            async for text in self._stream(self._request(system, user, schema, component)):
+                sent = True
                 yield text
-            final = await stream.get_final_message()
-            if final.stop_reason == "refusal":
-                raise RuntimeError("the model declined to write this visual")
-            if final.stop_reason == "max_tokens":
-                raise RuntimeError("the visual was cut off at max_tokens")
+        except (BadRequestError, NotFoundError):
+            if sent:
+                raise
+            # No provider for this model supports json_schema: plain JSON mode instead.
+            async for text in self._stream(self._request(system, user, schema, component, strict=False)):
+                yield text
 
     async def classify(self, intent: str) -> str | None:
         """LLM fallback for the rules router: pick a component, the widget, or none."""
         schema = {"type": "object", "properties": {"visual": {"type": "string", "enum": CHOICES}},
                   "required": ["visual"], "additionalProperties": False}
-        async with self.client.beta.messages.stream(
-                **self._request(CLASSIFY_SYSTEM, intent, schema, max_tokens=2000)) as stream:
-            final = await stream.get_final_message()
-        if final.stop_reason == "refusal":
-            return None
-        text = next((b.text for b in final.content if b.type == "text"), "")
         try:
+            text = "".join([t async for t in self._stream(
+                self._request(CLASSIFY_SYSTEM, intent, schema, "pick_visual"))])
             choice = json.loads(text)["visual"]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RuntimeError):
             return None
-        return None if choice == "none" else choice
+        return choice if choice in COMPONENTS or choice == WIDGET else None
 
 
 # --------------------------------------------------------------------------- selection
 
 
-def claude_available() -> bool:
-    """True when the Anthropic SDK can find credentials (an API key or `ant auth login`)."""
-    if os.getenv("INTELLIGENT_UI_DEMO") == "1":
-        return False
-    if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
-        return True
-    return os.path.isdir(os.path.expanduser("~/.config/anthropic"))
+def llm_available() -> bool:
+    """True when an OpenRouter key is set and demo mode isn't forced."""
+    return bool(os.getenv("OPENROUTER_API_KEY")) and os.getenv("INTELLIGENT_UI_DEMO") != "1"
 
 
 def make_writer(docs: DocStore | None = None) -> tuple[Callable, Callable, str]:
-    """Return (write_spec, classify, mode). mode is "claude" or "demo"."""
-    if claude_available():
-        w = ClaudeSpecWriter(docs=docs)
-        return w, w.classify, "claude"
+    """Return (write_spec, classify, mode). mode is "openrouter" or "demo"."""
+    if llm_available():
+        w = OpenRouterSpecWriter(docs=docs)
+        return w, w.classify, "openrouter"
     return demo_write_spec, demo_classify, "demo"

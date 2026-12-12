@@ -2,9 +2,9 @@ import json
 
 import httpx2 as httpx
 import pytest
-from anthropic import AsyncAnthropic
+from openai import AsyncOpenAI
 
-from app.spec_writer import (CHOICES, DEMO_SPECS, WIDGET, ClaudeSpecWriter, DocStore, component_schema,
+from app.spec_writer import (CHOICES, DEMO_SPECS, WIDGET, OpenRouterSpecWriter, DocStore, component_schema,
                              demo_write_spec)
 from schemas.components import COMPONENTS, Widget, visual_adapter
 from schemas.strict_check import problems
@@ -32,68 +32,84 @@ def test_doc_store_resolves_known_refs_and_passes_text_through():
     assert d.resolve(["q3", "sales are flat"]) == "[q3]\nQ1 3, Q2 5\n\nsales are flat"
 
 
-def sse_body(text_chunks, stop_reason="end_turn"):
-    def ev(name, data):
-        return f"event: {name}\ndata: {json.dumps(data)}\n\n"
-    msg = {"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": [],
-           "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 0}}
-    out = ev("message_start", {"type": "message_start", "message": msg})
-    out += ev("content_block_start", {"type": "content_block_start", "index": 0,
-                                      "content_block": {"type": "text", "text": ""}})
-    for t in text_chunks:
-        out += ev("content_block_delta", {"type": "content_block_delta", "index": 0,
-                                          "delta": {"type": "text_delta", "text": t}})
-    out += ev("content_block_stop", {"type": "content_block_stop", "index": 0})
-    out += ev("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None},
-                                "usage": {"output_tokens": 5}})
-    out += ev("message_stop", {"type": "message_stop"})
-    return out
+def sse_body(text_chunks, finish_reason="stop"):
+    def chunk(delta, finish=None):
+        return "data: " + json.dumps({"id": "gen-1", "object": "chat.completion.chunk", "created": 1,
+                                       "model": "openai/gpt-4.1",
+                                       "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}) + "\n\n"
+    out = chunk({"role": "assistant", "content": ""})
+    out += "".join(chunk({"content": t}) for t in text_chunks)
+    out += chunk({}, finish_reason)
+    return out + "data: [DONE]\n\n"
 
 
-def fake_client(chunks, seen, stop_reason="end_turn"):
+def fake_client(replies, seen):
+    """replies: list of (status, chunks, finish_reason) served in order."""
+    queue = list(replies)
+
     def handler(request: httpx.Request):
         seen.append(json.loads(request.content))
-        seen_headers.append(request.headers)
-        return httpx.Response(200, text=sse_body(chunks, stop_reason),
-                              headers={"content-type": "text/event-stream"})
-    seen_headers: list = []
-    return AsyncAnthropic(api_key="test-key", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))), seen_headers
+        status, chunks, finish = queue.pop(0)
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": "no provider supports json_schema"}})
+        return httpx.Response(200, text=sse_body(chunks, finish), headers={"content-type": "text/event-stream"})
+    return AsyncOpenAI(api_key="test-key", base_url="https://openrouter.ai/api/v1", max_retries=0,
+                       http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+def split(text, n=30):
+    return [text[i:i + n] for i in range(0, len(text), n)]
 
 
 @pytest.mark.asyncio
-async def test_claude_writer_streams_structured_output():
+async def test_openrouter_writer_streams_structured_output():
     spec = json.dumps(DEMO_SPECS["table"])
     seen: list = []
-    client, headers = fake_client([spec[i:i + 30] for i in range(0, len(spec), 30)], seen)
-    w = ClaudeSpecWriter(client=client, model="claude-opus-5-5")
+    w = OpenRouterSpecWriter(client=fake_client([(200, split(spec), "stop")], seen), model="openai/gpt-4.1")
     ref = w.docs.put("input", "Basic 299, Plus 449, Max 699")
     out = "".join([c async for c in w("table", "compare the plans", [ref])])
     assert json.loads(out) == DEMO_SPECS["table"]
     body = seen[0]
-    assert body["model"] == "claude-opus-5-5"
-    assert body["output_config"]["format"] == {"type": "json_schema", "schema": component_schema("table")}
-    assert body["output_config"]["effort"] == "low"
-    assert body["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in headers[0]["anthropic-beta"]
-    assert "Basic 299" in body["messages"][0]["content"]
-    assert "temperature" not in body and "tool_choice" not in body
+    assert body["model"] == "openai/gpt-4.1" and body["stream"] is True
+    assert body["response_format"] == {"type": "json_schema", "json_schema": {
+        "name": "table", "strict": True, "schema": component_schema("table")}}
+    assert body["provider"] == {"require_parameters": True}
+    assert "Basic 299" in body["messages"][1]["content"]
 
 
 @pytest.mark.asyncio
-async def test_claude_writer_raises_on_refusal():
+async def test_model_comes_from_env(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")
     seen: list = []
-    client, _ = fake_client(['{"component":"table"'], seen, stop_reason="refusal")
-    w = ClaudeSpecWriter(client=client)
-    with pytest.raises(RuntimeError, match="declined"):
-        async for _ in w("table", "x", []):
-            pass
+    w = OpenRouterSpecWriter(client=fake_client([(200, ['{"visual":"none"}'], "stop")], seen))
+    await w.classify("hello")
+    assert seen[0]["model"] == "google/gemini-2.5-flash"
 
 
 @pytest.mark.asyncio
-async def test_claude_classifier():
+async def test_falls_back_to_json_mode_when_model_lacks_json_schema():
+    spec = json.dumps(DEMO_SPECS["diagram"])
     seen: list = []
-    client, _ = fake_client(['{"visual":"diagram"}'], seen)
-    assert await ClaudeSpecWriter(client=client).classify("how does login work") == "diagram"
-    assert seen[0]["output_config"]["format"]["schema"]["properties"]["visual"]["enum"] == CHOICES
-    seen.clear()
-    client, _ = fake_client(['{"visual":"none"}'], seen)
-    assert await ClaudeSpecWriter(client=client).classify("hi") is None
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(spec), "stop")], seen))
+    out = "".join([c async for c in w("diagram", "how login works", [])])
+    assert json.loads(out) == DEMO_SPECS["diagram"]
+    assert seen[1]["response_format"] == {"type": "json_object"}
+    assert "JSON Schema" in seen[1]["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_writer_raises_when_cut_off():
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(200, ['{"component":'], "length")], seen))
+    with pytest.raises(RuntimeError, match="length limit"):
+        _ = [c async for c in w("table", "x", [])]
+
+
+@pytest.mark.asyncio
+async def test_openrouter_classifier():
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(200, ['{"visual":', '"widget"}'], "stop"),
+                                                 (200, ['{"visual":"none"}'], "stop")], seen))
+    assert await w.classify("let me try a loan calculator") == WIDGET
+    assert await w.classify("hi there") is None
+    assert seen[0]["response_format"]["json_schema"]["schema"]["properties"]["visual"]["enum"] == CHOICES
