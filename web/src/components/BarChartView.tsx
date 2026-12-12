@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { CHART_COLORS, useTheme } from "../theme.ts";
 import * as echarts from "echarts/core";
 import { BarChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, TitleComponent, AriaComponent } from "echarts/components";
@@ -17,6 +18,7 @@ export default function BarChartView({ spec }: { spec: Spec }) {
     ro.observe(el.current!);
     return () => { ro.disconnect(); chart.current?.dispose(); };
   }, []);
-  useEffect(() => { chart.current?.setOption(toOption(spec), { notMerge: false }); }, [spec]);
-  return <div ref={el} style={{ width: "100%", height: 320 }} />;
+  const theme = useTheme();
+  useEffect(() => { chart.current?.setOption(toOption(spec, CHART_COLORS[theme]), { notMerge: false }); }, [spec, theme]);
+  return <div ref={el} className="chart" />;
 }

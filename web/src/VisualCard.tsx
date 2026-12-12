@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { Visual } from "./registry.tsx";
 import { SandboxFrame } from "./SandboxFrame.tsx";
+import { Skeleton } from "./Skeleton.tsx";
 
 interface WidgetSpec { component: "widget"; title: string; html: string }
 const isWidget = (s: unknown): s is WidgetSpec =>
@@ -12,8 +13,13 @@ export function VisualCard({ spec, streaming, onWidgetEvent }: {
 }) {
   const onEvent = useCallback((name: string, payload: unknown) => onWidgetEvent?.(name, payload), [onWidgetEvent]);
   if (isWidget(spec)) {
-    if (typeof spec.html !== "string" || streaming) return <div className="visual-skeleton" aria-busy="true" />;
-    return <SandboxFrame title={spec.title ?? "Widget"} code={spec.html} onEvent={onEvent} />;
+    if (typeof spec.html !== "string" || streaming) return <Skeleton component="widget" label="Writing the widget" />;
+    return (
+      <figure className="widget">
+        <figcaption className="visual-title">{spec.title ?? "Widget"}</figcaption>
+        <SandboxFrame title={spec.title ?? "Widget"} code={spec.html} onEvent={onEvent} />
+      </figure>
+    );
   }
   return <Visual spec={spec} streaming={streaming} />;
 }

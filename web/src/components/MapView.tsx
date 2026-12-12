@@ -10,15 +10,16 @@ export default function MapView({ spec }: { spec: Spec }) {
     (async () => {
       const L = (await import("leaflet")).default;
       if (!live || !el.current) return;
-      map = L.map(el.current);
+      map = L.map(el.current, { scrollWheelZoom: false });   // the page scrolls; ctrl/pinch or the buttons zoom
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
       }).addTo(map);
       const pts = spec.markers.map((m) => {
-        const c = L.circleMarker([m.lat, m.lon], { radius: 8 }).addTo(map!);
+        const accent = getComputedStyle(el.current!).getPropertyValue("--accent").trim() || "#5b5bd6";
+        const c = L.circleMarker([m.lat, m.lon], { radius: 9, color: "#fff", weight: 2, fillColor: accent, fillOpacity: 1 }).addTo(map!);
         const label = document.createElement("span");
         label.textContent = m.name;
-        c.bindTooltip(label);
+        c.bindTooltip(label, { permanent: spec.markers.length <= 4, direction: "top", offset: [0, -8] });
         return [m.lat, m.lon] as [number, number];
       });
       if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 14 });
@@ -27,9 +28,9 @@ export default function MapView({ spec }: { spec: Spec }) {
     return () => { live = false; map?.remove(); };
   }, [spec]);
   return (
-    <figure aria-label={spec.title} style={{ margin: 0 }}>
-      <figcaption>{spec.title}</figcaption>
-      <div ref={el} style={{ width: "100%", height: 320 }} />
+    <figure aria-label={spec.title} className="map">
+      <figcaption className="visual-title">{spec.title}</figcaption>
+      <div ref={el} className="map-canvas" />
       <ul className="sr-only">{spec.markers.map((m, i) => <li key={i}>{m.name}</li>)}</ul>
     </figure>
   );

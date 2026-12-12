@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, type ComponentType, type ReactNode } from "react";
 import { validateSpec } from "./validate.ts";
+import { Skeleton } from "./Skeleton.tsx";
 import type { VisualSpec } from "./visual-spec.gen.ts";
 
 type Loader = () => Promise<{ default: ComponentType<{ spec: any }> }>;
@@ -20,16 +21,19 @@ class ErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
+const component = (s: unknown) => (s && typeof s === "object" ? (s as { component?: string }).component : undefined);
+const Failed = () => <p role="status" className="visual-error">This visual could not be shown.</p>;
+
 export function Visual({ spec, streaming }: { spec: unknown; streaming: boolean }) {
   const v = validateSpec(spec);
   if (!v.ok) {
     // While patches are still arriving a spec may be incomplete; show a skeleton, not an error.
-    return streaming ? <div className="visual-skeleton" aria-busy="true" /> : <p role="status">This visual could not be shown.</p>;
+    return streaming ? <Skeleton component={component(spec)} /> : <Failed />;
   }
   const View = registry[v.spec.component];
   return (
-    <ErrorBoundary fallback={<p role="status">This visual could not be shown.</p>}>
-      <Suspense fallback={<div className="visual-skeleton" aria-busy="true" />}>
+    <ErrorBoundary fallback={<Failed />}>
+      <Suspense fallback={<Skeleton component={v.spec.component} />}>
         <View spec={v.spec} />
       </Suspense>
     </ErrorBoundary>

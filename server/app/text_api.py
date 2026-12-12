@@ -80,5 +80,5 @@ async def visualize(req: VisualizeRequest):
 
 @router.get("/api/health")
 def health():
-    _, _, mode = make_writer()
-    return {"ok": True, "mode": mode}
+    writer, _, mode = make_writer()
+    return {"ok": True, "mode": mode, "model": getattr(writer, "model", None)}

@@ -14,7 +14,7 @@ export type KindHint = "auto" | "chart" | "table" | "diagram" | "map" | "math" |
  *  would from the voice bot; meta events (which component, done, errors) go to onMeta. */
 export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m: Meta) => void,
                                     onStore: (s: VisualStore) => void = () => {},
-                                    fetchImpl: typeof fetch = fetch): Promise<VisualStore> {
+                                    fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<VisualStore> {
   let token = "";
   const store = new VisualStore(
     () => {},   // the text path has no back channel; a gap just leaves the visual stale
@@ -25,8 +25,15 @@ export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, kind_hint: kindHint }),
+    signal,
   });
-  if (!res.ok || !res.body) { onMeta({ type: "error", message: `server answered ${res.status}` }); return store; }
+  if (!res.ok || !res.body) {
+    let message = `the server answered ${res.status}`;
+    if (res.status === 422) message = "the text is empty or longer than 20,000 characters";
+    if (res.status === 404 || res.status === 502 || res.status === 504) message = "the server isn't running on port 8000";
+    onMeta({ type: "error", message });
+    return store;
+  }
   for await (const { event, data } of readSSE(res.body)) {
     if (event === "meta") {
       const m = data as Meta;

@@ -2,6 +2,8 @@
 
 Give any text task, or a voice assistant, a visual answer: a chart, table, diagram, map, formula or a small interactive widget that appears next to the reply and fills in as it streams.
 
+![Intelligent UI in light mode](docs/screenshots/light.png)
+
 It follows the architecture from the "Intelligent UI on any stack" report: Python with Pipecat for voice and the agent, TypeScript with React for the UI, one shared JSON Schema between them, a `show_visual` tool, a component registry for trusted visuals, and a sandboxed iframe for model-written widgets.
 
 ```
@@ -31,7 +33,10 @@ It follows the architecture from the "Intelligent UI on any stack" report: Pytho
 | `web/src/registry.tsx` | Component registry with lazy loading, schema validation and an error boundary. |
 | `web/src/SandboxFrame.tsx`, `sandbox-doc.ts` | Tier 2 sandbox: `sandbox="allow-scripts"` only, strict CSP, `host.emit` bridge. |
 | `web/src/text-client.ts`, `voice.ts` | The two ways visuals reach the store: text over SSE, voice over Pipecat's WebRTC client. |
-| `web/src/App.tsx` | The page: a text box with kind hints and examples, a Start voice button, and the stream of visuals. |
+| `web/src/App.tsx` | The page: composer with kind chips and examples, the voice panel, and the feed of visual cards. |
+| `web/src/theme.ts`, `styles.css` | Light, dark and system themes (saved per browser), design tokens, and chart colours that follow the theme. |
+| `web/src/voice-state.ts` | A small state machine for the voice panel: connecting, listening, hearing you, thinking, speaking. |
+| `web/src/Skeleton.tsx` | Loading placeholders shaped like the visual that is coming (bars, a line, rows, a diagram). |
 
 ## Run it
 
@@ -58,6 +63,22 @@ npm run dev                   # http://localhost:5173, proxies /api to port 8000
 ```
 
 Type or paste any text, pick a kind hint or leave it on `auto`, and press **Show visual**. The example buttons cover every component, including the loan EMI widget that runs in the sandbox.
+
+### The interface
+
+- **Layout:** a sticky composer and voice panel on the left, visuals on the right. Below 880px it becomes one column and the examples scroll sideways.
+- **Themes:** light, dark or follow the system, chosen in the top bar. Charts and diagrams redraw in the matching colours.
+- **Streaming:** each card shows a skeleton shaped like the visual while it writes, a progress bar and the patch count, then fades the visual in. **Stop** cancels a request mid-stream.
+- **Cards:** view the spec, copy it as JSON, or remove the card. Widgets size themselves to their content. Events a widget sends show under it.
+- **States:** a health pill shows demo mode, the OpenRouter model or that the server is offline. Errors say what went wrong and offer **Try again**.
+- **Voice:** an orb that shows connecting, listening, hearing you, thinking and speaking, with live audio levels and the running transcript.
+- **Keyboard and accessibility:** `/` jumps to the text box and Ctrl or Cmd+Enter sends. A skip link, visible focus rings, labelled controls, live regions for status, scrollable tables with row headers, reduced-motion support and Windows high-contrast support.
+
+| Dark | Mobile | While streaming |
+| --- | --- | --- |
+| ![Dark theme](docs/screenshots/dark.png) | ![Mobile layout](docs/screenshots/mobile.png) | ![A widget while it streams](docs/screenshots/streaming.png) |
+
+The first version, for comparison: [before.png](docs/screenshots/before.png).
 
 For a single-server setup, run `npm run build` in `web/`; the FastAPI app then serves `web/dist` at http://localhost:8000.
 
@@ -95,20 +116,19 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 57 tests
-cd web && npm run build && npm test       # type check + 17 tests
+cd server && python -m pytest -q          # 58 tests
+cd web && npm run build && npm test       # type check + 23 tests
 ```
 
 What the tests cover: schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, and that widget HTML only ever lands in the sandboxed iframe.
 
-`web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`.
+`web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`. It passes: every escape is blocked and `host.emit` still reaches the page.
 
 ## What has not been run yet
 
 - **Real OpenRouter calls.** The writer and classifier are tested against a mocked OpenRouter stream, not the live API, because openrouter.ai wasn't reachable from where this was built. The first run with your key is the real check, including whether `openai/gpt-4.1` is the model you want.
 - **The voice bot end to end.** The pipeline is built in tests, but a live call needs the OpenRouter and Deepgram keys, a Cartesia or Sarvam key, a microphone and a browser. Sarvam's voice and language defaults come from Pipecat 1.18's Sarvam service; Sarvam's own docs weren't reachable from where this was built.
-- **The app in a browser and the sandbox escape test.** The app type-checks, builds and its pieces are tested in Node, but no browser was available when this was built.
-- **Map tiles** load from `tile.openstreetmap.org`; follow its usage policy, or point `MapView.tsx` at your own tile server for production.
+- **Map tiles** load from `tile.openstreetmap.org`; they were blocked where the screenshots were taken, so maps show grey there. Follow its usage policy, or point `MapView.tsx` at your own tile server for production.
 
 ## Where to take it next
 

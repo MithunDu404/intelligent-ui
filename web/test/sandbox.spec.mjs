@@ -1,6 +1,6 @@
 // Escape test for the Tier 2 sandbox. Needs a real browser:
-//   npx playwright install chromium && node --experimental-strip-types test/sandbox.spec.mjs
-// (Not run in the report's sandbox: no browser could be downloaded there.)
+//   npx playwright install chromium && npm run test:sandbox
+// or point it at any Chromium:  CHROMIUM_PATH=/path/to/chromium npm run test:sandbox
 import { chromium } from "playwright";
 import { buildSrcDoc } from "../src/sandbox-doc.ts";
 
@@ -14,7 +14,8 @@ const attack = `<script>
                      host.emit("result", r); });
 </script>`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH
+  ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox", "--disable-gpu"] } : {});
 const page = await browser.newPage();
 await page.setContent(`<iframe id=f sandbox="allow-scripts"></iframe>
 <script>window.got = new Promise(res => addEventListener("message", e => {
