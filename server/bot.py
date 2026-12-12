@@ -2,8 +2,9 @@
 
     python bot.py          # starts Pipecat's dev runner on http://localhost:7860 (WebRTC)
 
-Needs OPENROUTER_API_KEY, DEEPGRAM_API_KEY, CARTESIA_API_KEY and
-CARTESIA_VOICE_ID in server/.env. The web app's "Start voice" button connects to it.
+Needs OPENROUTER_API_KEY and DEEPGRAM_API_KEY in server/.env, plus the keys for the
+text-to-speech provider chosen by TTS_PROVIDER: CARTESIA_API_KEY and CARTESIA_VOICE_ID
+for cartesia (the default), or SARVAM_API_KEY for sarvam. The web app's "Start voice" button connects to it.
 """
 import os
 
@@ -23,7 +24,9 @@ from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.services.openrouter.llm import OpenRouterLLMService
 from pipecat.services.cartesia.tts import CartesiaTTSService
+from pipecat.services.sarvam.tts import SarvamTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
+from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import TransportParams
 
 from app.router import route
@@ -53,11 +56,29 @@ def show_visual_function() -> FunctionSchema:
                           properties=params["properties"], required=params["required"])
 
 
+TTS_PROVIDERS = ("cartesia", "sarvam")
+SARVAM_DEFAULTS = {"model": "bulbul:v3", "voice": "shubh", "language": "en-IN"}
+
+
+def make_tts():
+    """The text-to-speech service named by TTS_PROVIDER (cartesia or sarvam)."""
+    provider = os.getenv("TTS_PROVIDER", "cartesia").strip().lower() or "cartesia"
+    if provider == "cartesia":
+        return CartesiaTTSService(api_key=os.environ["CARTESIA_API_KEY"],
+                                  settings=CartesiaTTSService.Settings(voice=os.environ["CARTESIA_VOICE_ID"]))
+    if provider == "sarvam":
+        # Sarvam AI's Bulbul voices, for Indian English and Indian languages (bn-IN, hi-IN, ta-IN, ...).
+        return SarvamTTSService(api_key=os.environ["SARVAM_API_KEY"], settings=SarvamTTSService.Settings(
+            model=os.getenv("SARVAM_TTS_MODEL") or SARVAM_DEFAULTS["model"],
+            voice=os.getenv("SARVAM_VOICE") or SARVAM_DEFAULTS["voice"],
+            language=Language(os.getenv("SARVAM_LANGUAGE") or SARVAM_DEFAULTS["language"])))
+    raise ValueError(f"TTS_PROVIDER must be one of {', '.join(TTS_PROVIDERS)}, not {provider!r}")
+
+
 def build_pipeline(transport_input, transport_output, *, write_spec=None):
     """Everything between the transport's input and output. Split out so it can be tested."""
     stt = DeepgramSTTService(api_key=os.environ["DEEPGRAM_API_KEY"])
-    tts = CartesiaTTSService(api_key=os.environ["CARTESIA_API_KEY"],
-                             settings=CartesiaTTSService.Settings(voice=os.environ["CARTESIA_VOICE_ID"]))
+    tts = make_tts()
     llm = OpenRouterLLMService(api_key=os.environ.get("OPENROUTER_API_KEY", ""),
                                settings=OpenRouterLLMService.Settings(model=os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)))
     if write_spec is None:
