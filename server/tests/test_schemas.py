@@ -42,7 +42,8 @@ def test_a_visual_from_before_a_field_was_added_is_still_valid():
 
 def test_every_component_is_registered():
     assert set(COMPONENTS) == {"bar_chart", "line_chart", "pie_chart", "scatter_chart", "heatmap", "radar_chart", "gauge", "funnel", "sankey",
-                               "treemap", "box_plot", "candlestick", "table", "diagram", "map", "math", "code"}
+                               "treemap", "box_plot", "candlestick", "table", "diagram", "map", "math", "code",
+                               "timeline", "plot", "geometry", "drawing", "animation"}
 
 
 def test_pydantic_partial_validation():

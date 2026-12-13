@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useRef, type ComponentType, type ReactNode } from "react";
 import { CannotDraw } from "./kinds.ts";
-import { validateSpec } from "./validate.ts";
+import { finishedSoFar, validateSpec } from "./validate.ts";
 import { Skeleton } from "./Skeleton.tsx";
 import type { VisualSpec } from "./visual-spec.gen.ts";
 
@@ -40,6 +40,11 @@ const registry: Record<VisualSpec["component"], ReturnType<typeof lazy>> = {
   table: lazy((() => import("./components/TableView.tsx")) as Loader),
   diagram: lazy((() => import("./components/DiagramView.tsx")) as Loader),
   map: lazy((() => import("./components/MapView.tsx")) as Loader),       // Leaflet + OpenStreetMap tiles
+  timeline: lazy((() => import("./components/TimelineView.tsx")) as Loader),
+  plot: lazy((() => import("./components/PlotView.tsx")) as Loader),
+  geometry: lazy((() => import("./components/GeometryView.tsx")) as Loader),
+  drawing: lazy((() => import("./components/DrawingView.tsx")) as Loader),
+  animation: lazy((() => import("./components/AnimationView.tsx")) as Loader),
   math: lazy((() => import("./components/MathView.tsx")) as Loader),     // KaTeX
 };
 
@@ -58,7 +63,8 @@ const component = (s: unknown) => (s && typeof s === "object" ? (s as { componen
 const Failed = () => <p role="status" className="visual-error">This visual could not be shown.</p>;
 
 export function Visual({ spec, streaming, onFail }: { spec: unknown; streaming: boolean; onFail?: OnFail }) {
-  const v = validateSpec(spec);
+  const all = validateSpec(spec);
+  const v = all.ok || !streaming ? all : validateSpec(finishedSoFar(spec));
   const chosen = useRef(new Map<unknown, View>());   // one that is on the page is never swapped for its other form
   if (!v.ok) {
     // While patches are still arriving a spec may be incomplete; show a skeleton, not an error.

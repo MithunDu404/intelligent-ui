@@ -43,6 +43,8 @@ const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "l
 /** Bars and lines turn into one another by themselves. Between any other two forms, the names and numbers travel. */
 const familyOf = (s: AnySpec) => (s.component === "line_chart" ? "bar_chart" : s.component);
 const NONE: string[] = [];
+/** Besides charts, what can be saved as an image. */
+const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation"]);
 
 export interface FigureActions {
   onRemove: () => void; onRedraw: () => void; onBig?: (big: boolean) => void;
@@ -103,7 +105,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
 
   const name = (COMPONENT_META[item.component ?? ""]?.label ?? "Visual").toLowerCase();
   kind.current = name;
-  const drawing = `Drawing ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+  const drawing = name === "drawing" ? "Drawing" : `Drawing ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
   const { title, unit } = (item.spec ?? {}) as { title?: string; unit?: string | null };
   const valid = useMemo(() => (item.spec === undefined ? null : validateSpec(item.spec)), [item.spec]);
   const spec = valid?.ok ? valid.spec : null;
@@ -114,7 +116,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const usable = !item.streaming && complete && !unshown;
   const formOf = (v: View) => (v === "table" && chart ? chartAsTable(chart) : v === "other" && other ? other : item.spec) as AnySpec;
   const shown = useMemo(() => formOf(view), [view, chart, other, item.spec]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const views: [View, string][] = !chart || chart.component === "gauge" ? [] : !other ? [["own", "Chart"], ["table", "Table"]]
+  const views: [View, string][] = !chart || chart.component === "gauge" ? [] : !other ? [["own", chart.component === "timeline" ? "Timeline" : "Chart"], ["table", "Table"]]
     : [...([["own", viewName(chart)], ["other", viewName(other)]] as [View, string][]).sort((a, b) => Number(b[1] === "Bars") - Number(a[1] === "Bars")), ["table", "Table"]];
 
   const checked = useMemo(() => {
@@ -153,8 +155,8 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     catch (e) { tell("copy", `Couldn't copy: ${(e as Error).message}`); }
   }
   async function picture(use: typeof saveImage, done: string) {
-    const svg = box.current!.querySelector<SVGSVGElement>(".figure-body svg")!;
-    try { await use(svg, { title: title || name, unit, source: broken ? "Incomplete: the drawing stopped early" : source, theme }); tell("save", done); }
+    const svg = box.current!.querySelector<SVGSVGElement>(".figure-body svg.picture, .figure-body > :not(:has(svg.picture)) svg")!;
+    try { await use(svg, { title: title || name, unit: spec?.component === "plot" ? spec.curves.map((c) => c.label ?? c.formula).join(", ") : unit, source: broken ? "Incomplete: the drawing stopped early" : source, theme }); tell("save", done); }
     catch (e) { tell("save", `That didn't work: ${(e as Error).message}`); }
   }
   const save = () => picture(saveImage, "Saved");
@@ -182,7 +184,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     };
   }, [big, titleId]);
 
-  const canSave = usable && view !== "table" && (chart || item.component === "diagram");
+  const canSave = usable && view !== "table" && (chart || PICTURES.has(item.component ?? ""));
   const canCsv = !!chart || spec?.component === "table" || spec?.component === "map";
   const best = spec?.component === "bar_chart" && spec.bars.some((b, i) => i > 0 && b.value > spec.bars[i - 1].value);
   const editable = usable && item.changing === undefined && onEdited && spec && spec.component !== "math" && canEdit(spec);

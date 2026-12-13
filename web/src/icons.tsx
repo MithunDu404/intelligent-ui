@@ -44,5 +44,10 @@ export const COMPONENT_META: Record<string, { label: string }> = {
   diagram: { label: "Diagram" },
   map: { label: "Map" },
   math: { label: "Formula" },
+  timeline: { label: "Timeline" },
+  plot: { label: "Graph" },
+  geometry: { label: "Geometry figure" },
+  drawing: { label: "Drawing" },
+  animation: { label: "Animation" },
   widget: { label: "Interactive widget" },
 };

@@ -27,11 +27,11 @@ Words alone:
 - Say as much as the question needs: one line for a simple fact, a full explanation with short paragraphs or a list when that helps. Markdown works, apart from tables: use show_visual for those.
 
 Words and a visual:
-- Figures to compare, change over time, shares of a whole, routes and places, steps, structures or a comparison of several things, where you also have something to say about it.
+- Figures to compare, change over time, shares of a whole, routes and places, steps, structures, what happened when, how a thing looks, moves or works, a function or a shape in maths, or a comparison of several things, where you also have something to say about it.
 - Write what matters most in a sentence or two, call show_visual, and afterwards add only what is left to say: reasons, a caveat, what to do. Never repeat in words what the visual shows, and never announce it ("here is a chart").
 
 A visual alone:
-- The user asked for a thing: a chart of their numbers, a calculator, a map, a table, a diagram, a formula. Call show_visual with alone set to true and write nothing.
+- The user asked for a thing: a chart of their numbers, a calculator, a map, a table, a diagram, a drawing, a graph, a formula. Call show_visual with alone set to true and write nothing.
 
 When unsure between words and a visual, ask yourself whether the user would miss the visual. If not, use words.
 
@@ -78,6 +78,11 @@ export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
   table: "comparisons and lists",
   diagram: "steps, flows, structures, states, class and database designs, schedules, mind maps, git branches, 2 by 2 matrices",
   map: "places, areas, flights, and real road routes between places (name the places in data)",
+  timeline: "what happened when: history, a project, a life, a day, or millions of years",
+  plot: "the graph of a function or equation, with sliders for what can change in it",
+  geometry: "a figure of points, lines, triangles and circles that the user can drag",
+  drawing: "what something looks like and what its parts are called, such as a cell, an engine or the eye",
+  animation: "how something moves or works, step by step",
   math: "a formula",
   code: "code, only while talking aloud or to explain single lines; otherwise code belongs in your words",
   widget: "something to interact with, such as a calculator",
@@ -199,6 +204,8 @@ export interface OnScreen {
 function contents(spec: unknown): string {
   if (spec === undefined) return "";
   const { html, found, ...rest } = spec as { html?: string; found?: { line: unknown } };
+  const parts = (rest as { parts?: { svg?: string }[] }).parts;
+  if (parts) Object.assign(rest, { parts: parts.map(({ svg: _, ...part }) => part) });   // nor is the drawing of use to it
   if (found) Object.assign(rest, { found: { ...found, line: undefined } });   // the road itself is too long to send
   const text = JSON.stringify(rest);
   return text.length > SPEC_CHARS ? `${text.slice(0, SPEC_CHARS)}…(cut)` : text;

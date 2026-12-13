@@ -24,11 +24,15 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | | |
 | --- | --- |
 | Charts | Bars, grouped and stacked bars, lines, areas, pie, scatter and bubble, heat map, radar, gauge, funnel, flow (Sankey), tree map, box plot, price (candlestick) |
-| Diagrams | Flowchart, sequence, class, state, database (ER), journey, Gantt, 2 by 2, git, mind map, timeline, task board, packet |
+| Diagrams | Flowchart, sequence, class, state, database (ER), journey, Gantt, 2 by 2, git, mind map, task board, packet |
 | Maps | Pins with notes, real road routes with distance and time, flight paths, lines and areas |
+| Pictures | Drawings with their parts named, and animations that go step by step, with play, pause and a slider |
+| Maths | Graphs of functions with sliders, tangents and areas, and geometry figures you can drag |
+| Timelines | From minutes to billions of years, with lanes and things that lasted |
 | The rest | Tables, formulas, code with coloured words and notes, and small interactive widgets |
 
 ![Some of the visuals](docs/screenshots/visuals.png)
+![Drawings, animation, graphs, geometry and timelines](docs/screenshots/visuals-2.png)
 
 What comes next is in [docs/visuals-plan.md](docs/visuals-plan.md).
 
@@ -72,6 +76,9 @@ What comes next is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `web/src/motion.ts`, `Before.tsx`, `use-ink.ts` | Motion: whatever is still there after a change travels to its new place, and new words dry to ink. |
 | `web/src/components/ChartView.tsx`, `fold.ts` | Bars and lines in one chart, so one turns into the other. |
 | `web/src/kinds.ts`, `components/MoreChart.tsx`, `components/charts/` | Every other chart. `kinds.ts` says what its parts are, which is all that picking, editing, copying and the table need; `charts/` has how each is drawn. |
+| `components/Stage.tsx`, `picture.ts`, `scene.ts` | Drawings and animations. The model writes each part as SVG, which is cleaned and only ever shown as an image, where nothing in it can run. The app writes the names around it. An animation is worked out for any moment from its steps. |
+| `web/src/formula.ts`, `components/PlotView.tsx`, `GeometryView.tsx` | Graphs and geometry on a shared plane (`Plane.tsx`, `plane-math.ts`). Formulas are read by a small parser and never run as code. |
+| `web/src/when.ts`, `components/TimelineView.tsx`, `timeline-layout.ts` | Reading dates of any age, and placing events so that none covers another. |
 | `web/src/CodeBlock.tsx`, `highlight.ts`, `components/CodeView.tsx` | Code in a reply and as a visual, coloured with Shiki. Only the language shown is loaded. |
 
 ## Run it
@@ -203,11 +210,11 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 163 tests
-cd web && npm run build && npm test       # type check + 101 tests
+cd server && python -m pytest -q          # 182 tests
+cd web && npm run build && npm test       # type check + 126 tests
 ```
 
-What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
+What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
 
 `web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`. With Playwright's Chromium 1255 on Windows the browser itself crashes before the test finishes (the older code crashes it too); the same attack run from a page served by the app was blocked in every way.
 

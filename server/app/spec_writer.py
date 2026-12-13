@@ -113,6 +113,72 @@ DEMO_SPECS: dict[str, dict] = {
                        "        middle = (low + high) // 2", "        if items[middle] == wanted:", "            return middle",
                        "        if items[middle] < wanted:", "            low = middle + 1", "        else:", "            high = middle - 1", "    return None"],
              "notes": [{"line": 4, "text": "Looks at the middle of what is left, so each step halves the work."}]},
+    "timeline": {"component": "timeline", "title": "The race to the Moon", "events": [
+        {"label": "Sputnik 1", "start": "1957-10-04", "end": None, "lane": "Soviet Union", "note": "The first satellite."},
+        {"label": "Gagarin orbits the Earth", "start": "1961-04-12", "end": None, "lane": "Soviet Union", "note": "The first person in space."},
+        {"label": "Luna 9 lands on the Moon", "start": "1966-02-03", "end": None, "lane": "Soviet Union", "note": "The first soft landing there."},
+        {"label": "Gemini", "start": "1965-03-23", "end": "1966-11-15", "lane": "United States", "note": "Ten crewed flights to practise for the Moon."},
+        {"label": "Apollo", "start": "1968-10-11", "end": "1972-12-19", "lane": "United States", "note": "Eleven crewed flights, six of them landed."},
+        {"label": "First steps on the Moon", "start": "1969-07-20", "end": None, "lane": "United States", "note": "Armstrong and Aldrin, from Apollo 11."}]},
+    "plot": {"component": "plot", "title": "What a and b do to a sine wave", "x_label": "x", "y_label": None, "x_min": -6.2832, "x_max": 6.2832,
+             "y_min": -3, "y_max": 3, "curves": [{"label": None, "kind": "y", "formula": "a sin(b x)", "formula_y": None, "start": None, "end": None, "dashed": False},
+                                                 {"label": "plain sine", "kind": "y", "formula": "sin(x)", "formula_y": None, "start": None, "end": None, "dashed": True}],
+             "marks": [{"kind": "point", "curve": 1, "x": "pi/(2b)", "to": None, "y": None, "label": "the first peak"}],
+             "sliders": [{"name": "a", "label": "height", "min": 0.5, "max": 3, "step": 0.1, "value": 2},
+                         {"name": "b", "label": "speed", "min": 0.5, "max": 4, "step": 0.1, "value": 1}]},
+    "geometry": {"component": "geometry", "title": "The angle in a half circle", "axes": False, "note": "Drag C around the circle: its angle stays 90°.",
+                 "points": [{"name": "O", "x": 5, "y": 4, "rule": "fixed", "of": []}, {"name": "A", "x": 1, "y": 4, "rule": "free", "of": []},
+                            {"name": "B", "x": 9, "y": 4, "rule": "parallelogram", "of": ["A", "O", "O"]},
+                            {"name": "C", "x": 7, "y": 7.46, "rule": "on_circle", "of": ["O", "A"]}],
+                 "shapes": [{"kind": "circle", "points": ["O", "A"], "label": None, "measure": False, "dashed": True},
+                            {"kind": "polygon", "points": ["A", "B", "C"], "label": None, "measure": False, "dashed": False},
+                            {"kind": "angle", "points": ["A", "C", "B"], "label": None, "measure": True, "dashed": False},
+                            {"kind": "angle", "points": ["B", "A", "C"], "label": None, "measure": True, "dashed": False},
+                            {"kind": "angle", "points": ["C", "B", "A"], "label": None, "measure": True, "dashed": False}]},
+    "drawing": {"component": "drawing", "title": "Parts of a plant cell", "alt": "A plant cell cut open, with a wall, a large vacuole, a nucleus and chloroplasts.",
+                "width": 800, "height": 500, "parts": [
+                    {"name": "Cell wall", "x": 120, "y": 120, "note": "Stiff, and keeps the cell in shape.",
+                     "svg": '<rect x="90" y="50" width="620" height="400" rx="60" fill="#9cc27a" stroke="var(--ink)" stroke-width="3"/>'},
+                    {"name": "Cell membrane", "x": 690, "y": 170, "note": "Decides what goes in and out.",
+                     "svg": '<rect x="108" y="68" width="584" height="364" rx="46" fill="#cfe3b4" stroke="#5f8a3f" stroke-width="3"/>'},
+                    {"name": "Vacuole", "x": 470, "y": 250, "note": "A store of water that presses the cell firm.",
+                     "svg": '<path d="M330 130 C420 90 600 110 630 200 C660 300 600 390 480 385 C380 380 330 330 345 260 C352 220 300 170 330 130Z" fill="#a9d3e6" stroke="#3f7f9c" stroke-width="3"/>'},
+                    {"name": "Nucleus", "x": 215, "y": 300, "note": "Holds the DNA.",
+                     "svg": '<circle cx="225" cy="300" r="66" fill="#c9a3d1" stroke="#7a4d85" stroke-width="3"/><circle cx="243" cy="286" r="22" fill="#8d5c99"/>'},
+                    {"name": "Chloroplast", "x": 250, "y": 135, "note": "Makes sugar from light.",
+                     "svg": '<g fill="#4f9a45" stroke="#2f6a2b" stroke-width="3"><ellipse cx="235" cy="140" rx="48" ry="24" transform="rotate(-14 235 140)"/>'
+                            '<ellipse cx="590" cy="408" rx="44" ry="17"/><ellipse cx="300" cy="402" rx="44" ry="18"/></g>'},
+                    {"name": "Mitochondrion", "x": 650, "y": 110, "note": "Turns sugar into energy.",
+                     "svg": '<g transform="rotate(20 645 112)"><ellipse cx="645" cy="112" rx="36" ry="18" fill="#e79a6b" stroke="#a3562a" stroke-width="3"/>'
+                            '<path d="M618 112 q9 -14 18 0 t18 0 t18 0" fill="none" stroke="#a3562a" stroke-width="3"/></g>'}]},
+    "animation": {"component": "animation", "title": "How a bicycle pump works", "alt": "A pump cut open: a piston moves down a tube and pushes air out through a valve.",
+                  "width": 800, "height": 450, "loop": True, "parts": [
+                      {"name": "Tube", "x": 340, "y": 300, "note": None,
+                       "svg": '<rect x="330" y="230" width="140" height="180" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="3"/>'},
+                      {"name": "Air", "x": 400, "y": 406, "note": None, "svg": '<rect x="334" y="270" width="132" height="136" rx="6" fill="#8fc7de"/>'},
+                      {"name": "Valve", "x": 560, "y": 385, "note": None,
+                       "svg": '<rect x="468" y="371" width="150" height="28" fill="var(--soft)" stroke="var(--ink)" stroke-width="3"/>'},
+                      {"name": "Flap", "x": 478, "y": 373, "note": None, "svg": '<rect x="474" y="372" width="8" height="26" rx="3" fill="var(--mark)"/>'},
+                      {"name": "Piston", "x": 400, "y": 260, "note": None,
+                       "svg": '<rect x="392" y="80" width="16" height="170" fill="var(--muted)"/><rect x="334" y="250" width="132" height="22" rx="4" fill="var(--ink)"/>'
+                              '<rect x="340" y="66" width="120" height="18" rx="9" fill="var(--ink)"/>'},
+                      {"name": "Air going out", "x": 520, "y": 385, "note": None, "svg": '<path d="M500 385 h30 m-10 -8 l10 8 l-10 8" fill="none" stroke="var(--mark)" stroke-width="5"/>'}],
+                  "steps": [
+                      {"caption": "You push the handle down, and the air below the piston is squeezed.", "moves": [
+                          {"part": "Air going out", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": None, "opacity": 0, "along": None, "start": 0, "seconds": 0.01},
+                          {"part": "Piston", "x": 0, "y": 60, "rotate": None, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0.2, "seconds": 1.4},
+                          {"part": "Air", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": 0.55, "opacity": None, "along": None, "start": 0.2, "seconds": 1.4}]},
+                      {"caption": "The pressure opens the flap, and the air rushes out into the tyre.", "moves": [
+                          {"part": "Flap", "x": None, "y": None, "rotate": -70, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0, "seconds": 0.4},
+                          {"part": "Piston", "x": 0, "y": 120, "rotate": None, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4},
+                          {"part": "Air", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": 0.11, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4},
+                          {"part": "Air going out", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": None, "opacity": 1, "along": None, "start": 0.3, "seconds": 0.3},
+                          {"part": "Air going out", "x": 80, "y": 0, "rotate": None, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4}]},
+                      {"caption": "You pull the handle up. The flap shuts, and fresh air fills the tube.", "moves": [
+                          {"part": "Flap", "x": None, "y": None, "rotate": 0, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0, "seconds": 0.3},
+                          {"part": "Air going out", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": None, "opacity": 0, "along": None, "start": 0, "seconds": 0.2},
+                          {"part": "Piston", "x": 0, "y": 0, "rotate": None, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4},
+                          {"part": "Air", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": 1, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4}]}]},
     "math": {"component": "math", "latex": r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"},
     WIDGET: {"component": WIDGET, "title": "Loan EMI calculator", "html": (
         "<style>.in{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}"
@@ -158,7 +224,7 @@ SPEC_SYSTEM = (
 WIDGET_SYSTEM = (
     "You write a small self-contained interactive HTML widget (inline <style> and <script>, no external "
     "requests, no forms that submit). It runs in a sandboxed iframe with no network. To report what the "
-    "user did, call host.emit(name, payload). Keep it under 150 lines. "
+    "user did, call host.emit(name, payload). When host.reducedMotion is true, do not animate. Keep it under 150 lines. "
     "The page already styles text, headings, labels, inputs, sliders, buttons and tables, in light and dark, so "
     "write plain elements and only the layout CSS you need. Do not set fonts, a page background, shadows or "
     "gradients, and do not add a title. For any colour use only these CSS variables: --ink, --muted, --rule, "
@@ -171,7 +237,9 @@ CLASSIFY_SYSTEM = (
     "such as day and hour. radar_chart: things scored on several qualities. gauge: one value against a limit or goal. "
     "funnel: how many are left after each step. sankey: amounts flowing from some places to others. treemap: parts within parts. "
     "box_plot: how values are spread in each group. candlestick: open, high, low and close prices. table: comparisons or lists. "
-    "diagram: steps, flows, structures, states, schedules, mind maps. map: places, routes, areas. math: formulas. code: code to read. "
+    "diagram: steps, flows, structures, states, schedules, mind maps. timeline: what happened when. map: places, routes, areas. math: formulas. "
+    "plot: the graph of a function. geometry: points, lines, triangles and circles. drawing: what a thing looks like, with its parts named. "
+    "animation: how something moves, step by step. code: code to read. "
     "widget: something the user should interact with, such as a calculator or simulator."
 )
 CHOICES = [*COMPONENTS, WIDGET, "none"]

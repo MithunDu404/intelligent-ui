@@ -259,8 +259,137 @@ class Math(Strict):
     latex: str
 
 
+class TimeEvent(Strict):
+    label: str
+    start: str                    # "1947", "1969-07-20", "1969-07-20 20:17", "-44" for 44 BCE
+    end: str | None
+    lane: str | None
+    note: str | None
+
+
+class Timeline(Strict):
+    component: Literal["timeline"]
+    title: str
+    events: list[TimeEvent]
+
+
+class Curve(Strict):
+    label: str | None
+    kind: Literal["y", "parametric", "polar"]
+    formula: str                  # y of x, x of t, or r of t. Read by web/src/formula.ts, never run as code
+    formula_y: str | None         # y of t, for parametric
+    start: float | None           # of x or t
+    end: float | None
+    dashed: bool
+
+
+class PlotMark(Strict):
+    kind: Literal["point", "tangent", "area", "vertical", "horizontal"]
+    curve: int | None             # counted from 1
+    x: str | None                 # formulas, so a mark can follow a slider
+    to: str | None
+    y: str | None
+    label: str | None
+
+
+class Slider(Strict):
+    name: str
+    label: str | None
+    min: float
+    max: float
+    step: float
+    value: float
+
+
+class Plot(Strict):
+    component: Literal["plot"]
+    title: str
+    x_label: str | None
+    y_label: str | None
+    x_min: float
+    x_max: float
+    y_min: float | None
+    y_max: float | None
+    curves: list[Curve]
+    marks: list[PlotMark] | None
+    sliders: list[Slider] | None
+
+
+class GeoPoint(Strict):
+    name: str
+    x: float
+    y: float
+    rule: Literal["free", "fixed", "on_circle", "midpoint", "foot", "meet", "centroid", "circumcenter", "incenter", "orthocenter",
+                  "square_corner", "parallelogram"]
+    of: list[str]                 # the points the rule works from
+
+
+class GeoShape(Strict):
+    kind: Literal["segment", "line", "ray", "arrow", "circle", "polygon", "angle"]
+    points: list[str]
+    label: str | None
+    measure: bool
+    dashed: bool
+
+
+class Geometry(Strict):
+    component: Literal["geometry"]
+    title: str
+    axes: bool
+    points: list[GeoPoint]
+    shapes: list[GeoShape]
+    note: str | None
+
+
+class PicturePart(Strict):
+    """One thing in a picture. Its SVG is only ever shown as an image, where nothing in it can run."""
+    name: str | None
+    svg: str
+    x: float | None               # the spot its name points at, and that it turns around
+    y: float | None
+    note: str | None
+
+
+class Picture(Strict):
+    component: Literal["drawing"]
+    title: str
+    alt: str
+    width: float
+    height: float
+    parts: list[PicturePart]
+
+
+class Move(Strict):
+    part: str
+    x: float | None               # how far it ends up from where it was drawn
+    y: float | None
+    rotate: float | None          # degrees from how it was drawn
+    scale: float | None
+    scale_y: float | None         # its height alone, for something that fills up or is squeezed
+    opacity: float | None
+    along: str | None             # an SVG path its spot follows
+    start: float                  # seconds into the step
+    seconds: float
+
+
+class SceneStep(Strict):
+    caption: str
+    moves: list[Move]
+
+
+class Scene(Strict):
+    component: Literal["animation"]
+    title: str
+    alt: str
+    width: float
+    height: float
+    parts: list[PicturePart]
+    steps: list[SceneStep]
+    loop: bool
+
+
 MODELS = (BarChart, LineChart, PieChart, ScatterChart, Heatmap, RadarChart, Gauge, Funnel, Sankey, Treemap, BoxPlot,
-          Candlestick, Table, Diagram, MapView, Math, Code)
+          Candlestick, Table, Diagram, MapView, Math, Code, Timeline, Plot, Geometry, Picture, Scene)
 # One union, discriminated by `component`.
 VisualSpec = Annotated[Union[MODELS], Field(discriminator="component")]
 visual_adapter = TypeAdapter(VisualSpec)

@@ -1,5 +1,5 @@
 import { isChart, sheetOf, tableOfOther, type Chart } from "./kinds.ts";
-import type { BarChart, LineChart, Table, VisualSpec } from "./visual-spec.gen.ts";
+import type { BarChart, LineChart, Table, VisualSpec, PicturePart } from "./visual-spec.gen.ts";
 
 export type AnySpec = VisualSpec | { component: "widget"; title: string; html: string };
 
@@ -105,6 +105,8 @@ export function sortRows(rows: string[][], column: number, numeric: boolean, dow
 const tsv = (t: Table) => [t.columns.map((c) => c.label), ...t.rows]
   .map((r) => r.map((cell) => cell.replace(/\s+/g, " ")).join("\t")).join("\n");
 
+const named = (parts: PicturePart[]) => parts.filter((p) => p.name).map((p) => (p.note ? `${p.name}: ${p.note}` : p.name!));
+
 /** What Copy puts on the clipboard: something to paste into a sheet, a document or an editor. */
 export function copyText(spec: AnySpec): string {
   if (isChart(spec)) {
@@ -115,6 +117,10 @@ export function copyText(spec: AnySpec): string {
     case "table": return tsv(spec);
     case "diagram": return spec.mermaid;
     case "math": return spec.latex;
+    case "plot": return spec.curves.map((c) => [c.label && `${c.label}:`, c.formula, c.formula_y && `, ${c.formula_y}`].filter(Boolean).join(" ")).join("\n");
+    case "geometry": return [...spec.points.map((p) => `${p.name} (${p.x}, ${p.y})`), ...(spec.note ? [spec.note] : [])].join("\n");
+    case "drawing": return [spec.title, ...named(spec.parts)].join("\n");
+    case "animation": return [spec.title, ...spec.steps.map((s, i) => `${i + 1}. ${s.caption}`)].join("\n");
     case "map": return ["Name\tLatitude\tLongitude", ...spec.markers.map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
     case "code": return spec.lines.join("\n");
     case "widget": return spec.html;

@@ -1,4 +1,4 @@
-import { columnsOf, countOfOther, isChart, isGridded, isOther, keepOther, partsOfOther, sheetOf } from "./kinds.ts";
+import { columnsOf, countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, isGridded, isOther, keepOther, partsOfOther, sheetOf } from "./kinds.ts";
 import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
@@ -35,6 +35,9 @@ export function partsOf(spec: AnySpec): Part[] {
     case "table": { const names = uniqueNames(spec.rows.map((r) => r[0])); return spec.rows.map((r, i) => ({ name: names[i], detail: r.slice(1).filter(Boolean).join(", ") || undefined })); }
     case "map": { const names = uniqueNames(spec.markers.map((m) => m.name)); return spec.markers.map((m, i) => ({ name: names[i], detail: m.note ?? undefined })); }
     case "code": return spec.lines.map((line, i) => ({ name: `Line ${i + 1}`, detail: line.trim() || undefined }));
+    case "plot": return [...curveNames(spec).map((name, i) => ({ name, detail: spec.curves[i].label ? spec.curves[i].formula : undefined })), ...markNames(spec).map((name) => ({ name }))];
+    case "geometry": return [...spec.points.map((p) => ({ name: p.name })), ...shapeNames(spec).map((name) => ({ name }))];
+    case "drawing": case "animation": return pictureNames(spec).flatMap((name, i) => (name ? [{ name, detail: spec.parts[i].note ?? undefined }] : []));
     default: return partsOfOther(spec);
   }
 }
@@ -54,7 +57,7 @@ function crossed(spec: AnySpec): [string[], string[]] | null {
 export function canNarrow(spec: AnySpec, names: string[]): boolean {
   const pair = crossed(spec);
   if (pair) return pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length);
-  return spec.component !== "code" && spec.component !== "diagram" && names.length < partsOf(spec).length;
+  return (isChart(spec) || spec.component === "table" || spec.component === "map") && names.length < partsOf(spec).length;
 }
 
 /** The parts a person or the model named, however they wrote them. */

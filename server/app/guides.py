@@ -1,6 +1,11 @@
 """What the model is told about writing one kind of visual. Only the guide for the kind being written is sent."""
 import re
 
+_PICTURE = ("Each part is one thing you would point at (the nucleus, the piston), drawn on its own with valid SVG elements in the coordinates "
+            "of the whole picture. Later parts cover earlier ones, so start with the background. Use path, rect, circle, ellipse, line, polyline, polygon and g, "
+            "with rounded, believable shapes, shading from a second tone, and stroke-width 2 to 3. No text, script, style, image or links inside: the app writes the names. "
+            "Colours: var(--ink) for outlines, var(--muted), var(--rule), var(--surface), var(--mark) and var(--soft) follow the light and dark theme. "
+            "Use a plain hex colour where the real thing has one, such as a leaf or blood, neither near white nor near black. ")
 GUIDES: dict[str, str] = {
     "line_chart": ("look: lines for change over time, area when the amount itself matters, stacked_area when the series add up to a whole, "
                    "bars to set several series side by side in each category, stacked_bars when they add up to a total. "
@@ -24,6 +29,32 @@ GUIDES: dict[str, str] = {
             "(\"Howrah Station, Howrah, India\"), and leave markers empty: the app finds the real road. Never draw a road with lines. "
             "lines are for anything else that joins places: look flight for flights, dashed for borders or plans, solid for rivers and railways. "
             "areas: center and radius_km for a circle, or points for another shape. Use null for what you don't need."),
+    "timeline": ("start and end: a year (\"1947\"), \"1969-07\", \"1969-07-20\" or \"1969-07-20 20:17\". Years before the common era are negative: \"-44\" is 44 BCE, "
+                 "\"-66000000\" is 66 million years ago. end only for something that lasted, otherwise null. lane only to set things side by side, such as two countries, "
+                 "otherwise null. Labels under 40 letters; note is one short sentence. At most 25 events."),
+    "plot": ("Formulas use x (or t for parametric and polar curves), numbers, + - * / ^ ( ), pi, e, the names of the sliders, and sin cos tan asin acos atan sinh cosh tanh "
+             "exp ln log sqrt cbrt abs floor ceil round sign min max mod. ln is the natural logarithm, log has base 10. Angles are in radians. No y = in front. "
+             "formula_y is only for parametric curves. Choose x_min and x_max so the interesting part shows; y_min and y_max are null unless the range matters. "
+             "marks: point, tangent and area need a curve (counted from 1) and an x; area also needs to. vertical needs x, horizontal needs y. Their x, to and y are formulas, "
+             "so a mark can follow a slider. A label of null lets the app write the value. "
+             "sliders: whenever the request is about how something changes, one letter each, not x, y, t or e, with a range where the curve stays in view."),
+    "geometry": ("Points have names like A and B, and places within about 0 to 10. rule free: the user can drag it. fixed: it stays. on_circle of [center, a point on the circle]. "
+                 "midpoint of [A, B]. foot of [P, A, B]: from P straight onto line AB. meet of [A, B, C, D]: where lines AB and CD cross. centroid, circumcenter, incenter and "
+                 "orthocenter of [A, B, C]. square_corner of [A, B]: the corner next to A of the square on AB, on its left side going from A to B. parallelogram of [A, B, D]: the fourth corner, "
+                 "next to B and D, at B + D - A; with [A, O, O] it is A seen from the other side of O. of is empty for free and fixed. A point must come after the ones it is made from, and any point that depends on others must use a rule, "
+                 "so the figure stays right when it is dragged. x and y are still needed as a first guess. "
+                 "shapes: segment, line, ray and arrow take 2 points, circle takes its center and a point on it, polygon 3 or more, angle 3 with its corner in the middle. "
+                 "measure true writes the length, angle, area or radius, and keeps it right while dragging. axes true only when coordinates matter."),
+    "drawing": ("width 800 and height 500, or another shape if it suits the thing better. " + _PICTURE +
+                "name: what the part is, or null for a background or detail. x and y: a spot clearly on that part for its name to point at. note: one short sentence about it, or null. "
+                "For something that keeps moving, a part may hold animate, animateTransform or animateMotion that repeats. 5 to 25 parts."),
+    "animation": ("width 800 and height 450. " + _PICTURE +
+                  "Draw the start first, in parts, then 2 to 8 steps. caption: one sentence on what happens in the step. Every move says where one named part ends up: "
+                  "x and y are how far it is from where it was drawn, rotate is degrees from how it was drawn, scale 1 and opacity 1 are as drawn, scale_y changes only the height (water rising, a gas squeezed), and null leaves something as it is. "
+                  "A part turns and grows around its own x and y, so put those at its hinge, middle, or the end that stays in place. along: an SVG path in picture coordinates that this spot travels, for a curved way. "
+                  "What a step changes stays changed until another step changes it back. Things joined to each other must move together and stay joined. "
+                  "seconds is 0.5 to 3, start is usually 0. To bring something in later, give it opacity 0 in a first move of 0.01 seconds. "
+                  "loop true for a cycle, whose last step must end as the first began. At most 6 moves a step."),
     "code": ("Complete, working code with no placeholders. One string in lines for each line of code, with its indentation, "
              "and an empty string for an empty line. notes only for lines that need explaining, otherwise null. Keep comments few."),
 }
@@ -50,8 +81,6 @@ DIAGRAMS: list[tuple[str, re.Pattern, str]] = [
      'gitGraph\n  commit id: "start"\n  branch feature\n  commit id: "add login"\n  checkout main\n  merge feature'),
     ("mindmap", re.compile(r"\b(mind ?map|brainstorm)\b", re.I),
      "mindmap\n  root((Trip))\n    Travel\n      Train\n      Flight\n    Stay"),
-    ("timeline", re.compile(r"\btimeline\b", re.I),
-     "timeline\n  1947 : Independence\n  1950 : Constitution : Republic Day"),
     ("kanban", re.compile(r"\b(kanban|task board)\b", re.I),
      'kanban\n  todo["To do"]\n    t1["Write the plan"]\n  doing["Doing"]\n    t2["Build the page"]'),
     ("packet", re.compile(r"\b(packet|bit fields?|header (format|layout))\b", re.I),

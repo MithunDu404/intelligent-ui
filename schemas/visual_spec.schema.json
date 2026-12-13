@@ -330,6 +330,83 @@
       "title": "Column",
       "type": "object"
     },
+    "Curve": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "kind": {
+          "enum": [
+            "y",
+            "parametric",
+            "polar"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "formula": {
+          "title": "Formula",
+          "type": "string"
+        },
+        "formula_y": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Formula Y"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End"
+        },
+        "dashed": {
+          "title": "Dashed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "formula",
+        "formula_y",
+        "start",
+        "end",
+        "dashed"
+      ],
+      "title": "Curve",
+      "type": "object"
+    },
     "Diagram": {
       "additionalProperties": false,
       "properties": {
@@ -529,6 +606,163 @@
         "max"
       ],
       "title": "Gauge",
+      "type": "object"
+    },
+    "GeoPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "rule": {
+          "enum": [
+            "free",
+            "fixed",
+            "on_circle",
+            "midpoint",
+            "foot",
+            "meet",
+            "centroid",
+            "circumcenter",
+            "incenter",
+            "orthocenter",
+            "square_corner",
+            "parallelogram"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "of": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "x",
+        "y",
+        "rule",
+        "of"
+      ],
+      "title": "GeoPoint",
+      "type": "object"
+    },
+    "GeoShape": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "segment",
+            "line",
+            "ray",
+            "arrow",
+            "circle",
+            "polygon",
+            "angle"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "measure": {
+          "title": "Measure",
+          "type": "boolean"
+        },
+        "dashed": {
+          "title": "Dashed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "points",
+        "label",
+        "measure",
+        "dashed"
+      ],
+      "title": "GeoShape",
+      "type": "object"
+    },
+    "Geometry": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "geometry",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "axes": {
+          "title": "Axes",
+          "type": "boolean"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/GeoPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "shapes": {
+          "items": {
+            "$ref": "#/$defs/GeoShape"
+          },
+          "title": "Shapes",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "axes",
+        "points",
+        "shapes",
+        "note"
+      ],
+      "title": "Geometry",
       "type": "object"
     },
     "GridRow": {
@@ -893,6 +1127,220 @@
       "title": "Math",
       "type": "object"
     },
+    "Move": {
+      "additionalProperties": false,
+      "properties": {
+        "part": {
+          "title": "Part",
+          "type": "string"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Y"
+        },
+        "rotate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rotate"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scale"
+        },
+        "scale_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scale Y"
+        },
+        "opacity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Opacity"
+        },
+        "along": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Along"
+        },
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "part",
+        "x",
+        "y",
+        "rotate",
+        "scale",
+        "scale_y",
+        "opacity",
+        "along",
+        "start",
+        "seconds"
+      ],
+      "title": "Move",
+      "type": "object"
+    },
+    "Picture": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "drawing",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "alt": {
+          "title": "Alt",
+          "type": "string"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/PicturePart"
+          },
+          "title": "Parts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "alt",
+        "width",
+        "height",
+        "parts"
+      ],
+      "title": "Picture",
+      "type": "object"
+    },
+    "PicturePart": {
+      "additionalProperties": false,
+      "description": "One thing in a picture. Its SVG is only ever shown as an image, where nothing in it can run.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "svg": {
+          "title": "Svg",
+          "type": "string"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Y"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "name",
+        "svg",
+        "x",
+        "y",
+        "note"
+      ],
+      "title": "PicturePart",
+      "type": "object"
+    },
     "PieChart": {
       "additionalProperties": false,
       "properties": {
@@ -931,6 +1379,203 @@
         "slices"
       ],
       "title": "PieChart",
+      "type": "object"
+    },
+    "Plot": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "plot",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "x_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "X Label"
+        },
+        "y_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Y Label"
+        },
+        "x_min": {
+          "title": "X Min",
+          "type": "number"
+        },
+        "x_max": {
+          "title": "X Max",
+          "type": "number"
+        },
+        "y_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Y Min"
+        },
+        "y_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Y Max"
+        },
+        "curves": {
+          "items": {
+            "$ref": "#/$defs/Curve"
+          },
+          "title": "Curves",
+          "type": "array"
+        },
+        "marks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PlotMark"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Marks"
+        },
+        "sliders": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Slider"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sliders"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "x_label",
+        "y_label",
+        "x_min",
+        "x_max",
+        "y_min",
+        "y_max",
+        "curves",
+        "marks",
+        "sliders"
+      ],
+      "title": "Plot",
+      "type": "object"
+    },
+    "PlotMark": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "point",
+            "tangent",
+            "area",
+            "vertical",
+            "horizontal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "curve": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Curve"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "X"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Y"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        }
+      },
+      "required": [
+        "kind",
+        "curve",
+        "x",
+        "to",
+        "y",
+        "label"
+      ],
+      "title": "PlotMark",
       "type": "object"
     },
     "Point": {
@@ -1191,6 +1836,84 @@
       "title": "ScatterPoint",
       "type": "object"
     },
+    "Scene": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "animation",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "alt": {
+          "title": "Alt",
+          "type": "string"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/PicturePart"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/SceneStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "loop": {
+          "title": "Loop",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "alt",
+        "width",
+        "height",
+        "parts",
+        "steps",
+        "loop"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "SceneStep": {
+      "additionalProperties": false,
+      "properties": {
+        "caption": {
+          "title": "Caption",
+          "type": "string"
+        },
+        "moves": {
+          "items": {
+            "$ref": "#/$defs/Move"
+          },
+          "title": "Moves",
+          "type": "array"
+        }
+      },
+      "required": [
+        "caption",
+        "moves"
+      ],
+      "title": "SceneStep",
+      "type": "object"
+    },
     "Series": {
       "additionalProperties": false,
       "properties": {
@@ -1211,6 +1934,52 @@
         "points"
       ],
       "title": "Series",
+      "type": "object"
+    },
+    "Slider": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "min": {
+          "title": "Min",
+          "type": "number"
+        },
+        "max": {
+          "title": "Max",
+          "type": "number"
+        },
+        "step": {
+          "title": "Step",
+          "type": "number"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "min",
+        "max",
+        "step",
+        "value"
+      ],
+      "title": "Slider",
       "type": "object"
     },
     "Table": {
@@ -1250,6 +2019,89 @@
         "rows"
       ],
       "title": "Table",
+      "type": "object"
+    },
+    "TimeEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lane"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "label",
+        "start",
+        "end",
+        "lane",
+        "note"
+      ],
+      "title": "TimeEvent",
+      "type": "object"
+    },
+    "Timeline": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "timeline",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/TimeEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "events"
+      ],
+      "title": "Timeline",
       "type": "object"
     },
     "TreeItem": {
@@ -1382,6 +2234,21 @@
     },
     {
       "$ref": "#/$defs/Code"
+    },
+    {
+      "$ref": "#/$defs/Timeline"
+    },
+    {
+      "$ref": "#/$defs/Plot"
+    },
+    {
+      "$ref": "#/$defs/Geometry"
+    },
+    {
+      "$ref": "#/$defs/Picture"
+    },
+    {
+      "$ref": "#/$defs/Scene"
     }
   ]
 }

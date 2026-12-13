@@ -13,6 +13,11 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("treemap", re.compile(r"\b(tree ?map)\b", re.I), "treemap"),
     ("box",   re.compile(r"\b(box ?plot|quartiles?|spread of)\b", re.I), "box_plot"),
     ("candle", re.compile(r"\b(candle ?sticks?|ohlc)\b", re.I), "candlestick"),
+    ("animation", re.compile(r"\b(animat\w*|in motion)\b", re.I), "animation"),
+    ("timeline", re.compile(r"\b(time ?line|chronolog\w*|history of|key dates|sequence of events)\b", re.I), "timeline"),
+    ("plot",  re.compile(r"\b(y|r|f\(x\)) ?= ?\S|\b(parabola|sine (wave|curve)|tangent line|(graph|plot|curve) of (the )?(function|equation|sin|cos|tan|log|ln|x\b))", re.I), "plot"),
+    ("geometry", re.compile(r"\b(triangles?|pythagor\w*|polygons?|perpendicular|angle bisector|circle theorems?|geometric (construction|proof))\b", re.I), "geometry"),
+    ("drawing", re.compile(r"\b(illustrat\w*|sketch|labell?ed (drawing|picture)|picture of|anatomy of|parts of (a|an|the)|what .+ looks? like)\b", re.I), "drawing"),
     ("code",  re.compile(r"\b(code|snippet|script)\b", re.I), "code"),
     ("map",   re.compile(r"\b(map|where is|route|directions|how (do i|to) get (to|from)|near(by)?|location)\b", re.I), "map"),
     ("math",  re.compile(r"\b(equation|formula|integral|derivative|prove|latex)\b", re.I), "math"),
@@ -20,6 +25,7 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("table", re.compile(r"\b(compare|comparison|table|list of|vs\.?|versus)\b", re.I), "table"),
     ("line",  re.compile(r"\b(trend|over time|per (day|week|month|year)|growth|history)\b", re.I), "line_chart"),
     ("bar",   re.compile(r"\b(breakdown|top \d+|ranking)\b", re.I), "bar_chart"),
+    ("draw",  re.compile(r"\bdraw\b", re.I), "drawing"),
 ]
 CHARTS = {"bar_chart", "line_chart", "pie_chart", "scatter_chart", "heatmap", "radar_chart", "gauge", "funnel", "sankey",
           "treemap", "box_plot", "candlestick"}

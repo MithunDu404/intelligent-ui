@@ -4,7 +4,7 @@ import { CHART_COLORS, type Theme } from "./theme.ts";
 // (no allow-same-origin), so it cannot read our cookies, storage or DOM.
 const CSP = [
   "default-src 'none'",
-  "script-src 'unsafe-inline' https://cdn.jsdelivr.net",   // pinned library CDN only
+  "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
   "img-src data: blob:",
   "font-src data:",
@@ -14,7 +14,7 @@ const CSP = [
 ].join("; ");
 
 const BRIDGE = `<script>
-  window.host = { emit: function (name, payload) { parent.postMessage({ __widget: true, name: name, payload: payload }, "*"); } };
+  window.host = { reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, emit: function (name, payload) { parent.postMessage({ __widget: true, name: name, payload: payload }, "*"); } };
   window.addEventListener("message", function (e) {
     if (!e.data) return;
     if (e.data.__data) window.dispatchEvent(new CustomEvent("hostdata", { detail: e.data.__data }));

@@ -667,7 +667,7 @@ export function App() {
   const kind = pins?.length === 0 ? undefined : PART_NAME[latest?.component ?? ""] ?? partName(latest?.component ?? "");
   const coarse = matchMedia("(pointer: coarse)").matches;
   const hint = !shown.length ? "Ask anything" : picked ? "Ask about it, or say what to change"
-    : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} a ${kind} to ask about it` : "Reply";
+    : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} to ask about it` : "Reply";
   const examples = health?.mode === "demo" ? EXAMPLES.filter((ex) => ex.kind) : EXAMPLES;
 
   const dock = useRef<HTMLDivElement>(null);

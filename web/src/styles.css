@@ -384,6 +384,98 @@ svg.fold { inset: 0; }
 .leaflet-container .leaflet-control-attribution { background: var(--surface); color: var(--quiet); font-size: 12px; }
 .leaflet-container .leaflet-control-attribution a { color: inherit; }
 
+/* ---------- drawings the app lays out itself: graphs, figures, timelines, pictures ---------- */
+.picture { display: block; overflow: hidden; font: 500 14px var(--font); font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; }
+.picture text { fill: var(--ink); }
+.picture.can-pick { cursor: pointer; }
+.plane { border: 1px solid var(--rule); border-radius: 6px; box-sizing: content-box; margin: -1px; touch-action: pan-y; }
+.plane-box { position: relative; }
+.plane-grid { stroke: var(--rule); opacity: 0.6; }
+.plane-axis { stroke: var(--border); stroke-width: 1.5px; }
+.plane-axes text { fill: var(--quiet); font-size: 13px; }
+.plane-axes .plane-name { fill: var(--ink); font-size: 14px; font-weight: 600; }
+.plane-tag, .plane-axes text { paint-order: stroke; stroke: var(--page); stroke-width: 4px; stroke-linejoin: round; }
+.plane-tag { font-weight: 600; pointer-events: none; }
+.plane-zoom { display: flex; justify-content: flex-end; gap: 0 18px; margin: 8px 0 0; font-size: 14px; }
+.plot-key { display: flex; flex-wrap: wrap; gap: 2px 24px; margin: 0 0 12px; padding: 0; list-style: none; }
+.plot-curve { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.plot-curve:disabled { cursor: default; }
+.plot-curve[aria-pressed="true"] { text-decoration: underline 2px; text-underline-offset: 6px; }
+.plot-curve svg { flex: none; }
+.plot svg.plane { cursor: crosshair; }
+.plot-line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.plane-live .plot-solid { animation: trace 900ms var(--ease-move); }
+@keyframes trace { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+.plot-level { stroke: var(--ink); stroke-width: 1.5px; stroke-dasharray: 3 5; }
+.plot-tangent { stroke: var(--ink); stroke-width: 2px; }
+.plot-dot { stroke: var(--page); stroke-width: 2px; }
+.plot-here line { stroke: var(--border); }
+.plot-here circle { stroke: var(--page); stroke-width: 1.5px; }
+.plot-readout { position: absolute; left: 0; bottom: 0; display: flex; gap: 12px; margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.plot-readout span { padding-left: 8px; border-left: 3px solid; }
+.plot-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 32px; margin-top: 14px; }
+.plot-sliders label { display: grid; gap: 2px; font-size: 15px; }
+.plot-sliders label > span { display: flex; gap: 6px; align-items: baseline; }
+.plot-sliders i { font-style: normal; }
+.plot-sliders b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(.plot-sliders, .scene-bar) input { width: 100%; height: 32px; margin: 0; accent-color: var(--mark); cursor: pointer; }
+.geometry-svg { touch-action: pan-y; }
+.geo-pick { cursor: pointer; }
+:is(.geo-segment, .geo-line, .geo-ray, .geo-arrow, .geo-circle, .geo-angle) { fill: none; stroke: var(--ink); stroke-width: 2px; }
+.geo-circle { pointer-events: stroke; }
+.geo-polygon { fill: color-mix(in srgb, var(--mark) 13%, transparent); stroke: var(--ink); stroke-width: 2px; stroke-linejoin: round; }
+.geo-angle { stroke: var(--mark); stroke-width: 2.5px; }
+.geo-head { fill: var(--ink); }
+.geo-hit { stroke: transparent; stroke-width: 18px; }
+.geo-on { stroke: var(--mark); stroke-width: 4px; }
+.geo-dot { fill: var(--ink); stroke: var(--page); stroke-width: 2px; }
+.geo-free { cursor: grab; touch-action: none; }
+.geo-free:active { cursor: grabbing; }
+.geo-free .geo-dot { fill: var(--mark); }
+.geo-free:hover .geo-dot, .geo-free:focus-visible .geo-dot, .geo-point.geo-on .geo-dot { stroke: var(--ink); }
+.geo-free:focus { outline: none; }
+.geo-hit-dot { fill: transparent; }
+.geo-name { font-size: 16px; }
+.geometry-note { margin: 10px 0 0; }
+.timeline-grid { stroke: var(--rule); }
+.timeline-axis { stroke: var(--border); stroke-width: 1.5px; }
+.picture .timeline-quiet { fill: var(--quiet); font-size: 13px; }
+.timeline-lane, .picture .timeline-lane { fill: var(--quiet); font-weight: 600; }
+.timeline-hit { fill: transparent; }
+.timeline-event { transition: opacity 120ms; }
+.timeline-dim { opacity: 0.35; }
+.timeline-dot { fill: var(--mark); stroke: var(--page); stroke-width: 2px; }
+.timeline-bar { fill: color-mix(in srgb, var(--mark) 26%, var(--page)); }
+.timeline-label { font-weight: 600; paint-order: stroke; stroke: var(--page); stroke-width: 4px; stroke-linejoin: round; }
+.timeline-bar ~ .timeline-label { stroke: none; }
+.timeline-on .timeline-dot { stroke: var(--ink); }
+.timeline-on .timeline-bar { stroke: var(--ink); stroke-width: 2px; }
+.timeline-live .timeline-event, .stage-new { animation: appear 280ms var(--ease) backwards; }
+:is(.timeline-note, .stage-note) { min-height: 25px; margin: 8px 0 0; }
+.stage-part { transition: opacity 120ms; }
+.stage-lead { fill: none; stroke: var(--ink); stroke-width: 1.25px; }
+.stage-halo { fill: none; stroke: var(--page); stroke-width: 4px; opacity: 0.7; }
+.stage-end { fill: var(--ink); stroke: var(--page); stroke-width: 1.5px; }
+.stage-hit { fill: transparent; }
+.stage-name { font-weight: 600; }
+.stage-name:hover .stage-lead, .stage-on .stage-lead { stroke-width: 2.5px; }
+.stage-dot circle { fill: var(--ink); stroke: var(--page); stroke-width: 2px; }
+.stage-dot text { fill: var(--page); font-size: 13px; font-weight: 600; }
+.stage-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 16px; margin: 10px 0 0; padding: 0; list-style: none; }
+.stage-list button { display: flex; gap: 10px; width: 100%; min-height: 40px; padding: 8px 0 5px; border: 0; background: none; color: inherit; text-align: left; font-weight: 600; cursor: pointer; }
+.stage-list button[aria-pressed="true"] { text-decoration: underline 2px; text-underline-offset: 5px; }
+.stage-list span { flex: none; min-width: 16px; color: var(--quiet); font-weight: 400; font-variant-numeric: tabular-nums; }
+.scene-captions { display: grid; margin: 14px 0 10px; padding: 0; list-style: none; font-size: 17px; }
+.scene-captions li { grid-area: 1 / 1; visibility: hidden; }
+.scene-captions .scene-now { visibility: visible; }
+.scene-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.scene-bar .btn { min-width: 108px; }
+.scene-track { position: relative; flex: 1 1 180px; }
+.scene-track input { display: block; }
+.scene-track > span { position: absolute; inset: auto 8px 0; height: 5px; pointer-events: none; }
+.scene-track i { position: absolute; width: 1.5px; height: 5px; background: var(--border); }
+.scene-count { font-size: 14px; font-variant-numeric: tabular-nums; }
+
 .widget-frame { display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 
 /* Space held for a visual on its way: the line it will stand on. */
@@ -615,7 +707,8 @@ dialog[open] { translate: 0 0; }
   .model-tools { flex-direction: column; }
   .select select { width: 100%; }
   .caps { display: none; }
-  .places .link, .away .link { min-height: 44px; }
+  .places .link, .away .link, .plane-zoom .link, .scene-bar .link, .stage-list button { min-height: 44px; }
+  :is(.plot-sliders, .scene-bar) input { height: 44px; }
   .turn-acts .link { min-height: 44px; }
   .figure-foot { flex-direction: column; align-items: stretch; gap: 0; margin-top: 14px; }
   .figure-actions { margin: 0; justify-content: space-between; }

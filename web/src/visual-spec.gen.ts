@@ -17,7 +17,12 @@ export type VisualSpec =
   | Diagram
   | MapView
   | Math
-  | Code;
+  | Code
+  | Timeline
+  | Plot
+  | Geometry
+  | Picture
+  | Scene;
 
 export interface BarChart {
   component: "bar_chart";
@@ -253,4 +258,132 @@ export interface Code {
 export interface CodeNote {
   line: number;
   text: string;
+}
+export interface Timeline {
+  component: "timeline";
+  title: string;
+  events: TimeEvent[];
+}
+export interface TimeEvent {
+  label: string;
+  start: string;
+  end: string | null;
+  lane: string | null;
+  note: string | null;
+}
+export interface Plot {
+  component: "plot";
+  title: string;
+  x_label: string | null;
+  y_label: string | null;
+  x_min: number;
+  x_max: number;
+  y_min: number | null;
+  y_max: number | null;
+  curves: Curve[];
+  marks: PlotMark[] | null;
+  sliders: Slider[] | null;
+}
+export interface Curve {
+  label: string | null;
+  kind: "y" | "parametric" | "polar";
+  formula: string;
+  formula_y: string | null;
+  start: number | null;
+  end: number | null;
+  dashed: boolean;
+}
+export interface PlotMark {
+  kind: "point" | "tangent" | "area" | "vertical" | "horizontal";
+  curve: number | null;
+  x: string | null;
+  to: string | null;
+  y: string | null;
+  label: string | null;
+}
+export interface Slider {
+  name: string;
+  label: string | null;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+}
+export interface Geometry {
+  component: "geometry";
+  title: string;
+  axes: boolean;
+  points: GeoPoint[];
+  shapes: GeoShape[];
+  note: string | null;
+}
+export interface GeoPoint {
+  name: string;
+  x: number;
+  y: number;
+  rule:
+    | "free"
+    | "fixed"
+    | "on_circle"
+    | "midpoint"
+    | "foot"
+    | "meet"
+    | "centroid"
+    | "circumcenter"
+    | "incenter"
+    | "orthocenter"
+    | "square_corner"
+    | "parallelogram";
+  of: string[];
+}
+export interface GeoShape {
+  kind: "segment" | "line" | "ray" | "arrow" | "circle" | "polygon" | "angle";
+  points: string[];
+  label: string | null;
+  measure: boolean;
+  dashed: boolean;
+}
+export interface Picture {
+  component: "drawing";
+  title: string;
+  alt: string;
+  width: number;
+  height: number;
+  parts: PicturePart[];
+}
+/**
+ * One thing in a picture. Its SVG is only ever shown as an image, where nothing in it can run.
+ */
+export interface PicturePart {
+  name: string | null;
+  svg: string;
+  x: number | null;
+  y: number | null;
+  note: string | null;
+}
+export interface Scene {
+  component: "animation";
+  title: string;
+  alt: string;
+  width: number;
+  height: number;
+  parts: PicturePart[];
+  steps: SceneStep[];
+  loop: boolean;
+}
+export interface SceneStep {
+  caption: string;
+  moves: Move[];
+}
+export interface Move {
+  part: string;
+  x: number | null;
+  y: number | null;
+  rotate: number | null;
+  scale: number | null;
+  scale_y: number | null;
+  opacity: number | null;
+  along: string | null;
+  start: number;
+  seconds: number;
 }
