@@ -34,8 +34,9 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | `server/app/api.py` | Serves large envelopes by reference, scoped to the session that made them. |
 | `server/app/vega.py` | Server-side Vega-Lite rendering to SVG or PNG (for email, PDF, previews). |
 | `server/app/voice_api.py` | The agent's four routes: chat, a short-lived Deepgram token, speech, and status. The keys stay here. |
-| `web/src/agent.ts` | The agent's instructions, its `show_visual` tool, and what it is told about the visuals on screen. |
-| `web/src/Answer.tsx`, `Figure.tsx`, `History.tsx` | One answer on the page, the frame around each visual, and the list of earlier answers. |
+| `web/src/agent.ts` | The agent's instructions, its `show_visual` tool, and what it is told about the visuals in the chat. |
+| `web/src/Turn.tsx`, `Figure.tsx`, `Chats.tsx` | One message and its reply, the frame around each visual, and the sidebar. |
+| `web/src/use-scroll.ts`, `search.ts`, `CompareWith.tsx` | Keeping the page on the message you asked, searching the chats, and choosing a second visual. |
 | `web/src/edit-spec.ts`, `DataEditor.tsx` | Changes the app makes to a visual itself (leave out, highlight, sort, edit data), without the AI. |
 | `web/src/check-numbers.ts` | Compares the numbers in a visual with the ones you gave. |
 | `web/src/pick.ts`, `PickList.tsx`, `PickBar.tsx` | Picking parts of a visual, and what can be done with them. |
@@ -43,7 +44,7 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | `web/src/saved.ts` | Keeps each conversation in the browser's storage, one key each, safe with two tabs open. |
 | `web/src/save-image.ts`, `fonts.ts` | Turns a chart or diagram into a PNG with its title, source and font. |
 | `web/src/Composer.tsx`, `VoiceLine.tsx` | The text box with the microphone, and the line that moves with your voice and the agent's. |
-| `web/src/entries.ts` | Which answer is on the page and which visuals belong to it. |
+| `web/src/entries.ts` | The messages, the visuals in each reply, and where a changed visual moves to. |
 | `web/vendor/` | The packed `voice-agent` kit (see "Updating the voice agent"). |
 | `web/src/store.ts` | `VisualStore`: applies patches in order, marks a visual stale on a gap and asks for a snapshot. |
 | `web/src/registry.tsx` | Component registry with lazy loading, schema validation and an error boundary. |
@@ -68,7 +69,7 @@ cp .env.example .env          # then fill in what you have (see below)
 uvicorn app.main:app --reload --port 8000
 ```
 
-The LLM runs through [OpenRouter](https://openrouter.ai), so one OpenRouter key is all you need: copy `server/.env.example` to `server/.env` and set `OPENROUTER_API_KEY`. Without a key the server runs in **demo mode**: the whole pipeline works (routing, streaming patches, registry, sandbox), but every visual is a canned example. `GET /api/health` tells you which mode is on (`openrouter` or `demo`).
+The LLM runs through [OpenRouter](https://openrouter.ai), so one OpenRouter key is all you need: open the app and add it in **Settings**, under Keys. It works at once. (`OPENROUTER_API_KEY` in `server/.env` still works too.) Without a key the server runs in **demo mode**: the whole pipeline works (routing, streaming patches, registry, sandbox), but every visual is a canned example. `GET /api/health` tells you which mode is on (`openrouter` or `demo`).
 
 ### 2. Web app
 
@@ -82,11 +83,13 @@ Type or paste any text and press Enter. To get a certain kind of visual, say so 
 
 ### The interface
 
-How it behaves is in [docs/ux-plan.md](docs/ux-plan.md). The design and its rules are in [docs/ui-plan.md](docs/ui-plan.md); what was wrong with the first versions is in [docs/ui-review.md](docs/ui-review.md) and [docs/ux-review.md](docs/ux-review.md).
+A chatbot that answers in words, with a visual, or with both. The page is described in [docs/chat-plan.md](docs/chat-plan.md), what you can do with a visual in [docs/ux-plan.md](docs/ux-plan.md), and the look in [docs/ui-plan.md](docs/ui-plan.md). What was wrong with the first versions is in [docs/ui-review.md](docs/ui-review.md) and [docs/ux-review.md](docs/ux-review.md).
 
-- **One answer at a time:** your question as the headline, the reply, then the visual. A follow-up answered in words keeps the last visual on the page. The page stays as it is until there is something new to show. **History** keeps earlier answers in this browser, with search and delete; opening one goes on with that conversation, and the browser's Back button steps through answers. **New** starts over. Nothing in History goes to the server until you ask about it.
+- **Words, a visual, or both:** "Why is the sky blue?" gets words, "How did signups do?" gets words and a chart, "Make an EMI calculator" gets just the calculator. The AI decides; the rules are in `SYSTEM_PROMPT` (`web/src/agent.ts`).
+- **One scrolling chat:** your messages on the right, answers below them. A new question goes to the top of the window and the answer fills in under it. **Edit** replaces a message and what came after it, **Answer again** asks once more, and both can be undone.
+- **Your chats** are in the sidebar (a drawer on a phone), with search inside messages, charts and file names. They are kept in this browser; nothing goes to the server until you ask. The AI is told what was said when you go on with an old one.
 - **Point at it:** click or tap a bar, point, row, box or pin, and the next question is about it. **Only this**, **Leave out** and **Highlight** work at once. Pick two numbers to see the difference, more to see the total and the average.
-- **Change it:** "make it a line chart" or "leave out July" changes the visual in place. Every change is a version, with **Undo** and **Redo**. **Edit data** opens the numbers as a grid.
+- **Change it:** "make it a line chart" or "leave out July" moves the visual down to the new reply, changed. Every change is a version, with **Undo** and **Redo**. **Edit data** opens the numbers as a grid.
 - **Give it a file:** add, drop or paste a .csv or a text, and ask about it. The visual is made from the whole file, up to 16,000 characters.
 - **Compare** puts two visuals side by side, on one scale when they measure the same thing. **Compare with before** does it with an earlier version.
 - **Each visual** says where its numbers came from, and the app itself counts the ones you didn't give. Charts switch between bars, lines and a table, and tables sort by column. **Copy** takes the data, **More** has Full screen, Largest first, Copy image, Save image (PNG), Save as CSV and Remove, and a visual that stopped early offers **Draw again**.
@@ -122,7 +125,7 @@ Our picks, read from OpenRouter on 12 Dec 2026:
 
 They come from OpenRouter's listings and its tool-calling test, not from live runs, so a few real requests with your own key are the real test.
 
-Saving writes `server/settings.json` (git-ignored). Both switch from the next question; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Reset to defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit; the key itself stays in `server/.env` and never reaches the browser. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
+Saving writes `server/settings.json` (git-ignored). Both switch from the next question; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Reset to defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
 
 | Picking a model | Every OpenRouter model |
 | --- | --- |
@@ -130,7 +133,7 @@ Saving writes `server/settings.json` (git-ignored). Both switch from the next qu
 
 ### 3. Voice (optional)
 
-Add `DEEPGRAM_API_KEY` (hears you) and `SARVAM_API_KEY` (speaks the answers) to `server/.env`, restart the server, then press **Talk** and ask something like "compare the three phone plans". The microphone button next to it only dictates into the text box, so you can correct it before sending. There is no second server to start. It understands and speaks English, Hindi and the two mixed.
+Add a Deepgram key (hears you) and a Sarvam key (speaks the answers) in **Settings**, then press **Talk** and ask something like "compare the three phone plans". The microphone button next to it only dictates into the text box, so you can correct it before sending. There is no second server to start. It understands and speaks English, Hindi and the two mixed.
 
 Your voice goes from the browser straight to Deepgram, with a token that lasts 60 seconds. Only sound around speech is sent.
 
@@ -151,15 +154,17 @@ npm install ./vendor/voice-agent-0.1.0.tgz
 
 ## Settings
 
-All in `server/.env` (copy from `.env.example`; `.env` is git-ignored, never commit it).
+**Keys** can be added, changed and removed on the Settings page. Each one is checked with its own service before it is saved, without spending anything. They are kept as plain text in `server/keys.json` (git-ignored, like `.env`), win over `.env`, and are never sent back to the browser, which sees only the last four characters. Only the computer running the server can change them, at `localhost`.
+
+Everything else is in `server/.env` (copy from `.env.example`; git-ignored, never commit it).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | unset | Your OpenRouter key. Without it, the text path runs in demo mode. |
 | `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Model for the visuals, used only when the Settings page hasn't saved one. |
 | `OPENROUTER_VOICE_MODEL` | `OPENROUTER_MODEL` | Model for the conversation, used only when the Settings page hasn't saved one. |
-| `INTELLIGENT_UI_SETTINGS` | `server/settings.json` | Where the Settings page saves your model choices. |
-| `INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS` | unset | Set to `1` to let other computers change models (for example behind your own login). |
+| `INTELLIGENT_UI_SETTINGS` | `server/settings.json` | Where the Settings page saves your model choices. `keys.json` is kept next to it. |
+| `INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS` | unset | Set to `1` to let other computers change keys and models (only behind your own login). |
 | `INTELLIGENT_UI_DEMO` | unset | Set to `1` to force demo mode. |
 | `DEEPGRAM_API_KEY` | unset | Hears you. Needed to talk. |
 | `VOICE_AGENT_BUDGET_USD` | no limit | Stop the conversation after this much OpenRouter spend since the server started. Visuals are not counted. |
@@ -176,11 +181,11 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 96 tests
-cd web && npm run build && npm test       # type check + 84 tests
+cd server && python -m pytest -q          # 116 tests
+cd web && npm run build && npm test       # type check + 83 tests
 ```
 
-What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
+What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
 
 `web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`. With Playwright's Chromium 1255 on Windows the browser itself crashes before the test finishes (the older code crashes it too); the same attack run from a page served by the app was blocked in every way.
 

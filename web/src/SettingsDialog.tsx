@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "./icons.tsx";
+import { Keys } from "./Keys.tsx";
 import type { ThemePref } from "./theme.ts";
 import { useDialog } from "./use-dialog.ts";
 import {
@@ -34,6 +35,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [asking, setAsking] = useState<"discard" | "reset" | null>(null);
   const titleId = useId();
+  const had = useRef("");   // which keys there were when it opened
 
   async function loadModels(refresh = false) {
     setModelsLoading(true);
@@ -45,7 +47,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
   useEffect(() => {
     if (!open) return;
     setMessage(null); setLoadError(null); setAsking(null);
-    getSettings().then((s) => { setState(s); setDraft(fromState(s)); })
+    getSettings().then((s) => { setState(s); setDraft(fromState(s)); had.current = hasKeys(s); })
       .catch((e) => setLoadError(`Couldn't read the settings from the server (${(e as Error).message}).`));
     if (!models) void loadModels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,9 +57,13 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
   const changed = !!(draft && saved) && ROLES.filter((r) => !same(draft[r], saved[r]));
   const dirty = !!changed && changed.length > 0;
 
+  function leave() {
+    onClose();
+    if (state && had.current !== hasKeys(state)) location.reload();   // the voice kit asks only once which services have a key
+  }
   function close() {
     if (dirty) setAsking("discard");
-    else onClose();
+    else leave();
   }
   const dialog = useDialog(open, close);
 
@@ -118,11 +124,12 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
         {loadError ? <div className="notice notice-error" role="alert"><Icon name="alert" /><span>{loadError}</span></div>
           : !state || !draft ? <div className="settings-loading" aria-busy="true">Loading settings…</div>
           : <>
-            <section className="settings-section"><h3>Models</h3><KeyStatus state={state} /></section>
             {!state.editable && (
               <div className="notice notice-warn" role="status"><Icon name="alert" />
-                <span>You can look, but only the computer running the server can change models, since they spend your OpenRouter credit.</span></div>
+                <span>You can look, but only the computer running the server can change keys and models, since they spend your credit.</span></div>
             )}
+            <Keys state={state} onState={(s) => { setState(s); onSaved(); }} />
+            <section className="settings-section"><h3>Models</h3><Demo state={state} /></section>
 
             <div className="switch settings-tabs" role="tablist" aria-label="Which part of the app" onKeyDown={moveTab}>
               {ROLES.map((r) => (
@@ -143,7 +150,6 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
               </div>
             ))}
 
-            <Speech state={state} />
           </>}
         <Shortcuts />
 
@@ -151,7 +157,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
           {asking ? <>
             <div className="settings-status" role="alert">{asking === "discard" ? "Leave without saving the model change?" : "Forget the models chosen here and use the defaults?"}</div>
             <button type="button" className="btn btn-sm" autoFocus onClick={() => setAsking(null)}>{asking === "discard" ? "Keep editing" : "Keep them"}</button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => { if (asking === "reset") void reset(); else { setDraft(saved); onClose(); } }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { if (asking === "reset") void reset(); else { setDraft(saved); leave(); } }}>
               {asking === "discard" ? "Leave" : "Reset"}</button>
           </> : <>
           <div className="settings-status" role="status" aria-live="polite">
@@ -173,32 +179,18 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
   );
 }
 
+const hasKeys = (s: SettingsState) => `${s.mode} ${Object.values(s.keys).map((k) => !!k.source)}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function KeyStatus({ state }: { state: SettingsState }) {
-  if (state.mode === "openrouter") {
-    return <div className="notice notice-info"><Icon name="check" /><span>Your OpenRouter key is set in server/.env. It never reaches the browser.</span></div>;
-  }
+/** Why the visuals are samples, when they are. */
+function Demo({ state }: { state: SettingsState }) {
+  if (state.mode === "openrouter") return null;
   return (
     <div className="notice notice-warn" role="status"><Icon name="alert" />
-      <span>{state.openrouter_key
+      <span>{state.keys.openrouter.source
         ? "Demo mode is forced (INTELLIGENT_UI_DEMO=1), so visuals are samples. Your choices are saved for when it's off."
-        : "No OpenRouter key yet, so visuals are samples. Add OPENROUTER_API_KEY to server/.env and restart the server."}</span>
+        : "Visuals are samples until you add an OpenRouter key."}</span>
     </div>
-  );
-}
-
-function Speech({ state }: { state: SettingsState }) {
-  const s = state.speech;
-  return (
-    <section className="settings-section" aria-labelledby="speech-h">
-      <h3 id="speech-h">Speech</h3>
-      <dl className="facts">
-        <div><dt>Hearing you</dt><dd>Deepgram <KeyBadge set={s.stt_key} name="DEEPGRAM_API_KEY" /></dd></div>
-        <div><dt>Speaking</dt><dd>Sarvam <KeyBadge set={s.tts_key} name="SARVAM_API_KEY" /></dd></div>
-      </dl>
-      <p className="muted small">The keys are in server/.env. Restart the server after changing them.</p>
-    </section>
   );
 }
 
@@ -213,10 +205,6 @@ function Shortcuts() {
       <dl className="facts">{KEYS.map(([key, does]) => <div key={key}><dt>{key}</dt><dd>{does}</dd></div>)}</dl>
     </section>
   );
-}
-
-function KeyBadge({ set, name }: { set: boolean; name: string }) {
-  return <span className={`tag ${set ? "tag-ok" : "tag-warn"}`} title={name}>{set ? "key set" : "no key"}</span>;
 }
 
 /** One role: what it uses now, our picks for it, every OpenRouter model, and the thinking level. */

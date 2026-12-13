@@ -2,20 +2,26 @@
 
 GET  /api/settings   which model each role uses, where that choice came from, and our picks
 PUT  /api/settings   save your choice for visuals and/or voice (only from this computer)
+PUT  /api/keys/{name}     keep an API key, after asking its service whether it is good (only from this computer)
+DELETE /api/keys/{name}  forget it, so .env applies again
 GET  /api/models     every model OpenRouter lists, trimmed and marked, for the model picker
 
-Keys are never sent to the browser: the page only learns whether each key is set.
+Keys are never sent to the browser: the page learns where each one came from and its last four characters.
 """
 from __future__ import annotations
 
 import os
 import time
 from collections.abc import Awaitable, Callable
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException, Request
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app import keys
 from app import model_settings as ms
 from app.spec_writer import llm_available
+from app.voice_api import client, read_body, same_site
 
 router = APIRouter()
 MODELS_URL = "https://openrouter.ai/api/v1/models"
@@ -89,22 +95,21 @@ async def models(refresh: bool = False):
     return {"models": listed, "source": "openrouter", "cached": False}
 
 
-def state() -> dict:
+def state(request: Request) -> dict:
+    editable = can_edit(request)
     return {
         "mode": "openrouter" if llm_available() else "demo",
-        "openrouter_key": bool(os.getenv("OPENROUTER_API_KEY")),
+        "keys": keys.state(show_ends=editable),
         "roles": {role: ms.resolve(role) for role in ms.ROLES},
         "recommended": ms.RECOMMENDED,
         "default_model": ms.DEFAULT_MODEL,
-        "speech": {"stt": "deepgram", "stt_key": bool(os.getenv("DEEPGRAM_API_KEY")),
-                   "tts": "sarvam", "tts_key": bool(os.getenv("SARVAM_API_KEY"))},
-        "editable": True,
+        "editable": editable,
     }
 
 
 @router.get("/api/settings")
 def get_settings(request: Request):
-    return {**state(), "editable": can_edit(request)}
+    return state(request)
 
 
 def can_edit(request: Request) -> bool:
@@ -122,7 +127,7 @@ def put_settings(body: ms.SavedSettings, request: Request):
     current = ms.load_saved()
     merged = ms.SavedSettings(visuals=body.visuals or current.visuals, voice=body.voice or current.voice)
     ms.save(merged)
-    return {**state(), "editable": True}
+    return state(request)
 
 
 @router.delete("/api/settings")
@@ -131,4 +136,43 @@ def reset_settings(request: Request):
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")
     ms.settings_path().unlink(missing_ok=True)
-    return {**state(), "editable": True}
+    return state(request)
+
+
+def own_page(request: Request) -> None:
+    """Keys change only from this computer and from this app's own page. The host is checked too, so another website
+    can't pose as this one by pointing its own name at this computer."""
+    same_site(request)
+    if os.getenv("INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS") == "1":
+        return
+    host = urlsplit(f"//{request.headers.get('host', '')}").hostname
+    if not can_edit(request) or host not in LOCAL:
+        raise HTTPException(403, "Keys can only be changed from the computer running the server, at localhost.")
+
+
+@router.put("/api/keys/{name}", dependencies=[Depends(own_page)])
+async def put_key(name: str, request: Request):
+    if name not in keys.ENV:
+        raise HTTPException(404, "There is no such key.")
+    title = keys.TITLE[name]
+    key = (await read_body(request) or {}).get("key")
+    key = key.strip() if isinstance(key, str) else ""
+    if not keys.SHAPE.match(key):
+        raise HTTPException(400, f"That doesn't look like a {title} key. Copy the whole key, with nothing around it.")
+    checked = True
+    try:
+        if await keys.refused(name, key, client()):
+            raise HTTPException(400, f"{title} refused this key, so it wasn't saved."
+                                + (" It needs the Member role or higher." if name == "deepgram" else ""))
+    except httpx.HTTPError:
+        checked = False
+    keys.save(name, key)
+    return {**state(request), "checked": checked}
+
+
+@router.delete("/api/keys/{name}", dependencies=[Depends(own_page)])
+def delete_key(name: str, request: Request):
+    if name not in keys.ENV:
+        raise HTTPException(404, "There is no such key.")
+    keys.save(name, None)
+    return state(request)

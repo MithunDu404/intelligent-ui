@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { prerenderToNodeStream } from "react-dom/static";
 import type { Turn } from "voice-agent";
-import { screenContext, showVisualTool, type DrawRequest, type OnScreen } from "../src/agent.ts";
-import { Answer, closed } from "../src/Answer.tsx";
+import { SYSTEM_PROMPT, screenContext, showVisualTool, systemFor, type DrawRequest, type OnScreen } from "../src/agent.ts";
+import { TurnView, closed, unchanged, type Doing, type TurnProps } from "../src/Turn.tsx";
 import { renumber } from "../src/saved.ts";
-import { adviceFor, entriesFrom, langOf, stageFor, type Item } from "../src/entries.ts";
+import { adviceFor, entriesFrom, langOf, pieces, placesOf, type Item } from "../src/entries.ts";
 import { cellNumber, chartAsTable, copyText, otherChart, readableLabels, sortRows } from "../src/spec-text.ts";
 
 const ctx = { spoken: false, signal: new AbortController().signal };
@@ -35,7 +35,7 @@ test("the agent sees the data of each visual, its state and which one the user i
   const text = screenContext([{ ...table, id: "v2", failed: "Stopped", spec: undefined, prompt: "A map" }, { ...table, viewing: true }]);
   assert.match(text, /failed: Stopped/);
   assert.match(text, /table v1 \(finished, the user is looking at it\), asked for as "Compare the plans" .*\["Basic"\]/);
-  assert.equal(screenContext([]), "No visuals are on screen.");
+  assert.equal(screenContext([]), "There are no visuals in this conversation yet.");
 });
 
 test("a widget's code and very long data stay out of the context", () => {
@@ -54,40 +54,66 @@ const turns: Turn[] = [
 const item = (id: string, order: number, over: Partial<Item> = {}): Item => ({ id, order, component: "table", spec: table.spec,
   req: { text: "x", kind: "table", origin: "user" }, streaming: false, stale: false, ...over });
 
-test("each question shows its own visual, or keeps the last one when it has none", () => {
-  const entries = entriesFrom(turns);
-  assert.deepEqual(entries.map((e) => [e.order, e.question, e.error]), [[1, "Compare the plans", undefined], [4, "Which is cheapest?", "The key has used up its credit."]]);
-  const items = [item("a", 1)];
-  assert.deepEqual([stageFor(entries, items, 1)!.visuals[0].id, stageFor(entries, items, 1)!.carried], ["a", false]);
-  assert.deepEqual([stageFor(entries, items, 4)!.visuals[0].id, stageFor(entries, items, 4)!.carried], ["a", true]);
-  assert.equal(stageFor(entries, [item("a", 1), item("b", 4)], 4)!.visuals[0].id, "b");
-  assert.equal(stageFor(entries, [item("a", 1, { removed: true })], 4)!.visuals.length, 0);
-  assert.equal(stageFor(entries, [item("a", 1), item("b", 4, { removed: true })], 4)!.visuals.length, 0, "a removed visual leaves its space empty");
-  assert.equal(stageFor(entries, items, 99), null);
-});
+const act = new Proxy({} as Doing, { get: () => () => () => {} });
+const turn = (over: Partial<TurnProps>): TurnProps => ({ entry: entriesFrom(turns)[0], visuals: [], moved: [], movedTo: [], removed: [], said: new Set(), act, ...over });
 
-test("a visual drawn for a question that was then replaced moves to the question that replaced it", () => {
-  const entries = entriesFrom([{ id: 1, role: "user", text: "a" }, { id: 2, role: "assistant", text: "b" }, { id: 7, role: "user", text: "c d" }]);
-  assert.equal(stageFor(entries, [item("v", 4)], 7)!.visuals[0].id, "v");
-});
-
-test("an answer shows the question, the words, the source, and a way to retry", async () => {
+test("a reply shows the message, the words, the visual with its source, and a way to try again", async () => {
   const [first, second] = entriesFrom(turns);
-  const render = async (el: React.ReactElement) => {
-    const { prelude } = await prerenderToNodeStream(el);
+  const render = async (over: Partial<TurnProps>) => {
+    const { prelude } = await prerenderToNodeStream(<TurnView {...turn(over)} />);
     let out = ""; for await (const c of prelude) out += c; return out;
   };
-  const noop = () => {};
-  const good = await render(<Answer entry={first} visuals={[item("a", 1)]} carried={false} actions={() => ({ onRemove: noop, onRedraw: noop })} />);
-  assert.match(good, /<h1[^>]*>Compare the plans<\/h1>/);
+  const good = await render({ entry: first, visuals: [item("a", 1)] });
+  assert.match(good, /<h2[^>]*>.*Compare the plans<\/h2>/);
   assert.match(good, /<strong>Max<\/strong>/);
   assert.match(good, /From your message/);
-  const bad = await render(<Answer entry={second} visuals={[]} carried={false} onRetry={noop} actions={() => ({ onRemove: noop, onRedraw: noop })} />);
+  assert.doesNotMatch(good, /Try again/);
+  const bad = await render({ entry: second, newest: true });
   assert.match(bad, /used up its credit/);
   assert.match(bad, /Try again/);
-  const stopped = await render(<Answer entry={first} visuals={[item("a", 1, { failed: "Stopped" })]} carried={false} actions={() => ({ onRemove: noop, onRedraw: noop })} />);
+  const stopped = await render({ entry: first, visuals: [item("a", 1, { failed: "Stopped" })] });
   assert.match(stopped, /Stopped early/);
   assert.match(stopped, /Draw again/);
+  const left = await render({ entry: first, moved: [item("a", 1)], movedTo: [4] });
+  assert.match(left, /Plans[\s\S]*It is further down now/);
+});
+
+test("words and visuals keep the order they were written in", () => {
+  const show = (text: string, ...visuals: Item[]) => pieces(text, visuals).map((p) => (typeof p === "string" ? p : `[${p.id}]`));
+  assert.deepEqual(show("They tripled. Check March.", item("a", 1, { after: 13 })), ["They tripled.", "[a]", "Check March."]);
+  assert.deepEqual(show("They tripled.", item("a", 1, { after: 0 })), ["[a]", "They tripled."]);
+  assert.deepEqual(show("", item("a", 1, { after: 0 })), ["[a]"], "a visual alone");
+  assert.deepEqual(show("Just words."), ["Just words."]);
+  assert.deepEqual(show("Old reply.", item("a", 1)), ["Old reply.", "[a]"], "saved before the order was kept");
+  assert.deepEqual(show("Shown as a line.", item("a", 1, { after: 0, touched: [4] })), ["Shown as a line.", "[a]"], "moved here by a later message");
+  assert.deepEqual(show("One. Two.", item("b", 3, { after: 4 }), item("a", 2, { after: 4 })), ["One.", "[a]", "[b]", "Two."]);
+});
+
+test("a reply is drawn again only when something in it changed", () => {
+  const a = turn({ visuals: [item("a", 1)] });
+  assert.ok(unchanged(a, { ...a, entry: { ...a.entry }, visuals: [...a.visuals] }));
+  assert.ok(!unchanged(a, { ...a, entry: { ...a.entry, text: "more" } }));
+  assert.ok(!unchanged(a, { ...a, visuals: [{ ...a.visuals[0] }] }));
+  assert.ok(!unchanged(a, { ...a, picked: ["Basic"] }));
+});
+
+test("the agent picks words, a visual or both, and is told when the visual is the whole answer", async () => {
+  const tool = showVisualTool(async () => ({ id: "v1", component: "widget" }));
+  const args = { intent: "EMI calculator", kind: "widget" as const, data: "", origin: "memory" as const };
+  const told = async (alone: boolean, spoken: boolean) => ((await tool.run({ ...args, alone }, { ...ctx, spoken })) as { note: string }).note;
+  assert.match(await told(true, false), /Reply with nothing/);
+  assert.match(await told(true, true), /one short line/, "someone listening never gets silence");
+  assert.doesNotMatch(await told(false, false), /nothing/);
+  for (const way of ["Words alone", "Words and a visual", "A visual alone"]) assert.ok(SYSTEM_PROMPT.includes(way));
+});
+
+test("an old chat's messages go along with the instructions, the latest ones first in line", () => {
+  assert.equal(systemFor([]), SYSTEM_PROMPT);
+  assert.match(systemFor([{ question: "Compare the plans", text: "Max is dearest." }, { question: "Draw it", text: "" }]), /User: Compare the plans\nYou: Max is dearest\.\n\nUser: Draw it\nYou: \(a visual, no words\)$/);
+  const long = systemFor(Array.from({ length: 40 }, (_, i) => ({ question: `Q${i}`, text: "x".repeat(900) })));
+  assert.ok(long.length < SYSTEM_PROMPT.length + 12_500);
+  assert.match(long, /earlier messages left out/);
+  assert.ok(long.includes("Q39") && !long.includes("Q1\n"));
 });
 
 test("bold marks never show while the text is still arriving", () => {
@@ -103,25 +129,13 @@ test("charts read as tables, and Copy gives text that pastes into a sheet", () =
   assert.equal(copyText({ component: "math", latex: "a^2" }), "a^2");
 });
 
-test("a new conversation never shows the last one's visual, and a deleted answer lends nothing", () => {
-  const [a, b] = [...entriesFrom([turns[0]], 100), ...entriesFrom([turns[2]], 200)];
-  assert.equal(stageFor([a, b], [item("a", 1)], 4)!.visuals.length, 0);
-  assert.equal(stageFor([a, { ...b, talk: 100 }], [item("a", 1)], 4)!.visuals.length, 1);
-  assert.equal(stageFor([{ ...a, gone: true }, { ...b, talk: 100 }], [item("a", 1)], 4)!.visuals.length, 0);
-});
-
 test("saved conversations come back below zero, in order, with their own visuals", () => {
   const older = { entries: entriesFrom(turns, 100), items: [item("a", 1), item("b", 3)] };
   const newer = { entries: entriesFrom([turns[0]], 200), items: [item("c", 1)] };
   const { entries, items } = renumber([older, newer]);
   assert.deepEqual(entries.map((e) => e.talk), [100, 100, 200]);
   assert.ok(entries.every((e, i) => e.order < 0 && (i === 0 || e.order > entries[i - 1].order)));
-  assert.deepEqual(entries.map((e) => stageFor(entries, items, e.order)!.visuals.map((v) => v.id)), [["a"], ["b"], ["c"]]);
-});
-
-test("the agent hears about an earlier answer only when the user went back to one", () => {
-  assert.match(screenContext([], { question: "Compare the plans", text: "Max is dearest." }), /earlier answer open.*Compare the plans.*Max is dearest/);
-  assert.doesNotMatch(screenContext([table]), /earlier answer/);
+  assert.deepEqual(items.map((it) => entries.indexOf(placesOf(it, entries).home!)), [0, 1, 2]);
 });
 
 test("errors say what to do, when there is something to do", () => {

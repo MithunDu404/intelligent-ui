@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { probeServer, routes } from "voice-agent";
 import { useVoiceAgent, type UseVoiceAgent } from "voice-agent/react";
-import { AGENT_MAX_CHARS, SYSTEM_PROMPT, askUserTool, changeVisualTool, screenContext, showVisualTool, type DrawRequest, type OnScreen, type Picked } from "./agent.ts";
-import { Answer, Waiting } from "./Answer.tsx";
+import { AGENT_MAX_CHARS, askUserTool, changeVisualTool, screenContext, showVisualTool, systemFor, type DrawRequest, type OnScreen, type Picked } from "./agent.ts";
 import { attach, readFile, type Attached } from "./attach.ts";
+import { Chats } from "./Chats.tsx";
 import { numbersIn } from "./check-numbers.ts";
+import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
-import { entriesFrom, foldsOf, isReply, langOf, ownerOf, showVersion, stageFor, touch, withVersion, wordsFor, type Entry, type Item } from "./entries.ts";
+import { entriesFrom, langOf, outdated, ownerOf, placesOf, showVersion, touch, withVersion, without, type Entry, type Item } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
-import { History, whenOf } from "./History.tsx";
+import { Icon } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
@@ -19,37 +20,43 @@ import { copyText, type AnySpec } from "./spec-text.ts";
 import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client.ts";
 import { Toast } from "./Toast.tsx";
 import { ThemeContext, useThemePref } from "./theme.ts";
+import { TurnView, type Beside, type Doing } from "./Turn.tsx";
+import { useDialog } from "./use-dialog.ts";
+import { useScroll, visualsInView } from "./use-scroll.ts";
+import { useNarrow, useSettled } from "./use-settled.ts";
 import { validateSpec } from "./validate.ts";
 
-const EXAMPLES: { text: string; kind: KindHint }[] = [
+/** One for each way of answering. Without the AI, only the ones with a `kind` work. */
+const EXAMPLES: { text: string; kind?: KindHint }[] = [
+  { text: "Why is the sky blue?" },
+  { text: "Show monthly signups: Jul 120, Aug 180, Sep 240, Oct 310, Nov 390. What stands out?", kind: "bar_chart" },
   { text: "Compare three phone plans: Basic ₹299 with 2 GB a day, Plus ₹449 with 3 GB, Max ₹699 with no limit", kind: "table" },
-  { text: "Show monthly signups: Jul 120, Aug 180, Sep 240, Oct 310, Nov 390", kind: "bar_chart" },
   { text: "लोन की EMI निकालने का कैलकुलेटर बनाओ", kind: "widget" },
 ];
-const RECENT_TALKS = 3;
-const EARLIER_TOLD = 5;
 const SHORT_QUESTION = 200;
+const HISTORY_TURNS = 30;
 const DRAFT = "iui-draft";
 const DRAFT_FILE = "iui-draft-file";
 const PLACE = "iui-place";
-const BEFORE = "before";   // compares a visual with its own earlier version
+const SIDE = "iui-side";
+const BEFORE = "before";
 const POINTED = "iui-pointed";
 const PART_NAME: Record<string, string> = { bar_chart: "bar", line_chart: "point", table: "row", diagram: "box", map: "pin" };
-/** Marks this page's entries in the browser's Back history, since a reload numbers the answers afresh. */
-const RUN = crypto.randomUUID();
 
-interface Start extends Saved { store: Store; draft: string; file: Attached | null; pointed: boolean; problem: string; at: Entry | undefined }
+interface Place { talk: number; nth: number; end: boolean }
+interface Start extends Saved { store: Store; draft: string; file: Attached | null; pointed: boolean; side: boolean; problem: string; at?: Entry; end: boolean }
 function readSaved(): Start {
   try {
     const { entries, items, damaged, ...store } = loadTalks();
-    const place = JSON.parse(sessionStorage.getItem(PLACE) ?? "null") as { talk: number; nth: number } | null;   // the answer this tab had open
+    const place = JSON.parse(sessionStorage.getItem(PLACE) ?? "null") as Place | null;   // where this tab was
+    const there = entries.filter((e) => e.talk === place?.talk);
     return {
       entries, items, store, draft: sessionStorage.getItem(DRAFT) ?? "", file: JSON.parse(sessionStorage.getItem(DRAFT_FILE) ?? "null"), pointed: !!localStorage.getItem(POINTED),
-      at: place ? entries.filter((e) => e.talk === place.talk)[place.nth] : undefined,
-      problem: damaged ? `${damaged === 1 ? "One earlier conversation" : `${damaged} earlier conversations`} couldn't be read. The others are here.` : "",
+      side: localStorage.getItem(SIDE) !== "off", at: there[place?.nth ?? 0] ?? there.at(-1), end: !!place?.end,
+      problem: damaged ? `${damaged === 1 ? "One earlier chat" : `${damaged} earlier chats`} couldn't be read. The others are here.` : "",
     };
   } catch (e) {
-    return { entries: [], items: [], store: { seen: new Map(), written: new Map() }, draft: "", file: null, pointed: false, at: undefined, problem: `Earlier answers couldn't be read (${(e as Error).message}).` };
+    return { entries: [], items: [], store: { seen: new Map(), written: new Map() }, draft: "", file: null, pointed: false, side: true, end: false, problem: `Earlier chats couldn't be read (${(e as Error).message}).` };
   }
 }
 
@@ -57,8 +64,10 @@ function readSaved(): Start {
 const plain = (why: string) => why.replace(/^Error code: \d+ - /, "").replace(/\.+$/, "");
 
 interface PickedParts { item: string; names: string[] }
-type Extra = Pick<Entry, "about" | "choices" | "topic" | "answered" | "note" | "file">;
-interface Asking { kind?: KindHint; replaceLast?: boolean; parts?: PickedParts | null; file?: Attached; reply?: boolean }
+type Extra = Pick<Entry, "about" | "choices" | "note" | "file" | "at">;
+interface Asking { kind?: KindHint; parts?: PickedParts | null; file?: Attached }
+/** Messages being replaced by a new one: out of sight now, gone for good once it has a good answer. `by` is the new one. */
+interface Swap { hide: number[]; items: Map<string, Item>; by?: number }
 
 export function App() {
   const [pref, setPref, theme] = useThemePref();
@@ -67,42 +76,44 @@ export function App() {
   const [saved] = useState(readSaved);
   const [text, setText] = useState(saved.draft);
   const [file, setFile] = useState(saved.file);            // goes along with the next question
-  const [replacing, setReplacing] = useState<number | null>(null);   // the answer whose question is being edited
+  const [replacing, setReplacing] = useState<number | null>(null);   // the message being edited
   const [items, showItems] = useState<Item[]>(saved.items); // oldest first
   const [direct, setDirect] = useState<Entry[]>([]);       // answered by a visual alone, without the agent
-  const [past, setPast] = useState<Entry[]>(saved.entries); // earlier conversations
+  const [past, setPast] = useState<Entry[]>(saved.entries); // everything asked before the agent's current thread
   const [extras, setExtras] = useState<Record<number, Extra>>({});
-  const [gone, setGone] = useState<ReadonlySet<number>>(new Set());   // answers deleted from History
-  const [view, setView] = useState<number | null>(saved.at?.order ?? null);   // an earlier answer the user went to
-  const [stay, setStay] = useState(false);                 // they went there while a new answer was on its way
+  const [gone, setGone] = useState<ReadonlySet<number>>(new Set());   // deleted or replaced
+  const [swap, setSwap] = useState<Swap | null>(null);
+  const [view, setView] = useState<number | null>(null);   // another chat, opened while one is being answered
   const [picked, setPicked] = useState<PickedParts | null>(null);
   const [pointed, setPointed] = useState(saved.pointed);
-  const [beside, setBeside] = useState<string | null>(null);   // a second visual, to compare with, or BEFORE
+  const [beside, setBeside] = useState<{ to: string; with: string } | null>(null);   // a second visual to compare with, or BEFORE
+  const [choosing, setChoosing] = useState<string | null>(null);   // the visual a second one is being chosen for
   const [undo, setUndo] = useState<{ text: string; run: () => void } | null>(null);
   const [note, setNote] = useState("");
-  const [big, setBig] = useState(false);                   // a visual fills the screen
+  const [big, setBig] = useState("");                      // the visual that fills the screen
   const input = useRef<HTMLTextAreaElement>(null);
   const focusNext = useRef(false);                         // leaving it goes to the text box
   useEffect(() => { if (!big && focusNext.current) { focusNext.current = false; input.current?.focus(); } }, [big]);
   const [dropping, setDropping] = useState(false);
   const [saveProblem, setSaveProblem] = useState(saved.problem);
-  const [panel, setPanel] = useState<"history" | "compare" | "settings" | "keys" | null>(null);
+  const [panel, setPanel] = useState<"chats" | "settings" | "keys" | null>(null);
+  const [side, setSide] = useState(saved.side);
+  const narrow = useNarrow("(max-width: 900px)");
+  const scroll = useScroll();
   const drawing = useRef(new Map<AbortController, string>());   // visuals being written, with their id once picked
   const agentNow = useRef<UseVoiceAgent>(null);
   const itemsNow = useRef(items);
-  const onScreen = useRef<(OnScreen & { talk?: number })[]>([]);
-  const looked = useRef<{ entry: Entry; text: string; ids: Set<string> } | null>(null);   // the finished answer on the page
-  const about = useRef<{ looked: typeof looked.current; picked: PickedParts | null; file?: Attached; reply?: boolean } | null>(null);   // the same, from the moment a question was typed
+  const onScreen = useRef<(OnScreen & { talk: number })[]>([]);
+  const about = useRef<{ inView: string[]; picked: PickedParts | null; file?: Attached } | null>(null);   // how things were when a question was typed
   const lastPicked = useRef<PickedParts | null>(null);
-  const asked = useRef<PickedParts | null>(null);          // what the last typed question was about, for Try again
-  const prior = useRef<number>(undefined);                 // the newest finished answer
-  const before = useRef<Entry[]>([]);                      // this conversation's questions from before it was opened again
-  const opened = useRef(saved.at?.talk ?? 0);              // an earlier conversation the user went back to
+  const asked = useRef<PickedParts | null>(null);          // what the last typed question was about, to ask it again
+  const before = useRef<Entry[]>([]);                      // this chat's messages the agent does not remember itself
+  const opened = useRef(saved.at?.talk ?? 0);              // an earlier chat the user went back to
   const talk = useRef(opened.current);
   const editing = useRef<string | null>(null);             // the visual whose data is being edited by hand
   const entriesNow = useRef<Entry[]>([]);
   const rewording = useRef<string | null>(null);           // the visual the next question is to describe again
-  const swap = useRef<{ old: number; by?: number } | null>(null);   // an answer the next one takes the place of
+  const replacingNext = useRef(false);                     // the next question takes the place of hidden ones
 
   const refreshHealth = useCallback(() => { void fetchHealth().then(setHealth); }, []);
   useEffect(refreshHealth, [refreshHealth]);
@@ -130,9 +141,16 @@ export function App() {
     return [now, req.data, f && `The file "${f.name}":\n${f.text}`].filter(Boolean).join("\n\n").slice(0, MAX_TEXT);
   }
 
+  /** How much the agent has written of the reply it is on. */
+  function writtenNow(): number {
+    const now = agentNow.current!.agent.state().turns.at(-1);
+    return now?.role === "assistant" && now.pending ? now.text.length : 0;
+  }
+
   /** Streams one visual in, or draws one `again` in its old place. `picked` settles once its type is known; `failure` once it has ended. */
   function start(req: DrawRequest, order: number, again?: Item) {
     const ctrl = new AbortController();
+    const after = writtenNow();
     drawing.current.set(ctrl, again?.id ?? "");
     if (again) patch(again.id, { streaming: true, spec: undefined, stale: false, failed: undefined });
     let settle!: { resolve: (p: Picked | null) => void; reject: (e: Error) => void };
@@ -146,7 +164,7 @@ export function App() {
         else {
           id = visual_id;
           drawing.current.set(ctrl, id);
-          setItems((prev) => [...prev, { id, order, req, component, spec: undefined, streaming: true, stale: false }]);
+          setItems((prev) => [...prev, { id, order, req, component, spec: undefined, streaming: true, stale: false, after }]);
         }
         settle.resolve({ id, component });
       }, (spec, stale) => patch(id, { spec, stale }), () => settle.resolve(null), !!again);
@@ -231,15 +249,13 @@ export function App() {
 
   const askedNow = () => Math.max(...agentNow.current!.agent.state().turns.filter((t) => t.role === "user").map((t) => t.id));
   const agent = useVoiceAgent({
-    system: SYSTEM_PROMPT,
+    system: () => systemFor(before.current),
+    maxHistory: HISTORY_TURNS,
     context: () => {
-      const was = about.current?.looked ?? looked.current;
+      const inView = about.current?.inView ?? visualsInView();
       const parts = about.current ? about.current.picked : lastPicked.current;
-      const shown = onScreen.current.filter((it) => was?.ids.has(it.id) || it.talk === talk.current);
-      return screenContext(
-        shown.map((it) => ({ ...it, viewing: !!was?.ids.has(it.id), ...(parts?.item === it.id && { picked: parts.names }) })),
-        was && was.entry.order !== prior.current ? { question: was.entry.question, text: was.text } : undefined,
-        before.current.slice(-EARLIER_TOLD), fileAt(Infinity));
+      const shown = onScreen.current.filter((it) => it.talk === talk.current || it.id === beside?.with);
+      return screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
     },
     tools: [
       showVisualTool((req, replaces) => (replaces ? redrawAs(req, askedNow(), replaces) : start(req, askedNow()).picked)),
@@ -252,104 +268,96 @@ export function App() {
   if (!agent.turns.length && !direct.length) talk.current = opened.current;
   else talk.current ||= Date.now();
   const current = [...entriesFrom(agent.turns, talk.current), ...direct.map((e) => ({ ...e, talk: talk.current }))].sort((a, b) => a.order - b.order);
-  const entries: Entry[] = [...past, ...current].map((e) => ({ ...e, ...extras[e.order], gone: e.gone || gone.has(e.order) }));
+  const entries: Entry[] = [...past, ...current].map((e) => ({ ...e, ...extras[e.order], ...((gone.has(e.order) || swap?.hide.includes(e.order)) && { gone: true }) }));
   entriesNow.current = entries;
-  const folds = foldsOf(items, entries);
-  const rootOf = (e: Entry) => folds.get(e) ?? e;
-  const alive = entries.filter((e) => !e.gone && !rootOf(e).gone);
-  const listed = alive.filter((e) => rootOf(e) === e && !e.answered);
+  const alive = entries.filter((e) => !e.gone);
   const now = talk.current ? alive.filter((e) => e.talk === talk.current) : [];
   const newest = now.at(-1);
-  // A follow-up leaves the page as it is until there is something to show for it.
-  const begun = (e: Entry) => !e.pending || !!e.text || !!e.error || !!e.direct || rootOf(e) !== e || items.some((it) => ownerOf(it, entries) === e);
-  const waiting = newest && looked.current && !begun(newest) ? newest : undefined;
-  const latest = waiting ? undefined : newest && rootOf(newest);
-  const stage = stageFor(entries, items, alive.find((e) => e.order === view)?.order ?? (waiting ? looked.current!.entry.order : latest?.order) ?? NaN);
-  const { said, old } = stage && !stage.carried ? wordsFor(stage.entry, stage.visuals, entries) : { said: stage?.entry, old: false };
-  const atNewest = !!stage && !waiting && stage.entry === latest;
+  const open = view ?? talk.current;                       // the chat on the page
+  const shown = open ? alive.filter((e) => e.talk === open) : [];
   const working = agent.busy || direct.some((e) => e.pending) || items.some((it) => it.streaming || it.changing !== undefined);
-
-  const finished = now.filter((e) => !e.pending).at(-1);
-  prior.current = finished && rootOf(finished).order;
   before.current = now.filter((e) => past.some((p) => p.order === e.order));
-  if (!stage) looked.current = null;
-  else if (!said!.pending) looked.current = { entry: stage.entry, text: said!.text, ids: new Set(stage.visuals.map((it) => it.id)) };
-  const main = stage?.visuals.at(-1);
-  const earlier = beside === BEFORE && main?.versions && main.at ? { ...showVersion(main, main.at - 1), id: `${main.id}-before`, versions: undefined, at: undefined, changing: undefined } : undefined;
-  const besideItem = earlier ?? (stage && items.find((it) => it.id === beside && !it.removed && !stage.visuals.includes(it) && !ownerOf(it, entries)?.gone));
-  const besideEntry = besideItem && ownerOf(besideItem, entries);
-  if (besideItem && !earlier) looked.current?.ids.add(besideItem.id);
-  onScreen.current = items.map((it) => ({ ...it, prompt: it.req.text, owner: ownerOf(it, entries) }))
-    .filter((it) => !it.removed && !it.owner?.gone).map((it) => ({ ...it, talk: it.owner?.talk })).reverse();
+
+  const places = new Map(items.map((it) => [it.id, placesOf(it, entries)]));
+  const homeOf = (it: Item) => places.get(it.id)!.home;
+  const standing = items.filter((it) => !it.removed && homeOf(it));
+  onScreen.current = standing.map((it) => ({ ...it, prompt: it.req.text, talk: homeOf(it)!.talk })).reverse();
   lastPicked.current = picked;
   const pickedItem = picked && items.find((it) => it.id === picked.item && !it.removed && !it.streaming);
   const pickedSpec = pickedItem && (pickedItem.spec as AnySpec | undefined);
 
   // A new question, typed or spoken: what was picked is now part of it.
   const seen = useRef(newest?.order);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!newest || newest.order <= (seen.current ?? -Infinity)) return;
     seen.current = newest.order;
-    if (before.current.includes(newest)) return;   // an earlier conversation was opened; nothing was asked
-    setStay(false);
+    if (before.current.includes(newest)) return;   // an earlier chat was opened; nothing was asked
+    const order = newest.order;
     const parts = about.current ? about.current.picked : picked;
     const item = parts && itemsNow.current.find((it) => it.id === parts.item);
-    const back = now.at(-2);   // the agent may have asked something back
-    const answers = !!back?.choices && (about.current?.reply || isReply(newest.question, back.choices));
     const sent = about.current?.file;
-    if (rewording.current) patch(rewording.current, (it) => touch({ ...it, versions: it.versions?.map((v, i) => (i === it.at ? { ...v, words: newest.order } : v)) }, newest.order));
+    if (rewording.current) patch(rewording.current, (it) => touch({ ...it, versions: it.versions?.map((v, i) => (i === it.at ? { ...v, words: order } : v)) }, order));
     rewording.current = null;
-    if (swap.current) swap.current.by = newest.order;
+    if (replacingNext.current) setSwap((s) => s && { ...s, by: order });
+    replacingNext.current = false;
     setExtras((prev) => ({
-      ...prev,
-      ...(answers && { [back!.order]: { ...prev[back!.order], answered: true } }),
-      [newest.order]: {
-        ...prev[newest.order], ...(answers && { topic: back!.topic ?? back!.question }),
-        ...(item && !newest.direct && { about: partLabel(item.spec as AnySpec, parts.names) }), ...(sent && { file: sent }),
-      },
+      ...prev, [order]: { ...prev[order], at: Date.now(), ...(item && !newest.direct && { about: partLabel(item.spec as AnySpec, parts.names) }), ...(sent && { file: sent }) },
     }));
-    setPicked(null);
+    setPicked(null); setView(null);
     about.current = null;
+    scroll.holdAt(order);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest?.order]);
-  // An edited question takes the place of the old one, once it has a good answer of its own.
+  // Replaced messages go for good once the new one has a good answer. Otherwise they come back.
   useEffect(() => {
-    const s = swap.current;
-    if (!s?.by || !newest || newest.order !== s.by || newest.pending) return;
-    swap.current = null;
-    if (newest.error || newest.stopped || rootOf(newest).order === s.old) return;
-    hide([s.old], "The earlier answer was replaced.");
-  }, [newest?.order, newest?.pending]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // Once it has begun, the page turns to it, unless the user went to read something else meanwhile.
-  useEffect(() => { if (newest && !before.current.includes(newest) && !waiting && !stay) setView(null); }, [newest?.order, !waiting]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [stage?.entry.order]);
-  useEffect(() => { setBeside(null); setPicked(null); }, [stage?.visuals.at(-1)?.id]);
+    if (!swap?.by || !newest || newest.order !== swap.by || newest.pending) return;
+    setSwap(null);
+    const by = newest.order;
+    const back = () => setItems((prev) => prev.map((it) => swap.items.get(it.id) ?? it));
+    if (newest.error || newest.note || newest.stopped) return back();
+    setGone((prev) => new Set([...prev, ...swap.hide]));
+    setUndo({ text: swap.hide.length > 1 ? `${swap.hide.length} messages were replaced.` : "The earlier answer was replaced.",
+      run: () => { setGone((prev) => new Set([...prev, by].filter((o) => !swap.hide.includes(o)))); back(); } });
+  }, [newest?.order, newest?.pending, swap]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setBeside(null); setPicked(null); }, [open]);
+  // A chat that was already there opens at its end, or where this tab left it.
+  const loading = useRef(true);
+  useLayoutEffect(() => {
+    if (shown.length && (view !== null || before.current.length === now.length)) scroll.holdAt(loading.current && saved.at && !saved.end ? saved.at.order : "end");
+    loading.current = false;
+  }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const title = stage ? `${working && atNewest ? "… " : ""}${(stage.entry.topic ?? stage.entry.question).replace(/\s+/g, " ").slice(0, 70)} | Intelligent UI` : "Intelligent UI";
+  const name = shown[0]?.question.replace(/\s+/g, " ").slice(0, 70);
+  const title = name ? `${working ? "… " : ""}${name} | Intelligent UI` : "Intelligent UI";
   useEffect(() => { document.title = title; }, [title]);
 
-  // History is written when nothing is moving, one conversation at a time.
+  // Chats are written when nothing is moving, one at a time.
   function save(closing = false) {
     const still = (it: Item): Item => (it.streaming ? { ...it, streaming: false, failed: "Stopped" } : it.changing !== undefined ? { ...it, changing: undefined } : it);
+    const kept = entries.filter((e) => !gone.has(e.order)).map(({ gone: _, ...e }) => e);   // replaced messages too, until the new one has its answer
     try {
       const moved = saveTalks({
-        entries: closing ? alive.map((e) => (e.pending ? { ...e, pending: false, stopped: true } : e)) : alive, items: closing ? items.map(still) : items,
-      }, (it) => { const e = ownerOf(it, entries); return e?.gone ? undefined : e; }, saved.store);
-      if (stage) sessionStorage.setItem(PLACE, JSON.stringify({ talk: moved.get(stage.entry.talk) ?? stage.entry.talk, nth: alive.filter((e) => e.talk === stage.entry.talk).indexOf(stage.entry) }));
-      else sessionStorage.removeItem(PLACE);
+        entries: closing ? kept.map((e) => (e.pending ? { ...e, pending: false, stopped: true } : e)) : kept,
+        items: closing ? items.map((it) => still(swap?.items.get(it.id) ?? it)) : items,
+      }, (it) => { const e = ownerOf(it, entries); return e && gone.has(e.order) ? undefined : e; }, saved.store);
+      if (shown.length) {
+        const inWindow = shown.findIndex((e) => (document.getElementById(`turn-${e.order}`)?.getBoundingClientRect().bottom ?? 0) > 100);
+        const place: Place = { talk: moved.get(open) ?? open, nth: Math.max(0, inWindow), end: window.scrollY + window.innerHeight > document.documentElement.scrollHeight - 40 };
+        sessionStorage.setItem(PLACE, JSON.stringify(place));
+      } else sessionStorage.removeItem(PLACE);
       if (moved.size) {
         setPast((prev) => prev.map((e) => ({ ...e, talk: moved.get(e.talk) ?? e.talk })));
         opened.current = moved.get(opened.current) ?? opened.current;
         talk.current = moved.get(talk.current) ?? talk.current;
-        setNote("This conversation went on in another tab too. Both are kept in History.");
+        setNote("This chat went on in another tab too. Both are kept.");
       }
       setSaveProblem(saved.problem);
     } catch (e) {
-      setSaveProblem((e as Error).name === "QuotaExceededError" ? "This browser has no room left, so new answers aren't being kept. Delete some old ones below."
+      setSaveProblem((e as Error).name === "QuotaExceededError" ? "This browser has no room left, so new answers aren't being kept. Delete some old chats."
         : `New answers aren't being kept: ${(e as Error).message}`);
     }
   }
-  useEffect(() => { if (!working) save(); }, [working, agent.turns, direct, past, items, gone, extras, stage?.entry.order]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!working) save(); }, [working, agent.turns, direct, past, items, gone, extras, open]);   // eslint-disable-line react-hooks/exhaustive-deps
   const saveNow = useRef(save);
   saveNow.current = save;
   useEffect(() => {
@@ -367,7 +375,7 @@ export function App() {
   /** Text to visual with no agent in between: demo mode, and when only the visual writer has a key. */
   async function drawDirectly(question: string, kind: KindHint, demo: boolean) {
     const order = Math.max(0, ...entries.map((e) => e.order), ...agent.turns.map((t) => t.id)) + 0.001;
-    const entry: Entry = { order, question, spoken: false, text: "", status: "Choosing a visual", pending: true, stopped: false, direct: kind, talk: 0 };
+    const entry: Entry = { order, question, spoken: false, text: "", status: "Choosing a visual", pending: true, stopped: false, direct: kind, talk: 0, at: Date.now() };
     setDirect((prev) => [...prev, entry]);
     const job = start({ text: question, kind, origin: demo ? "sample" : "user", withFile: true }, order);
     const type = await job.picked.catch(() => undefined);
@@ -379,22 +387,22 @@ export function App() {
     } : e)));
   }
 
-  async function ask(raw: string, { kind = "auto", replaceLast = false, parts = picked, file, reply }: Asking = {}) {
+  async function ask(raw: string, { kind = "auto", parts = picked, file }: Asking = {}) {
     let question = raw.trim();
     if (!question) return;
     if (question.length > AGENT_MAX_CHARS) {   // the kit would cut it, so the whole text goes along as a file
       file = attach("Your text", file ? `${question}\n\n${file.text}` : question);
       question = question.split("\n")[0].slice(0, SHORT_QUESTION);
     }
-    if (stage && stage.entry.talk !== talk.current) enter(stage.entry.talk);
-    about.current = { looked: looked.current, picked: parts, file, reply };
+    if (open !== talk.current) enter(open);
+    about.current = { inView: visualsInView(), picked: parts, file };
     asked.current = parts;
-    setNote(""); setStay(false); setUndo(null);
+    setNote(""); setUndo(null);
     if (matchMedia("(pointer: coarse)").matches) input.current?.blur();   // puts the phone's keyboard away
     await probeServer();
     const noAgent = routes().chat === "none";
     if (noAgent) return drawDirectly(question, kind, health?.mode === "demo");
-    await agent.ask(question, { replaceLast });
+    await agent.ask(question);
   }
   /** Sends what is in the text box. It stays there when it can't go. */
   async function send(typed: string) {
@@ -406,20 +414,30 @@ export function App() {
       if (!now) return setNote("The server isn't running, so this wasn't sent. It stays here.");
     }
     setText(""); setFile(null); setReplacing(null);
-    swap.current = replacing === null ? null : { old: replacing };
+    const old = shown.find((e) => e.order === replacing);
+    if (old) putAway(old);
     await ask(typed.trim() || (/\.\w+$/.test(file!.name) ? `What stands out in ${file!.name}?` : "What stands out in this text?"), { file: file ?? undefined });
   }
-  function retry(entry: Entry) {
-    const old = past.some((e) => e.order === entry.order);   // from before this page was opened, so the agent has no turn to replace
-    if (old) setGone((prev) => new Set([...prev, entry.order]));
-    else setItems((prev) => prev.filter((it) => ownerOf(it, entries) !== entry));
-    if (entry.direct) setDirect((prev) => prev.filter((e) => e.order !== entry.order));
-    void ask(entry.question, { kind: entry.direct, replaceLast: !entry.direct && !old, parts: old ? null : asked.current, file: entry.file });
+  /** Takes a message and all after it out of sight, with what they did to visuals, for a new one to take their place. */
+  function putAway(from: Entry) {
+    const hide = shown.filter((e) => e.order >= from.order);
+    const orders = new Set(hide.map((e) => e.order));
+    enter(open);   // so the agent forgets them too
+    const left = without(itemsNow.current, orders, entries);
+    const changed = new Map(itemsNow.current.filter((it, i) => it !== left[i]).map((it) => [it.id, it]));
+    setItems(() => left);
+    if (hide.every((e) => e.error || e.note || (e.stopped && !e.text))) setGone((prev) => new Set([...prev, ...orders]));   // nothing worth keeping
+    else { setSwap({ hide: [...orders], items: changed }); replacingNext.current = true; }
   }
-  /** Has the sentence above a changed visual written for the numbers it shows now. */
+  function retry(entry: Entry) {
+    const parts = entry.order === newest?.order ? asked.current : null;
+    putAway(entry);
+    void ask(entry.question, { kind: entry.direct, parts, file: entry.file });
+  }
+  /** Has the words above a changed visual written for the numbers it shows now. */
   function reword(item: Item) {
     rewording.current = item.id;
-    void ask(langOf(stage!.entry.question) === "hi" ? "अब इन आँकड़ों में क्या खास है?" : "What stands out in these numbers now?", { parts: null });
+    void ask(langOf(homeOf(item)!.question) === "hi" ? "अब इन आँकड़ों में क्या खास है?" : "What stands out in these numbers now?", { parts: null });
   }
 
   function stop() {
@@ -430,6 +448,7 @@ export function App() {
   function remove(id: string) {
     for (const [ctrl, drawingId] of drawing.current) if (drawingId === id) ctrl.abort();
     patch(id, { removed: true });
+    if (picked?.item === id) setPicked(null);
     keepFocus(`removed-${id}`);
   }
 
@@ -460,46 +479,44 @@ export function App() {
     try { localStorage.setItem(POINTED, "1"); } catch (e) { setSaveProblem(`This browser isn't keeping anything: ${(e as Error).message}`); }
   }, [pointed]);
 
-  function redraw(item: Item) {
-    start(item.req, item.order, item).picked.catch(() => {});   // the visual itself says what went wrong
-  }
-
-  /** Puts the current conversation away and goes on with another, or with a new one (0). */
+  /** Puts the agent's thread away and goes on with another chat, the same one afresh, or a new one (0). */
   function enter(to: number) {
     if (working) stop();
-    setPast(entries.map((e) => ({ ...e, pending: false })));
+    setPast(entries.map(({ gone: _, ...e }) => ({ ...e, pending: false, stopped: e.stopped || e.pending })));
     setDirect([]);
     agent.clear();
     opened.current = talk.current = to;
+    setView(null);
   }
-  function goTo(order: number) {
-    const entry = entries.find((e) => e.order === order);
-    if (!entry || entry.gone) return;
-    if (working) setStay(true);
-    else if (entry.talk !== talk.current) enter(entry.talk);
-    setView(order); setUndo(null);
+  function openChat(to: number, order?: number) {
+    if (!alive.some((e) => e.talk === to)) return;
+    setPanel(null); setUndo(null); setReplacing(null); setNote("");
+    if (to !== open) {
+      if (to === talk.current) setView(null);
+      else if (working) setView(to);
+      else enter(to);
+    }
+    if (order !== undefined) requestAnimationFrame(() => scroll.holdAt(order));
   }
   function startNew() {
     stop();
     enter(0);
-    setView(null); setUndo(null); setNote(""); setPicked(null); setReplacing(null);
+    setUndo(null); setNote(""); setPicked(null); setReplacing(null); setPanel(null);
   }
 
-  // The browser's Back and Forward go through the answers, and back to the start page.
-  const place = stage?.entry.order ?? null;
-  const move = useRef({ goTo, startNew });
-  move.current = { goTo, startNew };
+  // The browser's Back and Forward go between chats, and back to the start page.
+  const move = useRef({ openChat, startNew });
+  move.current = { openChat, startNew };
   useEffect(() => {
-    const here = window.history.state as { run?: string; order?: number | null } | null;
-    if (here?.run !== RUN) window.history.replaceState({ run: RUN, order: place }, "");
-    else if (here.order !== place) window.history.pushState({ run: RUN, order: place }, "");
-  }, [place]);
+    const here = window.history.state as { talk?: number } | null;
+    if (here?.talk === undefined) window.history.replaceState({ talk: open }, "");
+    else if (here.talk !== open) window.history.pushState({ talk: open }, "");
+  }, [open]);
   useEffect(() => {
     const on = (e: PopStateEvent) => {
-      const to = e.state as { run?: string; order?: number | null } | null;
+      const to = (e.state as { talk?: number } | null)?.talk;
       setPanel(null);
-      if (to?.run === RUN && to.order != null) move.current.goTo(to.order);
-      else move.current.startNew();
+      if (to) move.current.openChat(to); else move.current.startNew();
     };
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
@@ -516,25 +533,18 @@ export function App() {
   function clearAll() {
     stop();
     const all = { past: entries.map((e) => ({ ...e, pending: false })), items };
-    setItems(() => []); setDirect([]); setPast([]); setView(null); setPanel(null);
+    setItems(() => []); setDirect([]); setPast([]); setView(null); setSwap(null);
     agent.clear();
     opened.current = talk.current = 0;
-    setUndo({ text: "History cleared.", run: () => { setPast(all.past); setItems((prev) => [...all.items, ...prev]); } });
+    setUndo({ text: "All chats deleted.", run: () => { setPast(all.past); setItems((prev) => [...all.items, ...prev]); } });
   }
-
-  /** Takes answers away, with the questions that only led up to them. */
-  function hide(orders: number[], text: string) {
-    const all = new Set(orders);
-    for (const order of orders) {
-      const at = entries.findIndex((e) => e.order === order);
-      for (let i = at - 1; i >= 0 && entries[i].answered && entries[i].talk === entries[at].talk; i--) all.add(entries[i].order);
-    }
-    setGone((prev) => new Set([...prev, ...all]));
-    if (view !== null && all.has(view)) setView(null);
-    setUndo({ text, run: () => setGone((prev) => new Set([...prev].filter((o) => !all.has(o)))) });
+  function forget(t: number) {
+    const orders = alive.filter((e) => e.talk === t).map((e) => e.order);
+    if (t === talk.current) enter(0);
+    else if (t === open) setView(null);
+    setGone((prev) => new Set([...prev, ...orders]));
+    setUndo({ text: "Chat deleted.", run: () => setGone((prev) => new Set([...prev].filter((o) => !orders.includes(o)))) });
   }
-  const forget = (order: number) => hide([order], "Answer deleted.");
-  const forgetTalk = (t: number) => hide(listed.filter((e) => e.talk === t).map((e) => e.order), "Conversation deleted.");
 
   function edit(entry: Entry) {
     const was = { text, file };
@@ -558,10 +568,12 @@ export function App() {
     void take(e.dataTransfer.files);
   }
 
+  const latest = standing.filter((it) => homeOf(it)!.talk === open).sort((a, b) => homeOf(a)!.order - homeOf(b)!.order).at(-1);
   function step(by: number) {
-    const to = (main?.at ?? 0) + by;
-    if (!main?.versions?.[to] || main.changing !== undefined || editing.current === main.id) return;
-    patch(main.id, (it) => showVersion(it, to)); setPicked(null);
+    const it = pickedItem ?? latest;
+    const to = (it?.at ?? 0) + by;
+    if (!it?.versions?.[to] || it.changing !== undefined || editing.current === it.id) return;
+    patch(it.id, (x) => showVersion(x, to)); setPicked(null);
   }
   // "/" goes to the text box, "?" lists the keys, Ctrl+Z steps the visual back. Esc stops, or drops what is picked.
   const keys = useRef({ stop, step, busy: false, picking: false });
@@ -581,129 +593,157 @@ export function App() {
   }, []);
 
   const given = (of: number) => entries.filter((e) => e.talk === of).map((e) => `${e.question}\n${e.file?.text ?? ""}`).join("\n");
-  const questions = stage ? given(stage.entry.talk) : "";
+  const questions = given(open);
   const saidNumbers = useMemo(() => numbersIn(questions), [questions]);
-  const otherQuestions = besideEntry ? given(besideEntry.talk) : "";
+  const finished = standing.filter((it) => !it.streaming && it.spec !== undefined && !it.failed);
+
+  // Two visuals side by side: `left` stands in its reply, and the second one opens next to it.
+  const left = beside ? finished.find((it) => it.id === beside.to) : undefined;
+  function besideLeft(): Beside | undefined {
+    if (!left) return undefined;
+    if (beside!.with !== BEFORE) {
+      const item = finished.find((it) => it.id === beside!.with);
+      return item && { to: left.id, item, from: homeOf(item)!.talk === open ? "" : `From another chat: ${homeOf(item)!.question}` };
+    }
+    if (!left.versions || !left.at) return undefined;
+    return { to: left.id, item: { ...showVersion(left, left.at - 1), id: `${left.id}-before`, versions: undefined, at: undefined, changing: undefined }, from: "This is the version before.", same: true };
+  }
+  const pair = besideLeft();
+  const otherQuestions = pair && !pair.same ? given(homeOf(pair.item)!.talk) : "";
   const otherNumbers = useMemo(() => numbersIn(otherQuestions), [otherQuestions]);
+
   const toggles = useRef(new Map<string, (name: string, range?: boolean) => void>());
-  const togglerFor = (id: string) => {
-    if (!toggles.current.has(id)) toggles.current.set(id, (name, range) => toggle(id, name, range));
-    return toggles.current.get(id)!;
-  };
-  const comparable = (it: Item) => !it.removed && !it.streaming && it.spec !== undefined && !it.failed;
-  const others = listed.filter((e) => e !== stage?.entry && items.some((it) => comparable(it) && ownerOf(it, entries) === e && !stage?.visuals.includes(it)));
   const pickBar = picked && pickedSpec && <PickBar spec={pickedSpec} names={picked.names} marked={pickedItem!.marked} onChange={(c) => byHand(picked.item, c, picked.names)}
     onClear={() => { setPicked(null); keepFocus(`figure-${picked.item}`); }} />;
-  const linkedTo = (item: Item) => {
-    if (!picked || !besideItem || picked.item === item.id) return undefined;
-    const has = new Set(item.spec ? namesIn(item.spec as AnySpec) : []);
-    return picked.names.filter((n) => has.has(n));
-  };
-  const actions = (item: Item) => (item === earlier ? { said: saidNumbers, linked: linkedTo(item), onRemove: () => {}, onRedraw: () => {}, onStopCompare: () => setBeside(null) } : {
-    picked: picked?.item === item.id ? picked.names : undefined, linked: linkedTo(item), pickBar,
-    said: item.id === beside ? otherNumbers : saidNumbers,
-    onPick: togglerFor(item.id),
-    onEditing: (on: boolean) => { editing.current = on ? item.id : null; if (on) setPicked(null); },
-    onChange: (c: Change) => byHand(item.id, c),
-    onCompareBefore: item === main && item.at ? () => setBeside(BEFORE) : undefined,
-    onRemove: () => remove(item.id), onRedraw: () => redraw(item),
-    onStep: (to: number) => { patch(item.id, (it) => showVersion(it, to)); setPicked(null); },
-    onEdited: (spec: AnySpec) => edited(item, spec),
-    onCompare: others.length && item.id !== beside ? () => setPanel("compare") : undefined,
-    onStopCompare: item.id === beside ? () => setBeside(null) : undefined,
-    onAsk: () => { focusNext.current = true; },
+  /** What is picked in one of the two, where the other has it too. */
+  function linkedIn({ spec }: Item): string[] {
+    const has = new Set(spec ? namesIn(spec as AnySpec) : []);
+    return picked!.names.filter((n) => has.has(n));
+  }
+  const act = useSettled<Doing>({
+    edit, retry, reword, edited, remove, change: byHand, choose: (c) => void ask(c),
+    goTo: (order, focus) => { scroll.holdAt(order); if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); },
+    putBack: (id) => { patch(id, { removed: false }); keepFocus(`figure-${id}`); },
+    big: (id, on) => setBig(on ? id : ""),
+    toggler: (id) => {
+      if (!toggles.current.has(id)) toggles.current.set(id, (n, range) => toggle(id, n, range));
+      return toggles.current.get(id)!;
+    },
+    editing: (id, on) => { editing.current = on ? id : null; if (on) setPicked(null); },
+    step: (id, at) => { patch(id, (it) => showVersion(it, at)); setPicked(null); },
+    redraw: (item) => { start(item.req, item.order, item).picked.catch(() => {}); },   // the visual itself says what went wrong
+    compare: (id, withBefore) => (withBefore ? setBeside({ to: id, with: BEFORE }) : setChoosing(id)),
+    stopCompare: () => setBeside(null),
+    askAbout: () => { focusNext.current = true; },
+    settings: () => setPanel("settings"),
   });
 
+  function turnFor(e: Entry) {
+    const mine = items.filter((it) => places.get(it.id)!.been.includes(e));
+    const here = mine.filter((it) => !it.removed && homeOf(it) === e && it !== pair?.item);
+    const away = mine.filter((it) => !it.removed && !here.includes(it));
+    const pairHere = here.some((it) => it === left) ? pair : undefined;
+    const pickHere = picked && (here.some((it) => it.id === picked.item) || pairHere?.item.id === picked.item) ? picked : undefined;
+    const isLast = e === shown.at(-1);
+    return (
+      <TurnView key={e.order} entry={e} act={act} visuals={here} moved={away} movedTo={away.map((it) => (it === pair?.item ? homeOf(left!) : homeOf(it))!.order)}
+        removed={mine.filter((it) => it.removed && homeOf(it) === e)} old={here.length > 0 && outdated(here.at(-1)!, e, entries)}
+        newest={isLast} working={isLast && working} fresh={!before.current.includes(e) && e.talk === talk.current}
+        big={big || undefined} beside={pairHere} canCompare={finished.length > 1}
+        picked={pickHere?.names} pickedIn={pickHere?.item} pickBar={pickHere && pickBar}
+        linked={pairHere && pickHere ? linkedIn(pickHere.item === left!.id ? pairHere.item : left!) : undefined} said={saidNumbers} otherSaid={pairHere && otherNumbers} />
+    );
+  }
+
   const toast = undo && <Toast key={undo.text} text={undo.text} onUndo={undo.run} onDone={() => setUndo(null)} />;
-  const siblings = stage ? listed.filter((e) => e.talk === stage.entry.talk) : [];
-  const at = siblings.findIndex((e) => e.order === stage?.entry.order);
-  const pager = stage && siblings.length > 1 && !(waiting && view === null) && (
-    <nav className="pager" aria-label="Answers in this conversation">
-      <span>{at + 1} of {siblings.length}</span>
-      <button type="button" className="link" aria-disabled={at <= 0} onClick={() => { if (at > 0) goTo(siblings[at - 1].order); }}>Previous</button>
-      <button type="button" className="link" aria-disabled={at === siblings.length - 1} onClick={() => { if (at < siblings.length - 1) goTo(siblings[at + 1].order); }}>Next</button>
-    </nav>
-  );
-  const kind = PART_NAME[stage?.visuals.at(-1)?.component ?? ""];
+  const kind = PART_NAME[latest?.component ?? ""];
   const coarse = matchMedia("(pointer: coarse)").matches;
-  const hint = !stage ? "Type or speak" : picked ? (coarse ? "Ask about it" : "Ask about it, or say what to change")
-    : kind && !pointed ? (coarse ? `Ask, or tap a ${kind}` : `Ask a follow-up, or click a ${kind} to ask about it`) : "Ask a follow-up";
-  const recent = [...new Set(listed.map((e) => e.talk))].slice(-RECENT_TALKS).reverse().map((t) => listed.filter((e) => e.talk === t).at(-1)!);
+  const hint = !shown.length ? "Ask anything" : picked ? "Ask about it, or say what to change"
+    : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} a ${kind} to ask about it` : "Reply";
+  const examples = health?.mode === "demo" ? EXAMPLES.filter((ex) => ex.kind) : EXAMPLES;
+
+  const dock = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => page.current!.style.setProperty("--dock", `${dock.current!.offsetHeight}px`));
+    ro.observe(dock.current!);
+    return () => ro.disconnect();
+  }, []);
+
+  function showSide(on: boolean) {
+    setSide(on);
+    try { localStorage.setItem(SIDE, on ? "on" : "off"); } catch (e) { setSaveProblem(`This browser isn't keeping anything: ${(e as Error).message}`); }
+  }
+  const inDrawer = narrow && panel === "chats";
+  const drawer = useDialog(inDrawer, () => setPanel(null));
+  const newChat = () => { startNew(); input.current?.focus(); };
+  const chats = (
+    <Chats entries={alive} items={items} owner={homeOf} open={open} answering={working ? talk.current : 0}
+      onNew={newChat} onOpen={openChat} onDelete={forget} onClear={clearAll} onSettings={() => setPanel("settings")}
+      onHide={() => (narrow ? setPanel(null) : showSide(false))} hideLabel={narrow ? "Close" : "Hide the sidebar"}>{inDrawer && toast}</Chats>
+  );
 
   return (
     <ThemeContext value={theme}>
-      <div className={`app${stage ? "" : " app-start"}${dropping ? " app-drop" : ""}${besideItem ? " app-wide" : ""}`} onDrop={drop}
+      <div ref={page} className={`app${side && !narrow ? " app-side" : ""}${shown.length ? "" : " app-start"}${dropping ? " app-drop" : ""}`} onDrop={drop}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}>
         <a className="skip" href="#prompt">Skip to the text box</a>
-        <header className="top" inert={big}>
-          <span className="wordmark">Intelligent UI</span>
-          <nav aria-label="Main">
-            {stage && <button type="button" className="link" onClick={() => { startNew(); input.current?.focus(); }}>New</button>}
-            {listed.length > 0 && <button type="button" className="link" onClick={() => setPanel("history")}>History</button>}
-            <button type="button" className="link" onClick={() => setPanel("settings")}>Settings</button>
-          </nav>
-        </header>
-        {!online ? <p className="banner" role="alert">You're offline. Earlier answers still work; new questions need a connection.</p>
-          : health === null && (
-            <p className="banner problem" role="alert">The server is not running, so new questions won't work.{" "}
-              <button type="button" className="link" onClick={refreshHealth}>Check again</button></p>
+        {side && !narrow && <aside className="side" inert={!!big}>{chats}</aside>}
+        {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{inDrawer && chats}</dialog>}
+        <div className="page">
+          {(narrow || !side) && (
+            <header className="bar" inert={!!big}>
+              <button type="button" className="icon-btn" aria-label="Show your chats" title="Your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))}><Icon name="menu" size={20} /></button>
+              <span className={name ? "bar-name" : "wordmark"} lang={name && langOf(name)}>{name ?? "Intelligent UI"}</span>
+              <button type="button" className="icon-btn" aria-label="New chat" title="New chat" onClick={newChat}><Icon name="plus" size={20} /></button>
+            </header>
           )}
-        {health?.mode === "demo" && <p className="banner quiet">Demo mode: every visual is a sample. Add OPENROUTER_API_KEY to server/.env for real answers.</p>}
+          {!online ? <p className="banner" role="alert">You're offline. Your chats still open; new questions need a connection.</p>
+            : health === null && (
+              <p className="banner problem" role="alert">The server is not running, so new questions won't work.{" "}
+                <button type="button" className="link" onClick={refreshHealth}>Check again</button></p>
+            )}
+          {health?.mode === "demo" && <p className="banner quiet">Demo mode: every visual is a sample. <button type="button" className="link" onClick={() => setPanel("settings")}>Add your key</button></p>}
+          {saveProblem && <p className="banner problem" role="alert">{saveProblem}</p>}
 
-        <main>
-          {stage
-            ? <Answer {...stage} said={said} old={old} pager={pager} big={big} onBig={setBig} actions={actions}
-                beside={!besideItem ? undefined : earlier ? { item: earlier, from: "This is the version before.", same: true } : { item: besideItem, from: `From: ${besideEntry!.topic ?? besideEntry!.question}` }}
-                from={stage.carried && main ? ownerOf(main, entries)?.question : undefined} onPutBack={(id) => { patch(id, { removed: false }); keepFocus(`figure-${id}`); }}
-                onEdit={() => edit(stage.entry)} onReword={main && !working && !stage.carried ? () => reword(main) : undefined}
-                onChoose={atNewest && !working ? (c) => void ask(c, { reply: true }) : undefined}
-                onRetry={atNewest && !working ? () => retry(said!) : undefined} />
-            : <>
-                <h1 className="hello">Ask a question. <br />See the answer.</h1>
-                <p className="can">Charts, tables, maps, diagrams, formulas and small tools. In English, Hindi or a mix.</p>
-              </>}
-        </main>
+          <main>
+            {shown.length
+              ? <>
+                  <h1 className="sr-only">{name}</h1>
+                  <div ref={scroll.list} className="thread">{shown.map(turnFor)}</div>
+                  <div ref={scroll.end} className="thread-end" />
+                </>
+              : <div className="hello">
+                  <h1>What do you want to know?</h1>
+                  <p>Ask in English, Hindi or a mix. You get words, and a chart, table, map, diagram or small tool when that says it better.</p>
+                </div>}
+          </main>
 
-        <div className="dock" inert={big}>
-          {panel !== "history" && toast}
-          {waiting && (
-            <p className="asked"><span className="asked-q" lang={langOf(waiting.question)}>{waiting.question}</span> <Waiting key={waiting.order} status={waiting.status} /></p>
-          )}
-          {stay && newest && !newest.pending && !atNewest && (
-            <p className="toast" role="status">Your new answer is ready. <button type="button" className="link" onClick={() => { setView(null); setStay(false); }}>Show it</button></p>
-          )}
-          {pickBar}
-          {replacing !== null && <p className="toast">This takes the place of the answer above. <button type="button" className="link" onClick={() => { setReplacing(null); input.current?.focus(); }}>Keep both</button></p>}
-          <Composer agent={agent} text={text} onText={(t) => { setText(t); setNote(""); if (!t.trim()) setReplacing(null); }} note={note} last={alive.at(-1)?.question} onSend={(t) => void send(t)} onStop={stop}
-            working={working} input={input} start={!stage} hint={hint}
-            file={file} onFiles={(f) => void take(f)} onPaste={(t) => setFile(attach("Pasted text", t))} onDropFile={() => setFile(null)} />
-        </div>
-
-        {!stage && (
-          <div className="examples">
-            {recent.length > 0 && <h2 className="quiet small">Go on with</h2>}
-            <ul aria-label={recent.length ? "Recent conversations" : "Examples"}>
-              {recent.length
-                ? recent.map((e) => (
-                  <li key={e.order}><button type="button" onClick={() => goTo(e.order)}><span lang={langOf(e.question)}>{e.topic ?? e.question}</span><span className="small">{whenOf(e.talk)}</span></button></li>
-                ))
-                : EXAMPLES.map((ex) => (
-                  <li key={ex.text}><button type="button" lang={langOf(ex.text)} onClick={() => void ask(ex.text, { kind: ex.kind })}>{ex.text}</button></li>
-                ))}
-            </ul>
-            <p className="quiet small">When you talk or dictate, your voice goes to Deepgram to be written down.<span className="wide-only"> Press ? for the keys.</span></p>
+          <div ref={dock} className="dock" inert={!!big}>
+            {scroll.more && shown.length > 0 && <button type="button" className="round to-end" aria-label="Go to the end" title="Go to the end" onClick={() => scroll.holdAt("end")}><Icon name="down" size={20} /></button>}
+            {!inDrawer && toast}
+            {view !== null && newest && <p className="toast" role="status">{working ? "Your other question is still being answered." : "Your other answer is ready."} <button type="button" className="link" onClick={() => openChat(talk.current)}>Show it</button></p>}
+            {pickBar}
+            {replacing !== null && <p className="toast">This replaces that message{shown.at(-1)?.order !== replacing && " and everything after it"}. <button type="button" className="link" onClick={() => { setReplacing(null); setText(""); setFile(null); input.current?.focus(); }}>Cancel</button></p>}
+            <Composer agent={agent} text={text} onText={(t) => { setText(t); setNote(""); if (!t.trim()) setReplacing(null); }} note={note} last={shown.at(-1)?.question} onSend={(t) => void send(t)} onStop={stop} onSettings={() => setPanel("settings")}
+              working={working} input={input} start={!shown.length} hint={hint}
+              file={file} onFiles={(f) => void take(f)} onPaste={(t) => setFile(attach("Pasted text", t))} onDropFile={() => setFile(null)} />
           </div>
-        )}
+
+          {!shown.length && (
+            <div className="examples">
+              <ul aria-label="Examples">
+                {examples.map((ex) => <li key={ex.text}><button type="button" lang={langOf(ex.text)} onClick={() => void ask(ex.text, { kind: ex.kind })}>{ex.text}</button></li>)}
+              </ul>
+              <p className="quiet small">When you talk or dictate, your voice goes to Deepgram to be written down.<span className="wide-only"> Press ? for shortcuts.</span></p>
+            </div>
+          )}
+        </div>
       </div>
-      <History open={panel === "history" || panel === "compare"} choosing={panel === "compare"} onClose={() => setPanel(null)}
-        entries={panel === "compare" ? others : listed} items={items} owner={(it) => ownerOf(it, entries)} talk={talk.current}
-        viewing={stage?.entry.order} toast={panel === "history" && toast} problem={saveProblem}
-        onPick={(order) => {
-          if (panel === "compare") setBeside(items.filter((it) => comparable(it) && ownerOf(it, entries)?.order === order).at(-1)!.id);
-          else goTo(order);
-          setPanel(null);
-        }} onForget={forget} onForgetTalk={forgetTalk} onClear={clearAll} />
+      <CompareWith open={choosing !== null} onClose={() => setChoosing(null)} talk={open}
+        choices={finished.filter((it) => it.id !== choosing).map((item) => ({ item, entry: homeOf(item)! })).sort((a, b) => b.entry.order - a.entry.order)}
+        onPick={(id) => { setBeside({ to: choosing!, with: id }); setChoosing(null); }} />
       <Shortcuts open={panel === "keys"} onClose={() => setPanel(null)} />
       <SettingsDialog open={panel === "settings"} onClose={() => setPanel(null)} onSaved={refreshHealth} themePref={pref} onThemePref={setPref} />
     </ThemeContext>

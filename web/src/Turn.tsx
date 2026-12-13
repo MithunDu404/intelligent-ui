@@ -1,0 +1,184 @@
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { Markdown } from "voice-agent/react";
+import { sizeOf } from "./attach.ts";
+import { changesBetween, sharedScale, totalsOf, type Change } from "./edit-spec.ts";
+import { adviceFor, langOf, pieces, type Entry, type Item } from "./entries.ts";
+import { Figure } from "./Figure.tsx";
+import { COMPONENT_META } from "./icons.tsx";
+import type { AnySpec } from "./spec-text.ts";
+import { validateSpec } from "./validate.ts";
+
+const SLOW_MS = 10_000;
+
+/** Closes bold text that is still arriving, so its marks never show. */
+export function closed(text: string): string {
+  const open = (t: string) => t.split("**").length % 2 === 0;
+  if (!open(text)) return text;
+  const trimmed = text.replace(/\*+$/, "");
+  return open(trimmed) ? `${trimmed}**` : trimmed;
+}
+
+function Waiting({ status }: { status: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), SLOW_MS); return () => clearTimeout(t); }, []);
+  return <p className="waiting quiet">{status}…{slow && " This is taking longer than usual."}</p>;
+}
+
+/** A second visual next to the first, and the words saying what it is. `same` is an earlier version of the first. */
+export interface Beside { to: string; item: Item; from: string; same?: boolean }
+
+/** What can be done with a reply and its visuals. These never change between renders, so a long conversation stays quick. */
+export interface Doing {
+  edit: (entry: Entry) => void; retry: (entry: Entry) => void; choose: (choice: string) => void; reword: (item: Item) => void;
+  goTo: (order: number, focus?: string) => void; putBack: (id: string) => void; big: (id: string, on: boolean) => void;
+  toggler: (id: string) => (name: string, range?: boolean) => void; editing: (id: string, on: boolean) => void;
+  change: (id: string, kind: Change) => void; step: (id: string, at: number) => void; edited: (item: Item, spec: AnySpec) => void;
+  remove: (id: string) => void; redraw: (item: Item) => void; compare: (id: string, before?: boolean) => void; stopCompare: () => void; askAbout: () => void; settings: () => void;
+}
+
+export interface TurnProps {
+  entry: Entry; visuals: Item[];
+  /** Visuals that were in this reply and have moved to a later one, with its order. */
+  moved: Item[]; movedTo: number[];
+  removed: Item[];
+  /** The numbers below changed after these words were written. */
+  old?: boolean;
+  newest?: boolean; working?: boolean;
+  /** Asked since this chat was opened: it gets the window to itself. */
+  fresh?: boolean;
+  /** The id of a visual that fills the screen. */
+  big?: string;
+  beside?: Beside;
+  picked?: string[]; pickedIn?: string; linked?: string[]; pickBar?: ReactNode;
+  said: Set<number>; otherSaid?: Set<number>; canCompare?: boolean;
+  act: Doing;
+}
+
+const specOf = (item: Item): AnySpec | null => { const v = validateSpec(item.spec); return v.ok ? v.spec : null; };
+const kindOf = (item: Item) => COMPONENT_META[item.component ?? ""]?.label ?? "Visual";
+const titleOf = (item: Item) => (item.spec as { title?: string } | undefined)?.title;
+
+function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; inert?: boolean; canEdit: boolean }) {
+  const box = useRef<HTMLHeadingElement>(null);
+  const [whole, setWhole] = useState(false);
+  const [cut, setCut] = useState(false);
+  const [peek, setPeek] = useState(false);   // the file is open
+  useEffect(() => {
+    const el = box.current!;
+    if (whole) return;
+    const ro = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + 4));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [whole]);
+  return (
+    <div className="ask" inert={inert}>
+      {(entry.file || entry.about) && (
+        <p className="ask-with">{entry.file && <button type="button" className="link" aria-expanded={peek} onClick={() => setPeek(!peek)}>{entry.file.name}, {sizeOf(entry.file)}</button>}
+          {entry.about && <span>About {entry.about}</span>}</p>
+      )}
+      {peek && entry.file && <pre className="file" tabIndex={0} aria-label={entry.file.name}>{entry.file.text}</pre>}
+      <div className="ask-row">
+        <div className="bubble">
+          <h2 ref={box} lang={langOf(entry.question)} className={whole ? undefined : "clamped"}><span className="sr-only">You: </span>{entry.question}</h2>
+          {(cut || whole) && <button type="button" className="link small" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show all"}</button>}
+        </div>
+        {canEdit && <p className="turn-acts ask-acts"><button type="button" className="link" onClick={() => act.edit(entry)}>Edit</button></p>}
+      </div>
+    </div>
+  );
+}
+
+/** One message and the reply to it: words and visuals in the order they were written. */
+export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo, removed, old, newest, working, fresh, big, beside, picked, pickedIn, linked, pickBar, said, otherSaid, canCompare, act }: TurnProps) {
+  const [copied, setCopied] = useState("");
+  const advice = entry.error && adviceFor(entry.error);
+  const parts = pieces(entry.text, visuals);
+  const last = visuals.at(-1);
+  const idle = newest && !working;
+  const failed = entry.error || entry.note || (entry.stopped && !entry.text);
+  const toChange = old && last && !last.streaming && last.changing === undefined ? last : undefined;
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(entry.text.replace(/\*\*/g, "")); setCopied("Copied"); }
+    catch (e) { setCopied(`Couldn't copy: ${(e as Error).message}`); }
+    setTimeout(() => setCopied(""), 2500);
+  }
+
+  const figure = (item: Item, scale: [number, number] | null = null) => (
+    <div key={item.id} className="figure-box" inert={!!big && big !== item.id}>
+      <Figure item={item} scale={scale} said={said} picked={pickedIn === item.id ? picked : undefined} linked={pickedIn === item.id ? undefined : linked}
+        pickBar={pickedIn === item.id ? pickBar : undefined} onBig={(on) => act.big(item.id, on)}
+        onPick={act.toggler(item.id)} onEditing={(on) => act.editing(item.id, on)} onChange={(c) => act.change(item.id, c)}
+        onStep={(at) => act.step(item.id, at)} onEdited={(spec) => act.edited(item, spec)}
+        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout}
+        onCompare={canCompare ? () => act.compare(item.id) : undefined} onCompareBefore={item.at ? () => act.compare(item.id, true) : undefined} />
+    </div>
+  );
+  function pair(item: Item, { item: other, from, same }: Beside) {
+    const [a, b] = [specOf(item), specOf(other)];
+    const scale = a && b ? sharedScale(a, b, same) : null;
+    const facts = !a || !b ? "" : same ? changesBetween(b, a) : totalsOf(a, b);
+    return (
+      <div key={item.id} className="pair">
+        {figure(item, scale)}
+        <div className="figure-box" inert={!!big && big !== other.id}>
+          <Figure item={other} scale={scale} said={same ? said : otherSaid} picked={pickedIn === other.id ? picked : undefined} linked={pickedIn === other.id ? undefined : linked}
+            pickBar={pickedIn === other.id ? pickBar : undefined} onBig={(on) => act.big(other.id, on)} onAsk={act.askAbout} onStopCompare={act.stopCompare}
+            onRemove={act.stopCompare} onRedraw={() => {}}
+            {...(!same && {
+              onPick: act.toggler(other.id), onEditing: (on: boolean) => act.editing(other.id, on), onStep: (at: number) => act.step(other.id, at), onEdited: (spec: AnySpec) => act.edited(other, spec),
+            })} />
+        </div>
+        <p className="quiet small">{facts && `${facts}. `}{scale ? "Both charts use one scale. " : ""}<span lang={langOf(from)}>{from}</span></p>
+      </div>
+    );
+  }
+
+  return (
+    <article id={`turn-${entry.order}`} className={`turn${fresh && newest ? " turn-fresh" : ""}${beside ? " turn-wide" : ""}`}>
+      <Question entry={entry} act={act} inert={!!big} canEdit={!entry.pending} />
+      <div className="reply">
+        {parts.map((p, i) => (typeof p !== "string"
+          ? (beside?.to === p.id && !p.streaming ? pair(p, beside) : figure(p))
+          : <div key={`words-${i}`} className="words" inert={!!big} lang={langOf(p)}><Markdown text={entry.pending && i === parts.length - 1 ? closed(p) : p} /></div>))}
+        {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={entry.status} />}
+        {moved.map((it, i) => (
+          <p key={it.id} className="quiet small away">{kindOf(it)}{titleOf(it) && <>, <span lang={langOf(titleOf(it)!)}>{titleOf(it)}</span></>}.{" "}
+            <button type="button" className="link" onClick={() => act.goTo(movedTo[i], `figure-${it.id}`)}>{movedTo[i] > entry.order ? "It is further down now" : "It is further up now"}</button></p>
+        ))}
+        {removed.map((it) => (
+          <p key={it.id} className="quiet small away">You removed {titleOf(it) ?? "the visual"}. <button type="button" id={`removed-${it.id}`} className="link" onClick={() => act.putBack(it.id)}>Put it back</button></p>
+        ))}
+        {toChange && <p className="quiet small away">The words were written before the numbers changed. {!working && <button type="button" className="link" onClick={() => act.reword(toChange)}>Write them again</button>}</p>}
+        {entry.choices && !entry.pending && idle && (
+          <div className="choices" role="group" aria-label="Answers">
+            {entry.choices.map((c) => <button key={c} type="button" className="btn" lang={langOf(c)} onClick={() => act.choose(c)}>{c}</button>)}
+            <span className="quiet small">or type your own</span>
+          </div>
+        )}
+        {entry.note && <p>{entry.note}</p>}
+        {entry.stopped && <p className="quiet small">Stopped.</p>}
+        {entry.error && <div role="alert"><p className="problem">{entry.error}</p>{advice && <p>{advice}{/Settings/.test(advice) && <> <button type="button" className="link" onClick={act.settings}>Open Settings</button></>}</p>}</div>}
+        {failed && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
+        {!entry.pending && !failed && !entry.choices && (entry.text || idle) && (
+          <p className="turn-acts" inert={!!big}>
+            {entry.text && <button type="button" className="link" onClick={() => void copy()} aria-live="polite">{copied || (visuals.length ? "Copy text" : "Copy")}</button>}
+            {idle && <button type="button" className="link" onClick={() => act.retry(entry)}>Answer again</button>}
+          </p>
+        )}
+      </div>
+      {newest && <p className="sr-only" role="status">
+        {!entry.pending && entry.text.replace(/[*_`#]/g, "")} {last && !last.failed && `${last.streaming ? "Drawing" : "Ready"}: ${kindOf(last).toLowerCase()}`}
+      </p>}
+    </article>
+  );
+}, unchanged);
+
+const alike = (a: unknown, b: unknown) => Object.is(a, b) || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => Object.is(x, b[i])));
+const eachAlike = (a: object, b: object) => { const keys = new Set([...Object.keys(a), ...Object.keys(b)]); return [...keys].every((k) => alike(a[k as never], b[k as never])); };
+/** Entries are made afresh on every render, so they are compared by what is in them. */
+export function unchanged(a: TurnProps, b: TurnProps): boolean {
+  const { entry: e1, beside: b1, ...x } = a;
+  const { entry: e2, beside: b2, ...y } = b;
+  return eachAlike(e1, e2) && (b1 === b2 || (!!b1 && !!b2 && eachAlike(b1, b2))) && eachAlike(x, y);
+}

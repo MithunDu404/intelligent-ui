@@ -5,7 +5,7 @@ import { useTheme } from "./theme.ts";
 const STEP = 4;          // px between samples
 const SAMPLE_MS = 33;
 
-/** The line above the text box. At rest it is a rule; while talking it is drawn from the real sound levels. */
+/** The line in the text box while talking, drawn from the real sound levels. */
 export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
   const { on, phase } = agent;
   const session = agent.agent.session;
@@ -74,8 +74,9 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
 
   useEffect(() => { if (!on) samples.current = []; }, [on]);
 
+  if (!on && phase !== "error") return null;
   return (
-    <div className={on ? "line line-live" : phase === "error" ? "line line-broken" : "line"} aria-hidden="true">
+    <div className={on ? "line line-live" : "line line-broken"} aria-hidden="true">
       {on && <canvas ref={canvas} />}
     </div>
   );

@@ -11,15 +11,13 @@ export interface Entry {
   pending: boolean; stopped: boolean; error?: string; note?: string; direct?: KindHint;
   /** When its conversation began. One conversation's entries share it. */
   talk: number;
+  /** When it was asked. */
+  at?: number;
   gone?: boolean;
   /** The part of a visual the question was about. */
   about?: string;
   /** Answers to click, when the agent asked something back. */
   choices?: string[];
-  /** Set when this only answered what the agent asked back: the question it all began with. */
-  topic?: string;
-  /** The agent asked something back and the next question answered it, so this one is part of that. */
-  answered?: boolean;
   /** A file that went along with the question. */
   file?: Attached;
 }
@@ -40,8 +38,10 @@ export interface Item extends Omit<Version, "what" | "by"> {
   versions?: Version[]; at?: number;
   /** A new version is being drawn, by this question. The one on the page stays until it is done. */
   changing?: number;
-  /** Every question that did something to it, so each stays with the answer this visual belongs to. */
+  /** Every question that did something to it. It stands in the reply to the last one. */
   touched?: number[];
+  /** How much of its reply had been written when it was asked for. */
+  after?: number;
 }
 
 const versionsOf = (item: Item): Version[] => item.versions
@@ -81,39 +81,34 @@ export function ownerOf(item: Item, entries: Entry[]): Entry | undefined {
   return entries.find((e) => e.order >= item.order);
 }
 
-/** Questions that only changed an earlier answer's visual, with the answer each belongs to. They have no page of their own. */
-export function foldsOf(items: Item[], entries: Entry[]): Map<Entry, Entry> {
-  const owners = items.map((it) => ownerOf(it, entries));
-  const own = new Set(owners);
-  const folds = new Map<Entry, Entry>();
-  items.forEach((it, i) => {
-    for (const by of [it.changing, ...(it.touched ?? []), ...(it.versions ?? []).map((v) => v.by)]) {
-      const e = by === undefined ? undefined : entries.find((x) => x.order >= by);
-      const owner = owners[i];
-      if (e && owner && !own.has(e)) folds.set(e, owner);
-    }
-  });
-  return folds;
+/** Where a visual stands now, and every reply it has been in. It moves down to the last question that did something to it. */
+export function placesOf(item: Item, entries: Entry[]): { home?: Entry; been: Entry[] } {
+  const owner = ownerOf(item, entries);
+  if (!owner || owner.gone) return { been: [] };
+  const been = [item.order, item.changing, ...(item.touched ?? [])].flatMap((o) => (o === undefined ? [] : entries.find((e) => e.order >= o) ?? []))
+    .filter((e, i, all) => !e.gone && e.talk === owner.talk && all.indexOf(e) === i).sort((a, b) => a.order - b.order);
+  return { home: been.at(-1), been };
 }
 
-/** The question whose words go with the version on show: the last one that led to it and had something to say. A change that
- *  the app only confirmed ("Without Jul.") keeps the words before it. `old` when the numbers changed after they were written. */
-export function wordsFor(entry: Entry, visuals: Item[], entries: Entry[]): { said: Entry; old: boolean } {
-  const item = visuals.at(-1);
-  if (!item || ownerOf(item, entries) !== entry) return { said: entry, old: false };
-  const asker = (by: number | undefined) => (by === undefined ? undefined : entries.find((e) => e.order >= by));
-  const changing = asker(item.changing);
-  if (changing) return { said: changing, old: false };
-  const at = item.at ?? 0;
-  for (let i = at; i >= 0 && item.versions; i--) {
-    const { by, what, words } = item.versions[i];
-    const reworded = asker(words);
-    if (reworded) return { said: reworded, old: differs(item, i, at) };
-    const e = asker(by);
-    const own = e && e !== entry && (e.error || e.note || (e.text && e.text !== `${what}.`));
-    if (own) return { said: e, old: differs(item, i, at) };
-  }
-  return { said: entry, old: differs(item, 0, at) };
+/** Takes back what these questions did to visuals, for when they are asked again or replaced. */
+export function without(items: Item[], orders: Set<number>, entries: Entry[]): Item[] {
+  const undone = (o: number | undefined) => { const e = o === undefined ? undefined : entries.find((x) => x.order >= o); return !!e && orders.has(e.order); };
+  return items.map((it) => {
+    const touched = it.touched?.filter((o) => !undone(o));
+    const from = it.versions?.findIndex((v) => undone(v.by)) ?? -1;
+    if (from < 1) return touched?.length === it.touched?.length ? it : { ...it, touched };
+    const versions = it.versions!.slice(0, from);
+    return { ...showVersion({ ...it, versions }, Math.min(it.at ?? 0, from - 1)), touched, ...(from === 1 && { versions: undefined, at: undefined }) };
+  });
+}
+
+/** Whether the numbers in a visual changed after the words above it were written. */
+export function outdated(item: Item, entry: Entry, entries: Entry[]): boolean {
+  if (!item.versions || !entry.text) return false;
+  const by = (o: number | undefined) => o !== undefined && entries.find((e) => e.order >= o) === entry;
+  const made = Math.max(...item.versions.map((v, i) => (by(v.words) || by(v.by) ? i : -1)));
+  const then = made >= 0 ? made : ownerOf(item, entries) === entry ? 0 : -1;
+  return then >= 0 && entry.text !== `${item.versions[then].what}.` && differs(item, then, item.at ?? 0);
 }
 function differs(item: Item, then: number, now: number): boolean {
   if (then === now) return false;
@@ -121,30 +116,20 @@ function differs(item: Item, then: number, now: number): boolean {
   return a.component !== "widget" && b.component !== "widget" && !sameNumbers(a.spec as AnySpec, b.spec as AnySpec);
 }
 
-/** Whether a question answers what the agent asked back: an offered answer, or a few words that ask nothing new. */
-export function isReply(question: string, choices: string[]): boolean {
-  const q = question.trim().toLowerCase();
-  const words = q.split(/\s+/).length;
-  const offered = choices.some((c) => ` ${q.replace(/[.,!?।]/g, " ")} `.replace(/\s+/g, " ").includes(` ${c.toLowerCase()} `));
-  return choices.some((c) => c.toLowerCase() === q) || (offered && words <= 8)
-    || (words <= 3 && !/\?$|^(what|which|why|how|show|make|where|who|when|draw|compare|plot)\b/.test(q));
-}
-
-export interface Stage { entry: Entry; visuals: Item[]; carried: boolean; removed?: Item[] }
-
-/** What the page shows: an answer with its visuals, or with the last one of its conversation when it has none of its own. */
-export function stageFor(entries: Entry[], items: Item[], order: number): Stage | null {
-  const at = entries.findIndex((e) => e.order === order);
-  if (at < 0) return null;
-  const visible = items.filter((it) => !it.removed);
-  const own = items.filter((it) => ownerOf(it, entries) === entries[at]);
-  if (own.length) return { entry: entries[at], visuals: own.filter((it) => !it.removed), removed: own.filter((it) => it.removed), carried: false };
-  for (let i = at - 1; i >= 0 && entries[i].talk === entries[at].talk; i--) {
-    if (entries[i].gone) continue;
-    const before = visible.filter((it) => ownerOf(it, entries) === entries[i]);
-    if (before.length) return { entry: entries[at], visuals: before, carried: true };
+/** A reply in pieces, in the order they were written: words, then the visual asked for at that point, then more words. */
+export function pieces(text: string, visuals: Item[]): (string | Item)[] {
+  const out: (string | Item)[] = [];
+  let from = 0;
+  const place = (it: Item) => (it.after !== undefined && !it.touched?.length ? Math.min(it.after, text.length) : text.length);
+  for (const it of [...visuals].sort((a, b) => place(a) - place(b) || a.order - b.order)) {
+    const words = text.slice(from, place(it)).trim();
+    if (words) out.push(words);
+    from = Math.max(from, place(it));
+    out.push(it);
   }
-  return { entry: entries[at], visuals: [], carried: false };
+  const rest = text.slice(from).trim();
+  if (rest) out.push(rest);
+  return out;
 }
 
 const SCRIPTS: [RegExp, string][] = [
@@ -157,6 +142,6 @@ export const langOf = (text: string) => SCRIPTS.find(([re]) => re.test(text))?.[
 export function adviceFor(error: string): string | undefined {
   if (/credit|spending limit/i.test(error)) return "Add credit at openrouter.ai, or pick a cheaper model in Settings.";
   if (/budget/i.test(error)) return "Raise the limit in server/.env, then restart the server.";
-  if (/\bkey\b|unauthori[sz]ed|\b401\b/i.test(error)) return "Check OPENROUTER_API_KEY in server/.env, then restart the server.";
+  if (/\bkey\b|unauthori[sz]ed|\b401\b/i.test(error)) return "Check your OpenRouter key in Settings.";
   if (/failed to fetch|network|connection/i.test(error)) return "Check that the server is running and you are online.";
 }

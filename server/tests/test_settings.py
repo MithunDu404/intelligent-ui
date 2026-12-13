@@ -61,7 +61,7 @@ def test_settings_api_round_trip(monkeypatch):
     got = c.get("/api/settings").json()
     assert got["roles"]["voice"]["source"] == "default" and got["editable"] is True
     assert [m["badge"] for m in got["recommended"]][0] == "Recommended"
-    assert "sk-secret-value" not in json.dumps(got) and got["openrouter_key"] is True
+    assert "sk-secret-value" not in json.dumps(got) and got["keys"]["openrouter"] == {"source": "env", "ends": "alue"}
 
     r = c.put("/api/settings", json={"voice": {"model": "openai/gpt-6-luna", "thinking": "off"}})
     assert r.status_code == 200

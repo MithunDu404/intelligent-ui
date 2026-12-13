@@ -23,8 +23,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from loguru import logger
 
-from app import model_settings
-from app.spec_writer import OPENROUTER_BASE_URL, llm_available
+from app import keys, model_settings
+from app.keys import DEEPGRAM_GRANT_URL, OPENROUTER_BASE_URL, SARVAM_URL
+from app.spec_writer import llm_available
 
 MAX_BODY = 96 * 1024
 MAX_ANSWER_TOKENS = 2400
@@ -32,9 +33,6 @@ TTS_MAX_CHARS = 600
 TTS_VOICES = {"bulbul:v4-flash": "ishita_enhi_companion", "bulbul:v3": "ishita"}   # model -> default voice
 VOICE_ID = re.compile(r"^[a-z0-9_]{2,60}$")
 COST = re.compile(r'"cost":\s*([0-9.eE+-]+)')
-
-DEEPGRAM_GRANT_URL = "https://api.deepgram.com/v1/auth/grant"
-SARVAM_URL = "https://api.sarvam.ai"
 
 spent = {"usd": 0.0, "chars": 0}   # since the server started
 _client: httpx.AsyncClient | None = None
@@ -95,14 +93,14 @@ async def read_body(request: Request) -> dict | None:
 @router.get("/status")
 def status():
     chat = llm_available()
-    return {"chat": chat, "stt": bool(os.getenv("DEEPGRAM_API_KEY")), "tts": bool(os.getenv("SARVAM_API_KEY")),
+    return {"chat": chat, "stt": bool(keys.get("deepgram")), "tts": bool(keys.get("sarvam")),
             "models": [model_settings.resolve("voice")["model"]] if chat else []}
 
 
 @router.post("/chat", dependencies=[Depends(same_site)])
 async def chat(request: Request):
     if not llm_available():
-        return fail(503, "No OPENROUTER_API_KEY on the server, or demo mode is on.")
+        return fail(503, "There is no OpenRouter key, or demo mode is on. Add the key in Settings.")
     budget = limit("VOICE_AGENT_BUDGET_USD")
     if budget and spent["usd"] >= budget:
         return fail(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
@@ -123,7 +121,7 @@ async def chat(request: Request):
     try:
         upstream = await http.send(http.build_request(
             "POST", f"{os.getenv('OPENROUTER_BASE_URL', OPENROUTER_BASE_URL)}/chat/completions", json=payload,
-            headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}", "X-Title": "Intelligent UI"},
+            headers={"Authorization": f"Bearer {keys.get('openrouter')}", "X-Title": "Intelligent UI"},
         ), stream=True)
     except httpx.HTTPError as e:
         logger.warning(f"OpenRouter unreachable: {e!r}")
@@ -155,9 +153,9 @@ async def warm(url: str) -> None:
 
 @router.post("/stt-token", dependencies=[Depends(same_site)])
 async def stt_token():
-    key = os.getenv("DEEPGRAM_API_KEY")
+    key = keys.get("deepgram")
     if not key:
-        return fail(503, "No DEEPGRAM_API_KEY on the server.")
+        return fail(503, "There is no Deepgram key. Add it in Settings.")
     # A conversation is starting: connect to the other services now, so the first reply doesn't wait for it.
     for url in (SARVAM_URL, f"{OPENROUTER_BASE_URL}/models"):
         task = asyncio.create_task(warm(url))
@@ -201,9 +199,9 @@ def sarvam_body(body: dict, text: str) -> dict:
 
 @router.post("/tts", dependencies=[Depends(same_site)])
 async def tts(request: Request) -> Response:
-    key = os.getenv("SARVAM_API_KEY")
+    key = keys.get("sarvam")
     if not key:
-        return fail(503, "No SARVAM_API_KEY on the server.")
+        return fail(503, "There is no Sarvam key. Add it in Settings.")
     body = await read_body(request)
     text = body.get("text") if body else None
     text = text.strip()[:TTS_MAX_CHARS] if isinstance(text, str) else ""
@@ -225,7 +223,7 @@ async def tts(request: Request) -> Response:
         await upstream.aclose()
         logger.warning(f"Sarvam said {upstream.status_code}: {detail}")
         if upstream.status_code in (401, 403):
-            return fail(upstream.status_code, "Answers can't be spoken: Sarvam refused the key. Check SARVAM_API_KEY in server/.env, then restart the server.")
+            return fail(upstream.status_code, "Answers can't be spoken: Sarvam refused the key. Change it in Settings.")
         return fail(upstream.status_code, f"Answers can't be spoken. Sarvam said {upstream.status_code}: {reason(detail)}")
     spent["chars"] += len(text)
 

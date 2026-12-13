@@ -138,22 +138,24 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
 
   const saveCsv = () => download(new Blob([csvText(asShown())], { type: "text/csv" }), title || name, "csv");
 
+  const tellBig = useRef(onBig);
+  tellBig.current = onBig;
   // A popover goes above the page without moving in the document, so a widget or map keeps its state.
   useEffect(() => {
     const el = box.current!;
     if (!big) return;
     el.setAttribute("popover", "auto");
     el.showPopover();
-    onBig?.(true);
+    tellBig.current?.(true);
     const closed = (e: Event) => { if ((e as ToggleEvent).newState === "closed") setBig(false); };
     el.addEventListener("toggle", closed);
     return () => {
       el.removeEventListener("toggle", closed);
       el.removeAttribute("popover");
-      onBig?.(false);
+      tellBig.current?.(false);
       keepFocus(titleId);
     };
-  }, [big, onBig, titleId]);
+  }, [big, titleId]);
 
   const canSave = usable && view !== "table" && (chart || item.component === "diagram");
   const canCsv = !!spec && ["bar_chart", "line_chart", "table", "map"].includes(spec.component);
@@ -165,9 +167,9 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
       aria-labelledby={titleId} aria-busy={item.streaming || item.changing !== undefined}>
       <header className="figure-head">
         <div>
-          <h2 id={titleId} tabIndex={-1} lang={title ? langOf(title) : undefined} className={title ? undefined : "sr-only"}>
+          <h3 id={titleId} tabIndex={-1} lang={title ? langOf(title) : undefined} className={title ? undefined : "sr-only"}>
             {title || name}{title && unit && <span className="unit">{unit}</span>}
-          </h2>
+          </h3>
           {item.req.assumed && <p className="figure-note"><span>Assumed: <span lang={langOf(item.req.assumed)}>{item.req.assumed}</span></span></p>}
           {versions && onStep && (
             <p className="figure-note">

@@ -12,7 +12,7 @@ Where a choice comes from, first match wins:
    OPENROUTER_MODEL),
 3. the recommended default below.
 
-The API key never passes through here: it stays in server/.env.
+The API keys are in app/keys.py.
 """
 from __future__ import annotations
 
@@ -85,14 +85,17 @@ def load_saved() -> SavedSettings:
         return SavedSettings()
 
 
-def save(new: SavedSettings) -> None:
+def write_file(path: pathlib.Path, text: str) -> None:
     """Write atomically, so a crash never leaves half a file."""
-    path = settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-", suffix=".json")
     with os.fdopen(fd, "w") as f:
-        f.write(new.model_dump_json(indent=2, exclude_none=True))
+        f.write(text)
     os.replace(tmp, path)
+
+
+def save(new: SavedSettings) -> None:
+    write_file(settings_path(), new.model_dump_json(indent=2, exclude_none=True))
 
 
 def default_thinking(model: str) -> Thinking:

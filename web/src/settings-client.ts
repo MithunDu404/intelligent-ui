@@ -2,6 +2,9 @@
 
 export type Role = "visuals" | "voice";
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
+export type KeyName = "openrouter" | "deepgram" | "sarvam";
+/** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
+export interface KeyState { source: "settings" | "env" | null; ends: string | null }
 export type Source = "settings" | "env" | "default";
 
 export interface RoleState { model: string; thinking: Thinking; source: Source }
@@ -11,11 +14,10 @@ export interface Pick {
 }
 export interface SettingsState {
   mode: "openrouter" | "demo";
-  openrouter_key: boolean;
+  keys: Record<KeyName, KeyState>;
   roles: Record<Role, RoleState>;
   recommended: Pick[];
   default_model: string;
-  speech: { stt: string; stt_key: boolean; tts: string; tts_key: boolean };
   editable: boolean;
 }
 export interface ModelInfo {
@@ -93,5 +95,9 @@ export const getModels = (refresh = false, f: typeof fetch = fetch) =>
 export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking }>>, f: typeof fetch = fetch) =>
   f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => json<SettingsState>(r));
+export const saveKey = (name: KeyName, key: string, f: typeof fetch = fetch) =>
+  f(`/api/keys/${name}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) })
+    .then((r) => json<SettingsState & { checked: boolean }>(r));
+export const deleteKey = (name: KeyName, f: typeof fetch = fetch) => f(`/api/keys/${name}`, { method: "DELETE" }).then((r) => json<SettingsState>(r));
 export const resetSettings = (f: typeof fetch = fetch) =>
   f("/api/settings", { method: "DELETE" }).then((r) => json<SettingsState>(r));

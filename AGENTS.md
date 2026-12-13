@@ -16,7 +16,9 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - The server picks the conversation's model from the Settings page, whatever the page sends.
 - To test without keys or cost, point `OPENROUTER_BASE_URL` at a local stand-in, or set `INTELLIGENT_UI_DEMO=1`.
 - `server/bot.py`, `server/app/ui_bridge.py`, `web/src/voice.ts`, `connect.ts` and `voice-state.ts` are the old Pipecat voice. The page does not use them.
-- A visual (`Item`) holds versions. A question that only changed a visual has no page of its own: it folds into the answer it changed (`foldsOf` in `web/src/entries.ts`).
+- A visual (`Item`) holds versions. It stands in the reply to the last question in `touched`, so changing one moves it down the chat (`placesOf` in `web/src/entries.ts`). `after` is how much of its reply was written before it.
+- `TurnView` is memoized, so pass it nothing made afresh on each render: handlers go through `useSettled`.
+- The kit forgets a chat that is reopened or edited. `systemFor` tells the model what was said before.
 - Agent tools run between React renders, so read and change visuals through `itemsNow`/`setItems` in `App.tsx`, never the `items` state.
 - History lives in the browser: one `localStorage` key per conversation (`iui-talk-<time>`). Saved answers get orders below zero, new ones start at 1 (`web/src/saved.ts`). Anything on an entry or visual that points at a question's order must be shifted in `renumber`.
 - A part of a visual is known by its name from `partsOf`, not its label: two rows called Delhi are "Delhi (1)" and "Delhi (2)".

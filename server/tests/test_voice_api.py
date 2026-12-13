@@ -81,7 +81,7 @@ def test_upstream_errors_reach_the_page(api, upstream):
     assert voice_api.spent["chars"] == 0                              # a refused request isn't billed
     replies["api.sarvam.ai"] = lambda: httpx.Response(403, text='{"error":{"code":"invalid_api_key_error"}}')
     refused = api.post(f"{BASE}/tts", json={"text": "hi"}).text
-    assert "SARVAM_API_KEY" in refused and "invalid_api_key_error" not in refused
+    assert "Settings" in refused and "invalid_api_key_error" not in refused
     replies["api.sarvam.ai"] = lambda: httpx.Response(422, json={"error": {"message": "text too long"}})
     assert api.post(f"{BASE}/tts", json={"text": "hi"}).json()["error"]["message"].endswith("422: text too long")
 
@@ -116,7 +116,7 @@ def test_other_websites_cannot_spend_the_keys(api, upstream, headers, ok):
 
 
 def test_missing_keys_are_named(api, monkeypatch):
-    for name, path in (("OPENROUTER_API_KEY", "chat"), ("DEEPGRAM_API_KEY", "stt-token"), ("SARVAM_API_KEY", "tts")):
-        monkeypatch.delenv(name)
+    for name, path in (("OpenRouter", "chat"), ("Deepgram", "stt-token"), ("Sarvam", "tts")):
+        monkeypatch.delenv(f"{name.upper()}_API_KEY")
         r = api.post(f"{BASE}/{path}", json={})
         assert r.status_code == 503 and name in r.json()["error"]["message"]

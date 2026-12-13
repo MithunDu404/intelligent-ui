@@ -1,5 +1,8 @@
 # UI plan
 
+> The page is now a scrolling chat: [chat-plan.md](chat-plan.md) replaces what is said here about one answer at a time,
+> the headline question and History. Colours, type and charts still hold.
+
 Your choices: the **Instrument** look, **one answer at a time**, and a **big question** start page.
 This covers how it looks. How it behaves is in [ux-plan.md](ux-plan.md), which wins where the two differ. The full motion design comes after it (see [design-direction.md](design-direction.md)).
 

@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import type { Turn } from "voice-agent";
 import { askUserTool, changeVisualTool, screenContext, showVisualTool, type OnScreen } from "../src/agent.ts";
 import { attach, sizeOf } from "../src/attach.ts";
+import { chatsOf, dayOf } from "../src/Chats.tsx";
 import { checkNumbers, doubtful, numbersIn } from "../src/check-numbers.ts";
 import { pressed } from "../src/components/line-press.ts";
 import { badCell, canNarrow, change, changesBetween, factsOf, fromGrid, partLabel, partsOf, pasteInto, progressOf, sharedScale, toGrid, totalsOf } from "../src/edit-spec.ts";
-import { entriesFrom, foldsOf, isReply, showVersion, touch, withVersion, wordsFor, type Item } from "../src/entries.ts";
+import { entriesFrom, outdated, placesOf, showVersion, touch, withVersion, without, type Item } from "../src/entries.ts";
 import { sourceText } from "../src/Figure.tsx";
+import { searcher } from "../src/search.ts";
 import { loadTalks, renumber, saveTalks } from "../src/saved.ts";
 import { csvText } from "../src/spec-text.ts";
 import type { BarChart, Table } from "../src/visual-spec.gen.ts";
@@ -123,29 +125,55 @@ const turns: Turn[] = [
 const first: Item = { id: "v", order: 1, component: "bar_chart", spec: bars({ Jul: 1, Aug: 2 }), req: { text: "x", kind: "bar_chart", origin: "user" }, streaming: false, stale: false };
 const second = withVersion(first, { component: "bar_chart", spec: bars({ Aug: 2 }), req: first.req, stale: false, what: "Without Jul", by: 3 });
 
-test("a question that only changed the visual belongs to the answer it changed", () => {
+test("a changed visual moves down to the message that changed it", () => {
   const entries = entriesFrom(turns);
-  const folds = foldsOf([second], entries);
-  assert.deepEqual([...folds].map(([a, b]) => [a.order, b.order]), [[3, 1]]);
-  assert.equal(foldsOf([second, { ...first, id: "w", order: 3 }], entries).size, 0, "a question with its own visual keeps its page");
+  const at = (it: Item, all = entries) => { const { home, been } = placesOf(it, all); return [home?.order, been.map((e) => e.order)]; };
+  assert.deepEqual(at(first), [1, [1]]);
+  assert.deepEqual(at(second), [3, [1, 3]]);
+  assert.deepEqual(at({ ...first, changing: 5 }), [5, [1, 5]], "while it is being redrawn too");
+  assert.deepEqual(at(showVersion(second, 0)), [3, [1, 3]], "Undo leaves it where it is");
+  assert.deepEqual(at(second, entries.map((e) => (e.order === 3 ? { ...e, gone: true } : e))), [1, [1]], "back up when that message goes");
+  assert.deepEqual(at(second, entries.map((e) => (e.order === 1 ? { ...e, gone: true } : e))), [undefined, []], "gone with the message it was made for");
+  assert.deepEqual(at({ ...first, touched: [9] }, [...entries, { ...entries[0], order: 9, talk: 7 }]), [1, [1]], "never into another chat");
+  const back = renumber([{ entries: entriesFrom(turns, 100), items: [second] }]);
+  assert.equal(placesOf(back.items[0], back.entries).home!.question, "leave out July", "after a reload");
 });
 
-test("Undo brings back the old picture and the old words, and keeps the new version", () => {
+test("a message asked again takes back what it did to a visual", () => {
   const entries = entriesFrom(turns);
-  assert.deepEqual([wordsFor(entries[0], [second], entries)].map((w) => [w.said.text, w.old]), [["They tripled.", true]], "a bare confirmation does not replace the answer");
+  const [back] = without([second], new Set([3, 5]), entries);
+  assert.deepEqual([back.spec, back.versions, back.touched], [first.spec, undefined, []]);
+  const third = withVersion(second, { ...second.versions![1], what: "Aug highlighted", by: 5 });
+  const [one] = without([third], new Set([5]), entries);
+  assert.deepEqual([one.versions!.map((v) => v.what), one.at, one.touched], [["First version", "Without Jul"], 1, [3]]);
+  assert.equal(without([second], new Set([5]), entries)[0], second, "others are left alone");
+});
+
+test("words are called old only when the numbers below them changed since", () => {
+  const entries = entriesFrom(turns);
+  const byHand = (it: Item, spec: unknown) => withVersion(it, { component: "bar_chart", spec, req: it.req, stale: false, what: "Edited by you" });
+  assert.equal(outdated(first, entries[0], entries), false);
+  assert.equal(outdated(byHand(first, bars({ Jul: 1, Aug: 9 })), entries[0], entries), true);
+  assert.equal(outdated(byHand(first, change(first.spec as ReturnType<typeof bars>, "as_lines").spec), entries[0], entries), false, "another form of the same numbers");
+  assert.equal(outdated(showVersion(byHand(first, bars({ Jul: 1, Aug: 9 })), 0), entries[0], entries), false, "undone");
+  assert.equal(outdated(byHand(second, bars({ Aug: 9 })), entries[1], entries), false, "a bare confirmation says nothing about numbers");
   const told = entries.map((e) => (e.order === 3 ? { ...e, text: "August leads now." } : e));
-  assert.deepEqual([wordsFor(told[0], [second], told)].map((w) => [w.said.text, w.old]), [["August leads now.", false]]);
-  const asLine = withVersion(first, { ...second.versions![0], ...change(first.spec as ReturnType<typeof bars>, "as_lines"), by: 3 });
-  assert.equal(wordsFor(entries[0], [asLine], entries).old, false, "another form of the same numbers");
-  const back = showVersion(second, 0);
-  assert.deepEqual(back.spec, first.spec);
-  assert.deepEqual(wordsFor(entries[0], [back], entries), { said: entries[0], old: false });
-  assert.deepEqual(showVersion(back, 1).spec, second.spec);
+  assert.equal(outdated(byHand(second, bars({ Aug: 9 })), told[1], told), true);
+  const edited = byHand(first, bars({ Jul: 1, Aug: 9 }));
+  const reworded = touch({ ...edited, versions: edited.versions!.map((v, i) => (i === 1 ? { ...v, words: 5 } : v)) }, 5);
+  assert.equal(outdated(reworded, entries[2], entries), false, "written again");
 });
 
-test("versions still belong to the right questions after a reload", () => {
-  const { entries, items } = renumber([{ entries: entriesFrom(turns, 100), items: [second] }]);
-  assert.deepEqual([...foldsOf(items, entries)].map(([a, b]) => [a.question, b.question]), [["leave out July", "Show signups"]]);
+test("chats are listed by when they were last used, and found by what is in them", () => {
+  const older = entriesFrom(turns, 100).map((e, i) => ({ ...e, order: i - 9, at: 100 + i }));
+  const newer = entriesFrom(turns.slice(0, 2), 200).map((e) => ({ ...e, order: -1 }));
+  assert.deepEqual(chatsOf([...older, ...newer]).map((c) => [c.talk, c.entries.length]), [[200, 1], [100, 3]]);
+  older[2].at = 300;
+  assert.deepEqual(chatsOf([...older, ...newer]).map((c) => c.talk), [100, 200]);
+  const now = new Date(2026, 11, 13, 9);
+  assert.deepEqual([new Date(2026, 11, 13, 0, 5), new Date(2026, 11, 12, 23), new Date(2026, 11, 8), new Date(2026, 9, 1)].map((d) => dayOf(d.getTime(), now)), ["Today", "Yesterday", "This week", "Earlier"]);
+  const find = (q: string) => older.filter(searcher(q, [first], () => older[0])).map((e) => e.question);
+  assert.deepEqual([find("jul 1"), find("BECAUSE"), find("bar chart tripled"), find("nothing")], [["Show signups"], ["Why?"], ["Show signups"], []]);
 });
 
 test("the agent's change runs at once and says what happened; mistakes go back to it", async () => {
@@ -179,11 +207,10 @@ test("a redraw names the visual it replaces, and an assumption travels with it",
   assert.deepEqual(seen, ["20 years", "v", undefined, undefined]);
 });
 
-test("the agent is told what was picked and what was said before, and the context stays in its limit", () => {
+test("the agent is told what was picked, and the context stays in its limit", () => {
   const item: OnScreen = { id: "v1", component: "bar_chart", prompt: "Signups", streaming: false, stale: false, spec: bars({ Nov: 390 }), viewing: true, picked: ["Nov"] };
-  const text = screenContext([item], undefined, [{ question: "Old question", text: "Old answer" }]);
+  const text = screenContext([item]);
   assert.match(text, /picked these parts of visual v1.*: Nov/);
-  assert.match(text, /Earlier in this conversation:\n- The user asked: "Old question"/);
   const many = Array.from({ length: 30 }, (_, i) => ({ ...item, id: `x${i}`, viewing: i === 29, picked: undefined, spec: bars(Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`Label ${k}`, k]))) }));
   const long = screenContext(many);
   assert.ok(long.length < 6000);
@@ -235,21 +262,6 @@ test("a new change after Undo drops what was undone, and the agent's undo is the
   const back = showVersion(second, 0);
   const next = withVersion(back, { component: "bar_chart", spec: first.spec, req: first.req, stale: false, what: "Aug highlighted", marked: ["Aug"] });
   assert.deepEqual(next.versions!.map((v) => v.what), ["First version", "Aug highlighted"]);
-  const entries = entriesFrom(turns);
-  assert.deepEqual([...foldsOf([next], entries)].map(([a, b]) => [a.order, b.order]), [[3, 1]], "the question whose change was undone still belongs here");
-});
-
-test("an answer to what was asked back is told from a new question", () => {
-  const choices = ["10 years", "20 years"];
-  assert.deepEqual(["20 years", "20 years please", "15", "maybe 15 years", "make a map", "which one?", "show signups for 120 years of data, not 20 years at all"].map((q) => isReply(q, choices)),
-    [true, true, true, true, false, false, false]);
-});
-
-test("a later answer can describe the version on show", () => {
-  const entries = [...entriesFrom(turns), { ...entriesFrom(turns)[0], order: 9, question: "What stands out now?", text: "Only August is left." }];
-  const reworded = touch({ ...second, versions: second.versions!.map((v, i) => (i === 1 ? { ...v, words: 9 } : v)) }, 9);
-  assert.deepEqual([wordsFor(entries[0], [reworded], entries)].map((w) => [w.said.text, w.old]), [["Only August is left.", false]]);
-  assert.equal(foldsOf([reworded], entries).size, 2);
 });
 
 test("a file keeps whole lines, and says when some are left out", () => {
@@ -257,8 +269,8 @@ test("a file keeps whole lines, and says when some are left out", () => {
   const big = attach("b.csv", Array(9000).fill("abc,1").join("\n"));
   assert.ok(big.text.length <= 16_000 && big.text.endsWith("abc,1"));
   assert.match(sizeOf(big), /^first 2,\d{3} of 9,000 lines$/);
-  assert.match(screenContext([], undefined, [], big), /attached the file "b\.csv" \(first 2,/);
-  assert.ok(screenContext([], undefined, [], big).length < 2200);
+  assert.match(screenContext([], big), /attached the file "b\.csv" \(first 2,/);
+  assert.ok(screenContext([], big).length < 2200);
 });
 
 test("saved as CSV, commas and quotes stay inside their cells", () => {

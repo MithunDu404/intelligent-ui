@@ -19,8 +19,8 @@ const PHASE_TEXT: Record<VoicePhase, string> = {
 };
 
 /** The text box, dictation and the live conversation, in one place. */
-export function Composer({ agent, text, onText, onSend, onStop, working, input, start, note, last, hint, file, onFiles, onPaste, onDropFile }: {
-  agent: UseVoiceAgent; text: string; onText: (t: string) => void; onSend: (text: string) => void; onStop: () => void;
+export function Composer({ agent, text, onText, onSend, onStop, onSettings, working, input, start, note, last, hint, file, onFiles, onPaste, onDropFile }: {
+  agent: UseVoiceAgent; text: string; onText: (t: string) => void; onSend: (text: string) => void; onStop: () => void; onSettings: () => void;
   working: boolean; input: RefObject<HTMLTextAreaElement | null>; start: boolean; note: string; last?: string; hint: string;
   file: Attached | null; onFiles: (files: FileList) => void; onPaste: (text: string) => void; onDropFile: () => void;
 }) {
@@ -54,12 +54,12 @@ export function Composer({ agent, text, onText, onSend, onStop, working, input, 
   }
 
   function withKeys(names: string[], what: string, go: () => void) {
-    const missing = server ? names.filter((n) => !(n === "OPENROUTER_API_KEY" ? server.chat : server.stt)) : [];
-    setNeeds(missing.length ? `To ${what}, add ${missing.join(" and ")} to server/.env and restart the server.` : "");
+    const missing = server ? names.filter((n) => !(n === "OpenRouter" ? server.chat : server.stt)) : [];
+    setNeeds(missing.length ? `To ${what}, add your ${missing.join(" and ")} key${missing.length > 1 ? "s" : ""} in Settings.` : "");
     if (!missing.length) go();
   }
-  const talk = () => withKeys(["OPENROUTER_API_KEY", "DEEPGRAM_API_KEY"], "talk", () => { dictation.stop(); void agent.startVoice(); });
-  const dictate = () => (dictating ? dictation.stop() : withKeys(["DEEPGRAM_API_KEY"], "dictate", () => { void dictation.start(); input.current?.focus({ preventScroll: true }); }));
+  const talk = () => withKeys(["OpenRouter", "Deepgram"], "talk", () => { dictation.stop(); void agent.startVoice(); });
+  const dictate = () => (dictating ? dictation.stop() : withKeys(["Deepgram"], "dictate", () => { void dictation.start(); input.current?.focus({ preventScroll: true }); }));
 
   function send() {
     const all = appendSpoken(text, dictation.interim);
@@ -84,22 +84,22 @@ export function Composer({ agent, text, onText, onSend, onStop, working, input, 
           {hearing && <span className="say-heard" lang={langOf(hearing)}><span>{hearing}</span></span>}
         </p>
       )}
-      {on && server && !server.tts && <p className="quiet small">Answers are shown, not spoken. Add SARVAM_API_KEY to server/.env to hear them.</p>}
+      {on && server && !server.tts && <p className="quiet small">Answers are shown, not spoken. <button type="button" className="link" onClick={onSettings}>Add your Sarvam key</button> to hear them.</p>}
       {on && (
         <VoiceNotice reconnecting={agent.reconnecting} pauseSoon={agent.pauseSoon} onKeepListening={agent.keepListening}
           paused={agent.paused} deviceChanged={agent.deviceChanged} onResume={() => agent.pause(false)} />
       )}
       {notice && (
         <p className={problem ? "problem" : "quiet"} role={problem ? "alert" : "status"}>
-          {notice}{agent.voiceOff && <> <button type="button" className="link" onClick={agent.agent.session.retryVoice}>Try again</button></>}
+          {notice}{/Settings\.$/.test(notice) && <> <button type="button" className="link" onClick={onSettings}>Open Settings</button></>}{agent.voiceOff && <> <button type="button" className="link" onClick={agent.agent.session.retryVoice}>Try again</button></>}
         </p>
       )}
       {file && (
         <p className="attached"><Icon name="clip" size={16} /><b>{file.name}</b><span className="quiet">{sizeOf(file)}</span>
           <button type="button" className="icon-btn" aria-label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }}><Icon name="close" size={16} /></button></p>
       )}
-      <VoiceLine agent={agent} />
-      <div className="entry">
+      <div className="box" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
+        <VoiceLine agent={agent} />
         <label htmlFor="prompt" className="sr-only">Your question</label>
         <textarea id="prompt" ref={input} value={text} rows={1} enterKeyHint="send" lang={langOf(text)}
           placeholder={file ? "What do you want to know about it?" : on ? "Or type" : hint}
@@ -113,20 +113,23 @@ export function Composer({ agent, text, onText, onSend, onStop, working, input, 
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             if (e.key === "ArrowUp" && !text && last) { e.preventDefault(); onText(last); }
           }} />
-        {on && <button type="button" className="btn" onClick={() => agent.setMuted(!muted)}>{muted ? "Unmute" : "Mute"}</button>}
-        {on && <button type="button" className="btn" onClick={agent.stopVoice}>End<span className="sr-only"> the voice conversation</span></button>}
-        {!dictating && (
-          <button type="button" className="round round-plain" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={20} /></button>
-        )}
-        <input ref={chooser} type="file" hidden accept=".csv,.tsv,.txt,.md,.json,.log,text/*" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
-        {!on && (
-          <button type="button" className={dictating ? "round round-live" : "round round-plain"} onClick={dictate} aria-pressed={dictating}
-            aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
-        )}
-        {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation">Talk</button>}
-        {busy && !filled
-          ? <button type="button" className="round round-solid" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>
-          : <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}
+        <div className="box-row">
+          {!dictating && (
+            <button type="button" className="round round-plain" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={20} /></button>
+          )}
+          <input ref={chooser} type="file" hidden accept=".csv,.tsv,.txt,.md,.json,.log,text/*" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+          <span className="box-gap" />
+          {on && <button type="button" className="btn" onClick={() => agent.setMuted(!muted)}>{muted ? "Unmute" : "Mute"}</button>}
+          {on && <button type="button" className="btn" onClick={agent.stopVoice}>End<span className="sr-only"> the voice conversation</span></button>}
+          {!on && (
+            <button type="button" className={dictating ? "round round-live" : "round round-plain"} onClick={dictate} aria-pressed={dictating}
+              aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
+          )}
+          {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation">Talk</button>}
+          {busy && !filled
+            ? <button type="button" className="round round-solid" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>
+            : <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}
+        </div>
       </div>
       {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}
     </form>

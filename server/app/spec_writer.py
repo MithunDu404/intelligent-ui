@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator, Callable
 from schemas.components import COMPONENTS, Widget
 from schemas.strict_check import to_strict
 
-from app import model_settings
+from app import keys, model_settings
 from app.model_settings import DEFAULT_MODEL  # noqa: F401  (re-exported)
 
 WIDGET = "widget"
@@ -108,7 +108,6 @@ async def demo_classify(intent: str) -> str | None:
 
 # --------------------------------------------------------------------------- OpenRouter writer
 
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 SPEC_SYSTEM = (
     "You write the data for one visual that appears next to an assistant's answer. "
     "Fill the JSON schema you are given with real content drawn from the request and the data. "
@@ -147,8 +146,8 @@ class OpenRouterSpecWriter:
                  extra: dict | None = None):
         if client is None:
             from openai import AsyncOpenAI
-            client = AsyncOpenAI(base_url=os.getenv("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
-                                 api_key=os.environ["OPENROUTER_API_KEY"],
+            client = AsyncOpenAI(base_url=os.getenv("OPENROUTER_BASE_URL", keys.OPENROUTER_BASE_URL),
+                                 api_key=keys.get("openrouter"),
                                  default_headers={"X-Title": "Intelligent UI"})
         self.client = client
         if model is None:   # the model chosen on the settings page, in .env, or our default
@@ -223,7 +222,7 @@ class OpenRouterSpecWriter:
 
 def llm_available() -> bool:
     """True when an OpenRouter key is set and demo mode isn't forced."""
-    return bool(os.getenv("OPENROUTER_API_KEY")) and os.getenv("INTELLIGENT_UI_DEMO") != "1"
+    return bool(keys.get("openrouter")) and os.getenv("INTELLIGENT_UI_DEMO") != "1"
 
 
 def make_writer(docs: DocStore | None = None) -> tuple[Callable, Callable, str]:
