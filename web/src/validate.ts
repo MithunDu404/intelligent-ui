@@ -12,7 +12,7 @@ export function validateSpec(spec: unknown): { ok: true; spec: VisualSpec } | { 
 }
 
 /** The lists of the visuals that take long to write, in the order they are written. */
-const GROWS: Record<string, string[]> = { timeline: ["events"], drawing: ["parts"], animation: ["parts", "steps"] };
+const GROWS: Record<string, string[]> = { timeline: ["events"], drawing: ["parts"], animation: ["parts", "steps"], photos: ["photos"] };
 /** A visual that is still being written, without the piece that is only half there. */
 export function finishedSoFar(spec: unknown): unknown {
   const { component } = (spec ?? {}) as { component?: string };

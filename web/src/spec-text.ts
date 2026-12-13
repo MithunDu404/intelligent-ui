@@ -105,7 +105,7 @@ export function sortRows(rows: string[][], column: number, numeric: boolean, dow
 const tsv = (t: Table) => [t.columns.map((c) => c.label), ...t.rows]
   .map((r) => r.map((cell) => cell.replace(/\s+/g, " ")).join("\t")).join("\n");
 
-const named = (parts: PicturePart[]) => parts.filter((p) => p.name).map((p) => (p.note ? `${p.name}: ${p.note}` : p.name!));
+const named = (parts: Pick<PicturePart, "name" | "note">[]) => parts.filter((p) => p.name).map((p) => (p.note ? `${p.name}: ${p.note}` : p.name!));
 
 /** What Copy puts on the clipboard: something to paste into a sheet, a document or an editor. */
 export function copyText(spec: AnySpec): string {
@@ -123,6 +123,11 @@ export function copyText(spec: AnySpec): string {
     case "animation": return [spec.title, ...spec.steps.map((s, i) => `${i + 1}. ${s.caption}`)].join("\n");
     case "map": return ["Name\tLatitude\tLongitude", ...spec.markers.map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
     case "code": return spec.lines.join("\n");
+    case "photos": return [spec.title, ...spec.photos.map((p, i) => [p.caption, spec.found?.files[i]?.page].filter(Boolean).join(" "))].join("\n");
+    case "video": return [spec.title, spec.caption, spec.found?.files[0]?.page].filter(Boolean).join("\n");
+    case "sound": return [spec.title, spec.caption, spec.found?.files[0]?.page, ...(spec.tones ?? []).map((t) => `${t.note ?? (t.hz ? `${t.hz} Hz` : "Noise")}, from ${t.start} s for ${t.seconds} s`)].filter(Boolean).join("\n");
+    case "network": return ["From\tTo\tLink", ...spec.links.map((l) => [l.source, l.target, l.label ?? ""].join("\t"))].join("\n");
+    case "scene3d": return [spec.title, spec.alt, ...named(spec.solids)].join("\n");
     case "widget": return spec.html;
   }
 }

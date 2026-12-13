@@ -388,8 +388,122 @@ class Scene(Strict):
     loop: bool
 
 
+class FoundFile(Strict):
+    """A photo, video or sound that may be shown freely, found by server/app/media.py."""
+    src: str | None               # /api/media?u=..., never another site
+    poster: str | None
+    youtube: str | None           # the id of a video there
+    title: str | None
+    author: str | None
+    licence: str | None
+    licence_url: str | None
+    page: str
+    width: int | None
+    height: int | None
+    seconds: float | None
+
+
+class Found(Strict):
+    files: list[FoundFile | None]
+    problem: str | None
+
+
+class Photo(Strict):
+    query: str
+    caption: str
+
+
+class Photos(Strict):
+    component: Literal["photos"]
+    title: str
+    photos: list[Photo]
+    found: Found | None = Field(default=None, json_schema_extra=SERVER)
+
+
+class Video(Strict):
+    component: Literal["video"]
+    title: str
+    query: str
+    caption: str | None
+    start: float | None           # seconds into it
+    found: Found | None = Field(default=None, json_schema_extra=SERVER)
+
+
+class Tone(Strict):
+    note: str | None              # "A4", "C#5"
+    hz: float | None
+    wave: Literal["sine", "triangle", "square", "sawtooth", "noise"]
+    start: float
+    seconds: float
+    volume: float                 # 0 to 1
+
+
+class Sound(Strict):
+    component: Literal["sound"]
+    title: str
+    query: str | None             # for a recording
+    tones: list[Tone] | None      # or for a sound the page makes itself
+    caption: str | None
+    found: Found | None = Field(default=None, json_schema_extra=SERVER)
+
+
+class Node(Strict):
+    name: str
+    group: str | None
+    size: float | None
+    note: str | None
+
+
+class Link(Strict):
+    source: str
+    target: str
+    label: str | None
+    weight: float | None
+
+
+class Network(Strict):
+    component: Literal["network"]
+    title: str
+    directed: bool
+    nodes: list[Node]
+    links: list[Link]
+
+
+class Point3(Strict):
+    x: float
+    y: float
+    z: float
+
+
+class Solid(Strict):
+    name: str | None
+    note: str | None
+    kind: Literal["sphere", "box", "cylinder", "cone", "pyramid", "ring", "disc", "arrow", "line", "points", "hull", "surface"]
+    at: Point3
+    to: Point3 | None             # the other end of a cylinder, cone, pyramid or arrow
+    size: Point3 | None
+    radius: float | None
+    turn: Point3 | None           # degrees around x, y and z
+    points: list[Point3] | None
+    formula: str | None           # the height of a surface, from x and y. Read by web/src/formula.ts
+    color: str
+    opacity: float | None
+    around: str | None            # the solid it circles
+    around_seconds: float | None
+    spin_seconds: float | None
+
+
+class Scene3D(Strict):
+    component: Literal["scene3d"]
+    title: str
+    alt: str
+    axes: bool
+    solids: list[Solid]
+    view: Point3 | None           # seen from this side
+
+
 MODELS = (BarChart, LineChart, PieChart, ScatterChart, Heatmap, RadarChart, Gauge, Funnel, Sankey, Treemap, BoxPlot,
-          Candlestick, Table, Diagram, MapView, Math, Code, Timeline, Plot, Geometry, Picture, Scene)
+          Candlestick, Table, Diagram, MapView, Math, Code, Timeline, Plot, Geometry, Picture, Scene, Photos, Video, Sound, Network, Scene3D)
 # One union, discriminated by `component`.
 VisualSpec = Annotated[Union[MODELS], Field(discriminator="component")]
 visual_adapter = TypeAdapter(VisualSpec)

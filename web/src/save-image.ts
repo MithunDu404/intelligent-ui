@@ -47,6 +47,8 @@ async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption):
   ctx.fillStyle = c.page; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = c.text; ctx.font = `600 22px ${FONT}`; ctx.fillText(title, PAD, PAD + 16, width);
   if (unit) { const x = PAD + ctx.measureText(title).width + 10; ctx.fillStyle = c.muted; ctx.font = `400 16px ${FONT}`; ctx.fillText(unit, x, PAD + 16); }
+  const under = svg.parentElement!.querySelector<HTMLCanvasElement>(":scope > canvas");   // a 3D view is drawn there
+  if (under) ctx.drawImage(under, PAD, PAD + 36, width, height);
   ctx.drawImage(picture, PAD, PAD + 36, width, height);
   ctx.fillStyle = c.muted; ctx.font = `400 14px ${FONT}`; ctx.fillText(source, PAD, PAD + 36 + height + 30, width);
 

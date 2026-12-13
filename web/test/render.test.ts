@@ -15,7 +15,7 @@ test("ECharts renders a spec to SVG on the server (for previews, email, PDF)", a
 });
 
 test("a widget can't take its frame to another site", () => {
-  assert.match(readFileSync(new URL("../index.html", import.meta.url), "utf8"), /frame-src 'none'/);
+  assert.match(readFileSync(new URL("../index.html", import.meta.url), "utf8"), /frame-src https:\/\/www\.youtube-nocookie\.com;/);
 });
 
 test("sandbox srcdoc carries the CSP and the bridge", () => {

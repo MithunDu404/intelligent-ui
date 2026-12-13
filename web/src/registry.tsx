@@ -45,6 +45,11 @@ const registry: Record<VisualSpec["component"], ReturnType<typeof lazy>> = {
   geometry: lazy((() => import("./components/GeometryView.tsx")) as Loader),
   drawing: lazy((() => import("./components/DrawingView.tsx")) as Loader),
   animation: lazy((() => import("./components/AnimationView.tsx")) as Loader),
+  photos: lazy((() => import("./components/PhotosView.tsx")) as Loader),
+  video: lazy((() => import("./components/VideoView.tsx")) as Loader),
+  sound: lazy((() => import("./components/SoundView.tsx")) as Loader),
+  network: lazy((() => import("./components/NetworkView.tsx")) as Loader),
+  scene3d: lazy((() => import("./components/Scene3DView.tsx")) as Loader),   // three.js
   math: lazy((() => import("./components/MathView.tsx")) as Loader),     // KaTeX
 };
 

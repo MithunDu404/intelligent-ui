@@ -83,6 +83,11 @@ export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
   geometry: "a figure of points, lines, triangles and circles that the user can drag",
   drawing: "what something looks like and what its parts are called, such as a cell, an engine or the eye",
   animation: "how something moves or works, step by step",
+  photos: "real photos of a real thing, place, animal or public figure, or several to compare. The app finds free ones by name; never say what is in them beyond what you know",
+  video: "a real video, for what is best seen moving or done by hand. The app finds one",
+  sound: "what something sounds like (the app finds a recording), or notes, chords and tones that the page plays itself",
+  network: "who or what is linked to whom, when it is no flow of steps: people, characters, food webs, what depends on what",
+  scene3d: "something to turn around in 3D: solids, molecules, orbits, vectors, surfaces z = f(x, y)",
   math: "a formula",
   code: "code, only while talking aloud or to explain single lines; otherwise code belongs in your words",
   widget: "something to interact with, such as a calculator",
@@ -92,7 +97,7 @@ export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
 interface ShowArgs extends Record<string, unknown> { intent: string; kind: KindHint; data: string; origin: Origin; replaces?: string; assumed?: string; use_file?: boolean; alone?: boolean }
 type ShowResult = { shown: true; id: string; visual: string; note: string } | { shown: false; reason: string };
 
-const named = (component: string) => (COMPONENT_META[component]?.label ?? "Visual").toLowerCase();
+const named = (component: string) => (COMPONENT_META[component]?.label ?? "Visual").toLowerCase().replace("3d", "3D");
 
 export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
   return {
@@ -203,10 +208,10 @@ export interface OnScreen {
 
 function contents(spec: unknown): string {
   if (spec === undefined) return "";
-  const { html, found, ...rest } = spec as { html?: string; found?: { line: unknown } };
+  const { html, found, ...rest } = spec as { html?: string; found?: { line?: unknown; files?: unknown[]; problem?: unknown } };
   const parts = (rest as { parts?: { svg?: string }[] }).parts;
   if (parts) Object.assign(rest, { parts: parts.map(({ svg: _, ...part }) => part) });   // nor is the drawing of use to it
-  if (found) Object.assign(rest, { found: { ...found, line: undefined } });   // the road itself is too long to send
+  if (found) Object.assign(rest, { found: found.files ? { found: found.files.map(Boolean), problem: found.problem } : { ...found, line: undefined } });   // the road is too long to send, and the titles of found files were written by strangers
   const text = JSON.stringify(rest);
   return text.length > SPEC_CHARS ? `${text.slice(0, SPEC_CHARS)}…(cut)` : text;
 }

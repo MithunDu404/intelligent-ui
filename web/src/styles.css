@@ -476,6 +476,67 @@ svg.fold { inset: 0; }
 .scene-track i { position: absolute; width: 1.5px; height: 5px; background: var(--border); }
 .scene-count { font-size: 14px; font-variant-numeric: tabular-nums; }
 
+.media-about { margin: 10px 0 0; }
+.photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 20px 16px; }
+.photos figure { margin: 0; min-width: 0; transition: opacity 120ms; }
+.photos .photo-dim { opacity: 0.35; }
+.photo { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 6px; background: var(--rule); overflow: hidden; }
+button.photo { cursor: zoom-in; }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.photo-none p { margin: 0; padding: 0 16px; text-align: center; }
+.photo-on .photo { outline: 3px solid var(--mark); outline-offset: 2px; }
+.photos figcaption { margin-top: 8px; line-height: 1.4; }
+.photos-one .photo-none { aspect-ratio: 3; }
+.photos > :is(.problem, .pick-list) { grid-column: 1 / -1; margin: 0; }
+.credit { display: block; margin-top: 2px; color: var(--quiet); font-size: 13px; overflow-wrap: anywhere; }
+.credit a { color: inherit; }
+.media-about .credit { display: inline; font-size: inherit; }
+.photo-big { max-width: none; max-height: none; width: 100dvw; height: 100dvh; margin: 0; padding: 20px; border: 0; background: var(--page); color: var(--ink); }
+.photo-big[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; }
+.photo-big > img { width: 100%; height: 100%; object-fit: contain; }
+.photo-big > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 32px; width: 100%; max-width: 1100px; margin: 0 auto; }
+.photo-big p { margin: 0; }
+.photo-big:focus { outline: none; }
+.photo-acts { display: flex; gap: 20px; }
+.video-box { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; border-radius: 6px; background: #0b1317; overflow: hidden; }
+.video-box[aria-busy] { background: var(--rule); }
+.video-box > :is(video, iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-poster { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.video-poster img { width: 100%; height: 100%; object-fit: cover; }
+.video-play { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; background: #f7f9fa; color: #101e24; transition: transform 120ms var(--ease); }
+.video-poster:hover .video-play { transform: scale(1.06); }
+.video-time { position: absolute; right: 10px; bottom: 10px; padding: 1px 7px; border-radius: 4px; background: rgb(11 19 23 / 0.85); color: #f7f9fa; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sound-picture { margin-bottom: 12px; cursor: pointer; }
+.sound-done { fill: var(--mark); }
+.sound-ahead { fill: var(--border); opacity: 0.55; }
+.sound-flat { stroke: var(--border); stroke-width: 2px; }
+.sound-wave { fill: none; stroke: var(--mark); stroke-width: 2px; stroke-linejoin: round; }
+.sound-note { fill: color-mix(in srgb, var(--mark) 45%, var(--page)); }
+.sound-now { fill: var(--mark); }
+.sound-on { stroke: var(--ink); stroke-width: 2px; }
+.sound-here { stroke: var(--ink); stroke-width: 1.5px; pointer-events: none; }
+.network-key { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 15px; }
+.network-key li { display: flex; align-items: center; gap: 8px; }
+.network-key i { width: 11px; height: 11px; border-radius: 50%; }
+.network-link { transition: opacity 120ms; }
+.network-link path { fill: none; stroke: var(--border); }
+.network-link polygon { fill: var(--border); }
+.network-lit path { stroke: var(--ink); }
+.network-lit polygon { fill: var(--ink); }
+.network-faint { opacity: 0.25; }
+.network-dot { cursor: grab; }
+.network-dot:active { cursor: grabbing; }
+.network-body { stroke: var(--page); stroke-width: 2px; }
+.network-on .network-body { stroke: var(--ink); stroke-width: 3px; }
+.picture .network-word { font-weight: 500; font-size: 13px; pointer-events: none; }
+.scene3d-box { position: relative; }
+.scene3d-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene3d-over { position: relative; cursor: grab; touch-action: pan-y; }
+.scene3d-over:active { cursor: grabbing; }
+.scene3d-over text { pointer-events: none; }
+.picture .scene3d-number { paint-order: stroke; stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; }
+.scene3d-play { margin-right: auto; }
+
 .widget-frame { display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 
 /* Space held for a visual on its way: the line it will stand on. */

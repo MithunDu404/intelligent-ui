@@ -37,6 +37,10 @@ export function sourceText(origin: Origin, checked: Checked | null, typed = fals
   return `${size} of ${total} numbers didn't come from you`;
 }
 
+/** Photos, videos and recordings are found by name, so nobody has looked whether they fit. */
+const foundText = (spec: AnySpec | null) => (!spec || !("found" in spec) || !spec.found || !("files" in spec.found) ? null
+  : spec.component === "photos" ? "Free photos, found by name. The captions are the AI's" : `Found ${spec.found.files[0]?.youtube ? "on YouTube " : ""}by name. The words are the AI's`);
+
 type View = "own" | "other" | "table";
 const LOOKS: Record<string, string> = { lines: "Lines", area: "Area", stacked_area: "Area", bars: "Bars", stacked_bars: "Stacked", bar_chart: "Bars", pie_chart: "Pie", funnel: "Funnel" };
 const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "lines" : c.component];
@@ -44,7 +48,7 @@ const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "l
 const familyOf = (s: AnySpec) => (s.component === "line_chart" ? "bar_chart" : s.component);
 const NONE: string[] = [];
 /** Besides charts, what can be saved as an image. */
-const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation"]);
+const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation", "network", "scene3d"]);
 
 export interface FigureActions {
   onRemove: () => void; onRedraw: () => void; onBig?: (big: boolean) => void;
@@ -103,7 +107,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   useEffect(() => { setUnshown(""); setView("own"); setEditing(false); setDoubting(false); setSort(null); }, [item.streaming, item.at, item.versions?.length]);
   useEffect(() => { if (!editing) return; live.current = undefined; onEditing?.(true); return () => onEditing?.(false); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const name = (COMPONENT_META[item.component ?? ""]?.label ?? "Visual").toLowerCase();
+  const name = (COMPONENT_META[item.component ?? ""]?.label ?? "Visual").toLowerCase().replace("3d", "3D");
   kind.current = name;
   const drawing = name === "drawing" ? "Drawing" : `Drawing ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
   const { title, unit } = (item.spec ?? {}) as { title?: string; unit?: string | null };
@@ -123,7 +127,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     if (!spec || !said || item.streaming || item.req.origin === "sample") return null;
     return checkNumbers(spec, new Set([...said, ...(item.typed ?? [])]));
   }, [spec, said, item.streaming, item.req.origin, item.typed]);
-  const source = spec?.component === "map" && spec.found?.km ? "Places and road from OpenStreetMap" : sourceText(item.req.origin, checked, !!item.typed?.length);
+  const source = spec?.component === "map" && spec.found?.km ? "Places and road from OpenStreetMap" : foundText(spec) ?? sourceText(item.req.origin, checked, !!item.typed?.length);
   const someMissing = !!checked && (item.req.origin === "user" || item.req.origin === "both") && checked.missing.size > 0 && checked.missing.size < checked.total;
   const marking = doubting && someMissing;
   const versions = item.versions;
@@ -185,7 +189,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   }, [big, titleId]);
 
   const canSave = usable && view !== "table" && (chart || PICTURES.has(item.component ?? ""));
-  const canCsv = !!chart || spec?.component === "table" || spec?.component === "map";
+  const canCsv = !!chart || spec?.component === "table" || spec?.component === "map" || spec?.component === "network";
   const best = spec?.component === "bar_chart" && spec.bars.some((b, i) => i > 0 && b.value > spec.bars[i - 1].value);
   const editable = usable && item.changing === undefined && onEdited && spec && spec.component !== "math" && canEdit(spec);
 

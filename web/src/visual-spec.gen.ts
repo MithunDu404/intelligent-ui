@@ -22,7 +22,12 @@ export type VisualSpec =
   | Plot
   | Geometry
   | Picture
-  | Scene;
+  | Scene
+  | Photos
+  | Video
+  | Sound
+  | Network
+  | Scene3D;
 
 export interface BarChart {
   component: "bar_chart";
@@ -386,4 +391,119 @@ export interface Move {
   along: string | null;
   start: number;
   seconds: number;
+}
+export interface Photos {
+  component: "photos";
+  title: string;
+  photos: Photo[];
+  found?: Found | null;
+}
+export interface Photo {
+  query: string;
+  caption: string;
+}
+export interface Found {
+  files: (FoundFile | null)[];
+  problem: string | null;
+}
+/**
+ * A photo, video or sound that may be shown freely, found by server/app/media.py.
+ */
+export interface FoundFile {
+  src: string | null;
+  poster: string | null;
+  youtube: string | null;
+  title: string | null;
+  author: string | null;
+  licence: string | null;
+  licence_url: string | null;
+  page: string;
+  width: number | null;
+  height: number | null;
+  seconds: number | null;
+}
+export interface Video {
+  component: "video";
+  title: string;
+  query: string;
+  caption: string | null;
+  start: number | null;
+  found?: Found | null;
+}
+export interface Sound {
+  component: "sound";
+  title: string;
+  query: string | null;
+  tones: Tone[] | null;
+  caption: string | null;
+  found?: Found | null;
+}
+export interface Tone {
+  note: string | null;
+  hz: number | null;
+  wave: "sine" | "triangle" | "square" | "sawtooth" | "noise";
+  start: number;
+  seconds: number;
+  volume: number;
+}
+export interface Network {
+  component: "network";
+  title: string;
+  directed: boolean;
+  nodes: Node[];
+  links: Link[];
+}
+export interface Node {
+  name: string;
+  group: string | null;
+  size: number | null;
+  note: string | null;
+}
+export interface Link {
+  source: string;
+  target: string;
+  label: string | null;
+  weight: number | null;
+}
+export interface Scene3D {
+  component: "scene3d";
+  title: string;
+  alt: string;
+  axes: boolean;
+  solids: Solid[];
+  view: Point3 | null;
+}
+export interface Solid {
+  name: string | null;
+  note: string | null;
+  kind:
+    | "sphere"
+    | "box"
+    | "cylinder"
+    | "cone"
+    | "pyramid"
+    | "ring"
+    | "disc"
+    | "arrow"
+    | "line"
+    | "points"
+    | "hull"
+    | "surface";
+  at: Point3;
+  to: Point3 | null;
+  size: Point3 | null;
+  radius: number | null;
+  turn: Point3 | null;
+  points: Point3[] | null;
+  formula: string | null;
+  color: string;
+  opacity: number | null;
+  around: string | null;
+  around_seconds: number | null;
+  spin_seconds: number | null;
+}
+export interface Point3 {
+  x: number;
+  y: number;
+  z: number;
 }

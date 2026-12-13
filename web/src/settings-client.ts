@@ -2,7 +2,7 @@
 
 export type Role = "visuals" | "voice";
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
-export type KeyName = "openrouter" | "deepgram" | "sarvam";
+export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "wikimedia";
 /** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
 export interface KeyState { source: "settings" | "env" | null; ends: string | null }
 export type Source = "settings" | "env" | "default";

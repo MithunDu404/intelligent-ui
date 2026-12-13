@@ -157,13 +157,15 @@ async def put_key(name: str, request: Request):
     title = keys.TITLE[name]
     key = (await read_body(request) or {}).get("key")
     key = key.strip() if isinstance(key, str) else ""
-    if not keys.SHAPE.match(key):
+    if name == "wikimedia" and not keys.looks_right(name, key):
+        raise HTTPException(400, "Wikimedia needs an email address, a website that starts with https://, or User:YourName.")
+    if not keys.looks_right(name, key):
         raise HTTPException(400, f"That doesn't look like a {title} key. Copy the whole key, with nothing around it.")
     checked = True
     try:
         if await keys.refused(name, key, client()):
-            raise HTTPException(400, f"{title} refused this key, so it wasn't saved."
-                                + (" It needs the Member role or higher." if name == "deepgram" else ""))
+            raise HTTPException(400, f"{title} refused this {'contact' if name == 'wikimedia' else 'key'}, so it wasn't saved."
+                                + ({"deepgram": " It needs the Member role or higher.", "youtube": " The YouTube Data API v3 has to be switched on for it."}.get(name, "")))
     except httpx.HTTPError:
         checked = False
     keys.save(name, key)

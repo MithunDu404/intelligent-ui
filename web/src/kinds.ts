@@ -1,5 +1,5 @@
 import { formatNumber, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
-import type { Geometry, GridRow, Heatmap, Picture, Plot, RadarChart, Table, VisualSpec } from "./visual-spec.gen.ts";
+import type { Geometry, GridRow, Heatmap, Network, Picture, Plot, RadarChart, Scene3D, Table, VisualSpec } from "./visual-spec.gen.ts";
 import type { Part } from "./edit-spec.ts";
 
 /** What the app needs to know about a chart made of a plain list, such as slices or stages. Picking, editing, copying,
@@ -78,7 +78,7 @@ const rowsOf = (spec: AnySpec, kind: Listed) => (spec as unknown as Record<strin
 const unitOf = (spec: AnySpec) => (spec as { unit?: string | null }).unit ?? null;
 
 /** Any drawing made of numbers, other than a table. */
-const OWN = ["table", "diagram", "map", "math", "code", "plot", "geometry", "drawing", "animation"] as const;
+const OWN = ["table", "diagram", "map", "math", "code", "plot", "geometry", "drawing", "animation", "photos", "video", "sound", "network", "scene3d"] as const;
 export type Chart = Exclude<VisualSpec, { component: (typeof OWN)[number] }>;
 export const isChart = (spec: AnySpec): spec is Chart => ![...OWN, "widget"].includes(spec.component);
 /** The kinds this file describes: every chart but bars and lines. */
@@ -201,15 +201,21 @@ export const pictureNames = (spec: Pick<Picture, "parts">) => {
   return spec.parts.map((p) => (p.name ? names.shift()! : null));
 };
 
+export const solidNames = (spec: Scene3D) => { const names = uniqueNames(spec.solids.flatMap((s) => s.name ?? [])); return spec.solids.map((s) => (s.name ? names.shift()! : null)); };
+/** Links go by name, so a second one with the same name is the same one. */
+export const nodesOf = (spec: Network) => [...new Map([...spec.nodes].reverse().map((n) => [n.name, n])).values()].reverse();
+
 /** What one part is called, and how many have arrived, for a visual still being written. */
 export function countOfOther(spec: { component?: string } | undefined): [number | undefined, string] {
   const s = spec as Record<string, unknown[] | undefined> | undefined;
   if (spec?.component === "heatmap" || spec?.component === "radar_chart") return [s!.rows?.length, "row"];
   if (spec?.component === "drawing" || spec?.component === "animation") return [s!.parts?.length, "part"];
+  const own = ({ photos: ["photos", "photo"], sound: ["tones", "tone"], network: ["nodes", "name"], scene3d: ["solids", "part"] } as Record<string, [string, string]>)[spec?.component ?? ""];
+  if (own) return [s![own[0]]?.length, own[1]];
   const kind = LISTS[spec?.component as VisualSpec["component"]];
   return kind ? [s![kind.list]?.length, kind.one] : [0, ""];
 }
-const PARTS: Record<string, string> = { heatmap: "square", radar_chart: "point", plot: "curve", geometry: "line", drawing: "name", animation: "name" };
+const PARTS: Record<string, string> = { heatmap: "square", radar_chart: "point", plot: "curve", geometry: "line", drawing: "name", animation: "name", photos: "photo", sound: "note", network: "name", scene3d: "name" };
 export const partName = (component: string) => (PARTS[component] ?? LISTS[component as VisualSpec["component"]]?.one);
 
 /** These numbers can't be drawn this way. The message is for the user. */

@@ -55,6 +55,25 @@ GUIDES: dict[str, str] = {
                   "What a step changes stays changed until another step changes it back. Things joined to each other must move together and stay joined. "
                   "seconds is 0.5 to 3, start is usually 0. To bring something in later, give it opacity 0 in a first move of 0.01 seconds. "
                   "loop true for a cycle, whose last step must end as the first began. At most 6 moves a step."),
+    "photos": ("1 photo for one thing, up to 6 to compare or to show sides of it. query: what to search for in English, 1 to 5 plain words that a photographer would "
+               "name the file with, such as \"Hagia Sophia\" or \"cumulonimbus cloud\". Use the thing's own name alone for its best known photo. Never two with the same query. "
+               "caption: what to notice in it, in the user's language, true whichever photo is found. Never write an address. Only public figures, never a private person."),
+    "video": ("query: what to search for in English, 2 to 6 plain words. caption: one sentence on what to watch for, or null. start is null unless the user named a moment. "
+              "Never write an address."),
+    "sound": ("A real sound (an animal, an instrument, a machine, a voice): query in English, 1 to 4 plain words such as \"theremin\" or \"nightingale song\", and tones null. "
+              "Notes, chords, scales, beeps, rhythms and pure frequencies: query null, and tones, which the page plays itself. Give each a note (\"A4\", \"C#5\") or hz, the other null; noise needs neither. "
+              "start and seconds are in seconds; tones that overlap sound together. volume 0 to 1, usually 0.5. At most 64 tones and 30 seconds."),
+    "network": ("nodes: things or people with short names, each once. links: exactly two of those names. group only when they fall into at most 4 natural kinds, otherwise null. "
+                "size only when some matter more, from 1 to 10. A link's label is 1 to 3 words, or null when all mean the same. weight from 1 to 10 or null. "
+                "directed true when links point one way. note: one short sentence, or null. 5 to 40 nodes."),
+    "scene3d": ("x goes right, y goes away from the viewer, z goes up. Everything within about -10 to 10. Sizes are true to each other unless that hides something; then say so in alt. "
+                "sphere: at is its middle, radius. box: at is its middle, size is its length along x, y and z, turn if tilted. cylinder, cone, pyramid and arrow go from at to to, with radius: "
+                "a bond goes from one atom's middle to the other's. ring and disc lie flat around at with radius, turn to tilt them. line joins points, and points shows them as dots. hull is the solid with "
+                "points as its corners, for any other shape with flat faces. surface is the height z over x and y from -size.x to size.x and -size.y to size.y: formula uses x, y and the same functions as "
+                "graphs (sin, cos, exp, sqrt, ^). Fill at for every kind (0, 0, 0 where it isn't used) and leave what a kind doesn't use null. "
+                "color: mark, soft, muted, ink, c2, c3 or c4, which follow the theme, or a hex colour where the real thing has one. opacity below 1 to see inside. "
+                "name only what is worth pointing at. around: the name of the solid it circles, with around_seconds for one round (4 to 30), and the app draws the path; spin_seconds turns it on the spot. "
+                "axes true for maths and vectors. view: from where it is best seen, or null. 1 to 60 solids."),
     "code": ("Complete, working code with no placeholders. One string in lines for each line of code, with its indentation, "
              "and an empty string for an empty line. notes only for lines that need explaining, otherwise null. Keep comments few."),
 }

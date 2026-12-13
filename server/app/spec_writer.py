@@ -179,6 +179,27 @@ DEMO_SPECS: dict[str, dict] = {
                           {"part": "Air going out", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": None, "opacity": 0, "along": None, "start": 0, "seconds": 0.2},
                           {"part": "Piston", "x": 0, "y": 0, "rotate": None, "scale": None, "scale_y": None, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4},
                           {"part": "Air", "x": None, "y": None, "rotate": None, "scale": None, "scale_y": 1, "opacity": None, "along": None, "start": 0.3, "seconds": 1.4}]}]},
+    "photos": {"component": "photos", "title": "Three kinds of cloud", "photos": [
+        {"query": "cumulus cloud", "caption": "Cumulus: white heaps with a flat base, on a fine day."},
+        {"query": "cirrus cloud", "caption": "Cirrus: thin streaks of ice, very high up."},
+        {"query": "cumulonimbus cloud", "caption": "Cumulonimbus: the tall one that brings thunder."}]},
+    "video": {"component": "video", "title": "A hummingbird at a flower", "query": "hummingbird feeding", "caption": "Watch how still the head stays while the wings blur.", "start": None},
+    "sound": {"component": "sound", "title": "A C major chord, note by note", "query": None, "caption": "C, E and G, and then all three together.", "tones": [
+        {"note": n, "hz": None, "wave": "triangle", "start": s, "seconds": d, "volume": 0.5}
+        for n, s, d in (("C4", 0, 0.6), ("E4", 0.7, 0.6), ("G4", 1.4, 0.6), ("C4", 2.2, 1.6), ("E4", 2.2, 1.6), ("G4", 2.2, 1.6))]},
+    "network": {"component": "network", "title": "Who eats what in a pond", "directed": True,
+                "nodes": [{"name": n, "group": g, "size": None, "note": t} for n, g, t in (
+                    ("Algae", "Plants", "Lives on sunlight."), ("Water plants", "Plants", None), ("Tadpole", "Plant eaters", "Turns to insects once it is a frog."), ("Snail", "Plant eaters", None),
+                    ("Water flea", "Plant eaters", None), ("Small fish", "Hunters", None), ("Frog", "Hunters", None), ("Heron", "Hunters", "Nothing in the pond eats it."), ("Pike", "Hunters", None))],
+                "links": [{"source": a, "target": b, "label": None, "weight": None} for a, b in (
+                    ("Algae", "Tadpole"), ("Algae", "Snail"), ("Algae", "Water flea"), ("Water plants", "Snail"), ("Water flea", "Small fish"), ("Tadpole", "Small fish"), ("Tadpole", "Pike"),
+                    ("Small fish", "Pike"), ("Small fish", "Heron"), ("Frog", "Heron"), ("Snail", "Small fish"), ("Frog", "Pike"))]},
+    "scene3d": {"component": "scene3d", "title": "A water molecule", "alt": "A large oxygen atom with two smaller hydrogen atoms joined to it at an angle.", "axes": False, "view": {"x": 1, "y": -3, "z": 1},
+                "solids": [{"name": "Oxygen", "note": "Pulls the shared electrons towards itself.", "kind": "sphere", "at": {"x": 0, "y": 0, "z": 0}, "to": None, "size": None, "radius": 1.5, "turn": None, "points": None, "formula": None, "color": "#d8403a", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None},
+                    {"name": "Hydrogen", "note": "One of two, 104.5 degrees apart.", "kind": "sphere", "at": {"x": 2.27, "y": 0, "z": -1.76}, "to": None, "size": None, "radius": 1, "turn": None, "points": None, "formula": None, "color": "#c9d3d8", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None},
+                    {"name": "Hydrogen", "note": None, "kind": "sphere", "at": {"x": -2.27, "y": 0, "z": -1.76}, "to": None, "size": None, "radius": 1, "turn": None, "points": None, "formula": None, "color": "#c9d3d8", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None},
+                    {"name": None, "note": None, "kind": "cylinder", "at": {"x": 0, "y": 0, "z": 0}, "to": {"x": 2.27, "y": 0, "z": -1.76}, "size": None, "radius": 0.35, "turn": None, "points": None, "formula": None, "color": "muted", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None},
+                    {"name": None, "note": None, "kind": "cylinder", "at": {"x": 0, "y": 0, "z": 0}, "to": {"x": -2.27, "y": 0, "z": -1.76}, "size": None, "radius": 0.35, "turn": None, "points": None, "formula": None, "color": "muted", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None}]},
     "math": {"component": "math", "latex": r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"},
     WIDGET: {"component": WIDGET, "title": "Loan EMI calculator", "html": (
         "<style>.in{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}"
@@ -238,6 +259,8 @@ CLASSIFY_SYSTEM = (
     "funnel: how many are left after each step. sankey: amounts flowing from some places to others. treemap: parts within parts. "
     "box_plot: how values are spread in each group. candlestick: open, high, low and close prices. table: comparisons or lists. "
     "diagram: steps, flows, structures, states, schedules, mind maps. timeline: what happened when. map: places, routes, areas. math: formulas. "
+    "network: who or what is linked to whom, when it is no flow of steps. photos: what a real thing looks like. video: something best seen moving for real. "
+    "sound: what something sounds like, notes and tones. scene3d: solids, molecules, orbits, vectors and surfaces z = f(x, y) in 3D. "
     "plot: the graph of a function. geometry: points, lines, triangles and circles. drawing: what a thing looks like, with its parts named. "
     "animation: how something moves, step by step. code: code to read. "
     "widget: something the user should interact with, such as a calculator or simulator."

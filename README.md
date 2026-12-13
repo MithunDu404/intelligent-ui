@@ -29,10 +29,14 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | Pictures | Drawings with their parts named, and animations that go step by step, with play, pause and a slider |
 | Maths | Graphs of functions with sliders, tangents and areas, and geometry figures you can drag |
 | Timelines | From minutes to billions of years, with lanes and things that lasted |
+| Photos, video, sound | Free photos and recordings found by name, with who made them; videos from YouTube or Wikimedia; notes and chords the page plays itself |
+| Networks | Who or what is linked to whom, with groups, labels and arrows |
+| 3D | Solids, molecules, orbits, vectors and surfaces to turn around |
 | The rest | Tables, formulas, code with coloured words and notes, and small interactive widgets |
 
 ![Some of the visuals](docs/screenshots/visuals.png)
 ![Drawings, animation, graphs, geometry and timelines](docs/screenshots/visuals-2.png)
+![Photos, sound, networks and 3D](docs/screenshots/visuals-3.png)
 
 What comes next is in [docs/visuals-plan.md](docs/visuals-plan.md).
 
@@ -46,6 +50,7 @@ What comes next is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `server/app/spec_writer.py` | Writes the spec. `OpenRouterSpecWriter` calls any OpenRouter model with structured outputs so every chunk is a prefix of valid JSON (and falls back to plain JSON mode for models without it); `demo_write_spec` streams canned specs with no key. Also an LLM classifier for text the rules can't place. |
 | `server/app/guides.py` | What the model is told about writing one kind of visual, with an example for each type of diagram. Only the guide for that kind is sent. |
 | `server/app/lookups.py`, `geo.py` | What a visual needs from outside: the model writes place names, the server finds the places and the road between them. |
+| `server/app/media.py` | The same for photos, sounds and videos: the model writes what to look for, never an address. `/api/media` hands the files on from a short list of hosts, so the page never talks to them itself. |
 | `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
 | `server/app/model_settings.py`, `settings_api.py` | Which OpenRouter model writes the visuals and which one you talk to, our recommended picks, and the `/api/settings` and `/api/models` endpoints behind the Settings page. |
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
@@ -79,6 +84,9 @@ What comes next is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `components/Stage.tsx`, `picture.ts`, `scene.ts` | Drawings and animations. The model writes each part as SVG, which is cleaned and only ever shown as an image, where nothing in it can run. The app writes the names around it. An animation is worked out for any moment from its steps. |
 | `web/src/formula.ts`, `components/PlotView.tsx`, `GeometryView.tsx` | Graphs and geometry on a shared plane (`Plane.tsx`, `plane-math.ts`). Formulas are read by a small parser and never run as code. |
 | `web/src/when.ts`, `components/TimelineView.tsx`, `timeline-layout.ts` | Reading dates of any age, and placing events so that none covers another. |
+| `components/PhotosView.tsx`, `VideoView.tsx`, `SoundView.tsx`, `sound.ts`, `web/src/playing.ts` | Photos with their credits, a player that asks nothing of YouTube until you press play, and tones worked out in the page. One clip plays at a time, and the microphone is off while it does. |
+| `components/NetworkView.tsx`, `network-layout.ts` | Networks, laid out so that no name covers another. |
+| `components/Scene3DView.tsx`, `solids.ts`, `engine.ts` | 3D with three.js. All views share one drawing engine, because a page may only have a few. |
 | `web/src/CodeBlock.tsx`, `highlight.ts`, `components/CodeView.tsx` | Code in a reply and as a visual, coloured with Shiki. Only the language shown is loaded. |
 
 ## Run it
@@ -197,6 +205,9 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 | `VOICE_AGENT_BUDGET_USD` | no limit | Stop the conversation after this much OpenRouter spend since the server started. Visuals are not counted. |
 | `VOICE_AGENT_TTS_CHAR_LIMIT` | no limit | Stop speaking after this many characters since the server started. |
 | `GEOCODER_URL`, `ROUTING_URL` | OpenStreetMap's free services | Where place names are looked up (Nominatim) and roads are found (OSRM). |
+| `YOUTUBE_API_KEY` | unset | Finds videos on YouTube (YouTube Data API v3, free, about 100 searches a day). Can be added in Settings. |
+| `WIKIMEDIA_CONTACT` | unset | Not a key: an email address, website or `User:Name`, which Wikimedia asks every program for. With it, videos can come from Wikimedia Commons. Can be added in Settings. |
+| `OPENVERSE_URL`, `COMMONS_URL`, `YOUTUBE_SEARCH_URL` | the real services | Where photos, sounds and videos are looked up. |
 | `LOOKUP_USER_AGENT` | `IntelligentUI/0.1` | The app name these services see. |
 | `TTS_PROVIDER` | `cartesia` | Old voice bot only: its text-to-speech: `cartesia` or `sarvam`. |
 | `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID` | unset | Needed when `TTS_PROVIDER=cartesia`. |
@@ -210,11 +221,11 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 182 tests
-cd web && npm run build && npm test       # type check + 126 tests
+cd server && python -m pytest -q          # 236 tests
+cd web && npm run build && npm test       # type check + 138 tests
 ```
 
-What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
+What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, found photos and sounds (only free ones, only from known places, with the address checked), notes and tones, network layout, 3D shapes and orbits, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
 
 `web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`. With Playwright's Chromium 1255 on Windows the browser itself crashes before the test finishes (the older code crashes it too); the same attack run from a page served by the app was blocked in every way.
 

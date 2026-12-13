@@ -1,4 +1,4 @@
-import { columnsOf, countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, isGridded, isOther, keepOther, partsOfOther, sheetOf } from "./kinds.ts";
+import { columnsOf, countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, isGridded, isOther, keepOther, nodesOf, partsOfOther, sheetOf, solidNames } from "./kinds.ts";
 import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
@@ -38,6 +38,11 @@ export function partsOf(spec: AnySpec): Part[] {
     case "plot": return [...curveNames(spec).map((name, i) => ({ name, detail: spec.curves[i].label ? spec.curves[i].formula : undefined })), ...markNames(spec).map((name) => ({ name }))];
     case "geometry": return [...spec.points.map((p) => ({ name: p.name })), ...shapeNames(spec).map((name) => ({ name }))];
     case "drawing": case "animation": return pictureNames(spec).flatMap((name, i) => (name ? [{ name, detail: spec.parts[i].note ?? undefined }] : []));
+    case "photos": { const names = uniqueNames(spec.photos.map((p) => p.query)); return spec.photos.map((p, i) => ({ name: names[i], detail: p.caption })); }
+    case "sound": { const names = uniqueNames((spec.tones ?? []).map((t) => t.note ?? (t.hz ? `${t.hz} Hz` : "Noise"))); return (spec.tones ?? []).map((t, i) => ({ name: names[i], detail: `at ${formatNumber(t.start)} s` })); }
+    case "network": return nodesOf(spec).map((n) => ({ name: n.name, detail: n.note ?? n.group ?? undefined }));
+    case "scene3d": return solidNames(spec).flatMap((name, i) => (name ? [{ name, detail: spec.solids[i].note ?? undefined }] : []));
+    case "video": return [];
     default: return partsOfOther(spec);
   }
 }
@@ -57,7 +62,7 @@ function crossed(spec: AnySpec): [string[], string[]] | null {
 export function canNarrow(spec: AnySpec, names: string[]): boolean {
   const pair = crossed(spec);
   if (pair) return pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length);
-  return (isChart(spec) || spec.component === "table" || spec.component === "map") && names.length < partsOf(spec).length;
+  return (isChart(spec) || spec.component === "table" || spec.component === "map" || spec.component === "network") && names.length < partsOf(spec).length;
 }
 
 /** The parts a person or the model named, however they wrote them. */
@@ -82,7 +87,13 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
   let left = 0;
   if (spec.component === "bar_chart") { const bars = spec.bars.filter((_, i) => has(parts[i])); left = bars.length; out = { ...spec, bars }; }
   else if (spec.component === "map") { const markers = spec.markers.filter((_, i) => has(parts[i])); left = markers.length; out = { ...spec, markers }; }
-  else if (spec.component === "line_chart") {
+  else if (spec.component === "network") {
+    const near = new Set(keep ? spec.links.flatMap((l) => (names.includes(l.source) ? [l.target] : names.includes(l.target) ? [l.source] : [])) : []);   // only these, with who they are linked to
+    const nodes = nodesOf(spec).filter((n) => has(n.name) || near.has(n.name));
+    const stay = new Set(nodes.map((n) => n.name));
+    left = nodes.length;
+    out = { ...spec, nodes, links: spec.links.filter((l) => stay.has(l.source) && stay.has(l.target) && (!keep || names.includes(l.source) || names.includes(l.target))) };
+  } else if (spec.component === "line_chart") {
     const series = spec.series.some((s) => names.includes(s.name))
       ? spec.series.filter((s) => has(s.name))
       : spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(p.x)) }));
@@ -96,7 +107,7 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
       out = { ...spec, columns: spec.columns.filter((_, i) => stay[i]), rows: spec.rows.map((r) => r.filter((_, i) => stay[i])) };
     } else { const rows = spec.rows.filter((_, i) => has(parts[i])); left = rows.length; out = { ...spec, rows }; }
   } else if (isOther(spec)) ({ spec: out, left } = keepOther(spec, names, has));
-  else throw new Error("Only charts, tables and maps can do that. Use show_visual with replaces instead.");
+  else throw new Error("Only charts, tables, maps and networks can do that. Use show_visual with replaces instead.");
   if (!left) throw new Error("That would leave nothing to show.");
   return out;
 }
@@ -163,7 +174,7 @@ export function change(spec: AnySpec, kind: Change, names: string[] = [], title 
     case "only": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, true), what: `Only ${listed(hit.map(written(spec)))}` }; }
     case "leave_out": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, false), what: `Without ${listed(hit.map(written(spec)))}` }; }
     case "highlight": {
-      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map") throw new Error("Only charts, tables and maps can highlight a part.");
+      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map" && spec.component !== "network") throw new Error("Only charts, tables, maps and networks can highlight a part.");
       const hit = find(spec, names);
       return { spec, marked: hit, what: `${listed(hit.map(written(spec)))} highlighted` };
     }

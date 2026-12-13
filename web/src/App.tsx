@@ -25,6 +25,7 @@ import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client
 import { Toast } from "./Toast.tsx";
 import { ThemeContext, useThemePref } from "./theme.ts";
 import { partName } from "./kinds.ts";
+import { onPlaying } from "./playing.ts";
 import { TurnView, type Beside, type Doing } from "./Turn.tsx";
 import { useDialog } from "./use-dialog.ts";
 import { useScroll, visualsInView } from "./use-scroll.ts";
@@ -528,6 +529,13 @@ export function App() {
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
+
+  const quietForClip = useRef(false);
+  useEffect(() => onPlaying((playing) => {
+    const a = agentNow.current!;
+    if (playing && a.on && !a.muted) { quietForClip.current = true; a.setMuted(true); }
+    if (!playing && quietForClip.current) { quietForClip.current = false; if (a.on && !a.paused) a.setMuted(false); }
+  }), []);
 
   // The microphone never listens to a page nobody is looking at. An answer being spoken is allowed to finish.
   useEffect(() => {

@@ -49,5 +49,10 @@ export const COMPONENT_META: Record<string, { label: string }> = {
   geometry: { label: "Geometry figure" },
   drawing: { label: "Drawing" },
   animation: { label: "Animation" },
+  photos: { label: "Photos" },
+  video: { label: "Video" },
+  sound: { label: "Sound" },
+  network: { label: "Network" },
+  scene3d: { label: "3D view" },
   widget: { label: "Interactive widget" },
 };

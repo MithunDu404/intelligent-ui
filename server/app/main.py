@@ -9,11 +9,13 @@ load_dotenv()
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from app.api import app  # noqa: E402
+from app.media import router as media_router  # noqa: E402
 from app.settings_api import router as settings_router  # noqa: E402
 from app.text_api import router  # noqa: E402
 from app.voice_api import router as voice_router  # noqa: E402
 
 app.include_router(router)
+app.include_router(media_router)
 app.include_router(settings_router)
 app.include_router(voice_router)
 

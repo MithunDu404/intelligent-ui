@@ -456,6 +456,177 @@
       "title": "Flow",
       "type": "object"
     },
+    "Found": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FoundFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Problem"
+        }
+      },
+      "required": [
+        "files",
+        "problem"
+      ],
+      "title": "Found",
+      "type": "object"
+    },
+    "FoundFile": {
+      "additionalProperties": false,
+      "description": "A photo, video or sound that may be shown freely, found by server/app/media.py.",
+      "properties": {
+        "src": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Src"
+        },
+        "poster": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Poster"
+        },
+        "youtube": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Youtube"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Author"
+        },
+        "licence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Licence"
+        },
+        "licence_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Licence Url"
+        },
+        "page": {
+          "title": "Page",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Height"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seconds"
+        }
+      },
+      "required": [
+        "src",
+        "poster",
+        "youtube",
+        "title",
+        "author",
+        "licence",
+        "licence_url",
+        "page",
+        "width",
+        "height",
+        "seconds"
+      ],
+      "title": "FoundFile",
+      "type": "object"
+    },
     "FoundRoute": {
       "additionalProperties": false,
       "description": "The road between the stops, from a routing service.",
@@ -912,6 +1083,49 @@
       "title": "LineChart",
       "type": "object"
     },
+    "Link": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "label",
+        "weight"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
     "MapArea": {
       "additionalProperties": false,
       "properties": {
@@ -1233,6 +1447,154 @@
         "seconds"
       ],
       "title": "Move",
+      "type": "object"
+    },
+    "Network": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "network",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "directed": {
+          "title": "Directed",
+          "type": "boolean"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "title": "Links",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "directed",
+        "nodes",
+        "links"
+      ],
+      "title": "Network",
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Group"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Size"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "name",
+        "group",
+        "size",
+        "note"
+      ],
+      "title": "Node",
+      "type": "object"
+    },
+    "Photo": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "caption": {
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "caption"
+      ],
+      "title": "Photo",
+      "type": "object"
+    },
+    "Photos": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "photos",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "photos": {
+          "items": {
+            "$ref": "#/$defs/Photo"
+          },
+          "title": "Photos",
+          "type": "array"
+        },
+        "found": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Found"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "photos"
+      ],
+      "title": "Photos",
       "type": "object"
     },
     "Picture": {
@@ -1597,6 +1959,30 @@
       "title": "Point",
       "type": "object"
     },
+    "Point3": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "title": "Point3",
+      "type": "object"
+    },
     "RadarAxis": {
       "additionalProperties": false,
       "properties": {
@@ -1892,6 +2278,55 @@
       "title": "Scene",
       "type": "object"
     },
+    "Scene3D": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "scene3d",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "alt": {
+          "title": "Alt",
+          "type": "string"
+        },
+        "axes": {
+          "title": "Axes",
+          "type": "boolean"
+        },
+        "solids": {
+          "items": {
+            "$ref": "#/$defs/Solid"
+          },
+          "title": "Solids",
+          "type": "array"
+        },
+        "view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "alt",
+        "axes",
+        "solids",
+        "view"
+      ],
+      "title": "Scene3D",
+      "type": "object"
+    },
     "SceneStep": {
       "additionalProperties": false,
       "properties": {
@@ -1980,6 +2415,256 @@
         "value"
       ],
       "title": "Slider",
+      "type": "object"
+    },
+    "Solid": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        },
+        "kind": {
+          "enum": [
+            "sphere",
+            "box",
+            "cylinder",
+            "cone",
+            "pyramid",
+            "ring",
+            "disc",
+            "arrow",
+            "line",
+            "points",
+            "hull",
+            "surface"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/Point3"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Radius"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "points": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Point3"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Points"
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Formula"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "opacity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Opacity"
+        },
+        "around": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Around"
+        },
+        "around_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Around Seconds"
+        },
+        "spin_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Spin Seconds"
+        }
+      },
+      "required": [
+        "name",
+        "note",
+        "kind",
+        "at",
+        "to",
+        "size",
+        "radius",
+        "turn",
+        "points",
+        "formula",
+        "color",
+        "opacity",
+        "around",
+        "around_seconds",
+        "spin_seconds"
+      ],
+      "title": "Solid",
+      "type": "object"
+    },
+    "Sound": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "sound",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Query"
+        },
+        "tones": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Tone"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tones"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Caption"
+        },
+        "found": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Found"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "query",
+        "tones",
+        "caption"
+      ],
+      "title": "Sound",
       "type": "object"
     },
     "Table": {
@@ -2104,6 +2789,66 @@
       "title": "Timeline",
       "type": "object"
     },
+    "Tone": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        },
+        "hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hz"
+        },
+        "wave": {
+          "enum": [
+            "sine",
+            "triangle",
+            "square",
+            "sawtooth",
+            "noise"
+          ],
+          "title": "Wave",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        },
+        "volume": {
+          "title": "Volume",
+          "type": "number"
+        }
+      },
+      "required": [
+        "note",
+        "hz",
+        "wave",
+        "start",
+        "seconds",
+        "volume"
+      ],
+      "title": "Tone",
+      "type": "object"
+    },
     "TreeItem": {
       "additionalProperties": false,
       "properties": {
@@ -2181,6 +2926,65 @@
       ],
       "title": "Treemap",
       "type": "object"
+    },
+    "Video": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "video",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Caption"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start"
+        },
+        "found": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Found"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "query",
+        "caption",
+        "start"
+      ],
+      "title": "Video",
+      "type": "object"
     }
   },
   "anyOf": [
@@ -2249,6 +3053,21 @@
     },
     {
       "$ref": "#/$defs/Scene"
+    },
+    {
+      "$ref": "#/$defs/Photos"
+    },
+    {
+      "$ref": "#/$defs/Video"
+    },
+    {
+      "$ref": "#/$defs/Sound"
+    },
+    {
+      "$ref": "#/$defs/Network"
+    },
+    {
+      "$ref": "#/$defs/Scene3D"
     }
   ]
 }
