@@ -27,8 +27,12 @@ SARVAM_URL = "https://api.sarvam.ai"
 SHAPE = re.compile(r"^[\x21-\x7e]{12,400}$")
 CONTACT = re.compile(r"^([^\s@()]+@[^\s@()]+\.\w{2,}|https?://[^\s()]{4,}|User:[^\s()]+)$")
 
+_cache: tuple[tuple[str, int, int], dict[str, str]] | None = None
+
 
 def looks_right(name: str, key: str) -> bool:
+    if not all(0x21 <= ord(c) <= 0x7e for c in key):
+        return False
     return bool((CONTACT if name == "wikimedia" else SHAPE).match(key))
 
 
@@ -37,12 +41,22 @@ def keys_path() -> pathlib.Path:
 
 
 def load() -> dict[str, str]:
+    global _cache
+    path = keys_path()
     try:
-        saved = json.loads(keys_path().read_text())
-        return {n: k for n, k in saved.items() if n in ENV and isinstance(k, str) and k}
+        st = path.stat()
+        sig = (str(path), st.st_mtime_ns, st.st_size)
+        if _cache is not None and _cache[0] == sig:
+            return _cache[1]
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        out = {n: k for n, k in saved.items() if n in ENV and isinstance(k, str) and k}
+        _cache = (sig, out)
+        return out
     except FileNotFoundError:
+        _cache = None
         return {}
     except (OSError, ValueError, AttributeError) as e:
+        _cache = None
         logger.error(f"keys.json can't be read, so the keys in it are not used: {type(e).__name__}")
         return {}
 
@@ -53,6 +67,8 @@ def get(name: str) -> str | None:
 
 def save(name: str, key: str | None) -> None:
     """Keeps a key, or forgets it when there is none."""
+    global _cache
+    _cache = None
     kept = {n: k for n, k in load().items() if n != name} | ({name: key} if key else {})
     if kept:
         ms.write_file(keys_path(), json.dumps(kept, indent=2))
@@ -86,4 +102,4 @@ async def refused(name: str, key: str, http: httpx.AsyncClient) -> bool:
         r = await http.post(f"{SARVAM_URL}/text-to-speech", json={}, headers={"api-subscription-key": key})
     if r.status_code >= 500:
         r.raise_for_status()
-    return r.status_code in (401, 403)
+    return r.status_code in ((400, 401, 403, 429) if name == "wikimedia" else (401, 403))

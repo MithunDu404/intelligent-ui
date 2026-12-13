@@ -46,10 +46,21 @@ function read() {
 let earth: ReturnType<typeof read> | undefined;
 export const getEarth = () => (earth ??= read());
 
+const ALIASES: Record<string, string> = {
+  "united states of america": "USA", us: "USA", "u.s.": "USA", "u.s.a.": "USA",
+  uk: "GBR", "great britain": "GBR", "south korea": "KOR", "north korea": "PRK",
+  "dr congo": "COD", drc: "COD", "congo-kinshasa": "COD", "congo-brazzaville": "COG",
+  "türkiye": "TUR", turkiye: "TUR", "czech republic": "CZE", "ivory coast": "CIV",
+  "cote d'ivoire": "CIV", swaziland: "SWZ", burma: "MMR", "east timor": "TLS",
+  "cape verde": "CPV", "vatican city": "VAT", "holy see": "VAT", macau: "MAC",
+  xkx: "KOS", kosovo: "KOS",
+};
+
 export function findCountry({ code, name }: { code: string; name: string }): Country | undefined {
   const [c, n] = [code.trim().toUpperCase(), name.trim().toLowerCase()];
   const all = getEarth().countries;
-  return all.find((x) => x.id === c) ?? all.find((x) => x.two === c) ?? all.find((x) => x.name.toLowerCase() === n);
+  const alias = ALIASES[c.toLowerCase()] ?? ALIASES[n];
+  return all.find((x) => x.id === c) ?? all.find((x) => x.two === c) ?? all.find((x) => x.name.toLowerCase() === n) ?? (alias ? all.find((x) => x.id === alias) : undefined);
 }
 
 /** Which country a spot is in. */
@@ -83,20 +94,67 @@ export function spotAt(f: Facing, x: number, y: number): Eye | null {
   return toEye([0, 1, 2].map((i) => f.right[i] * x + f.up[i] * y + f.out[i] * d) as Vec);
 }
 
-/** The shortest way between two spots, lifted off the ground in the middle. */
-export function arcOver(from: Eye, to: Eye): Vec[] {
+/** The shortest way between two spots, lifted off the ground in the middle unless on the ground. */
+export function arcOver(from: Eye, to: Eye, look?: string | null, bend = 0): Vec[] {
   const [a, b] = [toVec(from), toVec(to)];
   const angle = Math.acos(Math.min(1, Math.max(-1, dot(a, b))));
   if (angle < 1e-4) return [];
   const turn = cross(a, b);
   const axis = Math.hypot(...turn) > 1e-6 ? unit(turn) : unit(cross(a, Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
   const side = cross(axis, a);
-  const lift = 0.02 + 0.13 * (angle / Math.PI);
+  const lift = look === "ground" ? 0 : 0.02 + 0.13 * (angle / Math.PI);
   return Array.from({ length: ARC + 1 }, (_, i): Vec => {
     const t = i / ARC;
-    const [c, s, high] = [Math.cos(t * angle), Math.sin(t * angle), 1 + lift * 4 * t * (1 - t)];
-    return [0, 1, 2].map((k) => (a[k] * c + side[k] * s) * high) as Vec;
+    const [c, s, d] = [Math.cos(t * angle), Math.sin(t * angle), bend * Math.sin(t * Math.PI)];
+    const high = (1 + lift * 4 * t * (1 - t)) / Math.hypot(1, d);
+    return [0, 1, 2].map((k) => (a[k] * c + side[k] * s + axis[k] * d) * high) as Vec;
   });
+}
+
+export const segDist = (x: number, y: number, x1: number, y1: number, x2: number, y2: number) => {
+  const [dx, dy] = [x2 - x1, y2 - y1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2)) : 0;
+  return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+};
+
+const apartRad = (a: number, b: number) => ((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+export function traceRing(
+  out: { moveTo: (x: number, y: number) => void; lineTo: (x: number, y: number) => void; arc: (x: number, y: number, r: number, a0: number, a1: number, ccw: boolean) => void; closePath: () => void },
+  ring: number[], px: Float32Array, py: Float32Array, pz: Float32Array, cx: number, cy: number, R: number,
+) {
+  const first = ring.findIndex((i) => pz[i] >= 0);
+  if (first < 0) return false;
+  const edge = (a: number, b: number) => {
+    const t = pz[a] / (pz[a] - pz[b]);
+    return Math.atan2(py[a] + t * (py[b] - py[a]), px[a] + t * (px[b] - px[a]));
+  };
+  let [prev, exit, back, dTheta] = [ring[first], 0, 0, 0];
+  out.moveTo(cx + px[prev] * R, cy - py[prev] * R);
+  for (let k = 1; k <= ring.length; k++) {
+    const cur = ring[(first + k) % ring.length];
+    if (pz[prev] >= 0 && pz[cur] >= 0) {
+      out.lineTo(cx + px[cur] * R, cy - py[cur] * R);
+    } else if (pz[prev] >= 0 && pz[cur] < 0) {
+      exit = edge(prev, cur);
+      out.lineTo(cx + Math.cos(exit) * R, cy - Math.sin(exit) * R);
+      const a = Math.atan2(py[cur], px[cur]);
+      dTheta = apartRad(a, exit);
+      back = a;
+    } else if (pz[prev] < 0 && pz[cur] < 0) {
+      const a = Math.atan2(py[cur], px[cur]);
+      dTheta += apartRad(a, back);
+      back = a;
+    } else {
+      const enter = edge(prev, cur);
+      dTheta += apartRad(enter, back);
+      out.arc(cx, cy, R, -exit, -enter, dTheta > 0);
+      out.lineTo(cx + px[cur] * R, cy - py[cur] * R);
+    }
+    prev = cur;
+  }
+  out.closePath();
+  return true;
 }
 /** The middle of some spots. Null when they lie all around the globe. */
 export function middleOf(spots: Eye[]): Eye | null {
@@ -106,7 +164,7 @@ export function middleOf(spots: Eye[]): Eye | null {
 
 export interface Shown {
   places: { name: string; at: Eye; value: number | null; note: string | null }[];
-  arcs: { name: string; from: number; to: number; label: string | null }[];
+  arcs: { name: string; from: number; to: number; label: string | null; look: string | null }[];
   countries: { name: string; country: Country; value: number | null; note: string | null }[];
   lost: string[];
 }
@@ -124,7 +182,7 @@ export function readGlobe(spec: Globe): Shown {
     arcs: spec.arcs.flatMap((a, i) => {
       const [from, to] = [find(a.source), find(a.target)];
       if (from < 0 || to < 0 || from === to) { lost.push(`${a.source}${FLOW}${a.target}`); return []; }
-      return [{ name: names.arcs[i], from, to, label: a.label }];
+      return [{ name: names.arcs[i], from, to, label: a.label, look: a.look ?? null }];
     }),
     countries: spec.countries.flatMap((c, i) => {
       const country = findCountry(c);

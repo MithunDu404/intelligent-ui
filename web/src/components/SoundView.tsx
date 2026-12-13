@@ -12,41 +12,47 @@ import { usePlayer } from "./use-player.tsx";
 const BAR = 4;            // px from one line of the sound to the next
 const HIGH = 96;
 const NOTE = 26;
-const DRAWN = 150;        // seconds: a longer recording plays, but its shape is not worked out
+const DRAWN = 300;        // seconds: a longer recording plays, but its shape is not worked out
 const TURNS = 4;          // how many waves of a single tone are drawn
 
 /** A sound: a recording the server found, or tones the page makes itself. It never plays until it is asked to. */
 export default function SoundView({ spec, streaming }: { spec: Sound; streaming: boolean }) {
   const { ref, width } = useWidth();
   const { picked, toggle } = usePicking();
-  const file = spec.found?.files[0] ?? null;
   const tones = useMemo(() => (streaming ? [] : tonesOf(spec)), [spec, streaming]);
+  const file = (!tones.length && spec.found?.files[0]) || null;   // with tones of its own, that is what is heard
   const src = ours(file?.src);
   if (!streaming && !tones.length && !src) throw new CannotDraw(spec.found?.problem ?? (spec.query ? "no free recording of it was found" : "it has no tones"));
 
   const [url, setUrl] = useState<string>();
   const [samples, setSamples] = useState<Float32Array | null>(null);
   const [problem, setProblem] = useState("");
-  const length = tones.length ? lengthOf(tones) : file?.seconds ?? 0;
+  const known = tones.length ? lengthOf(tones) : file?.seconds ?? 0;
 
   useEffect(() => {
-    let [gone, made] = [false, ""];
-    if (!tones.length) setUrl(src);
-    if (tones.length) { const s = mix(tones); setSamples(s); made = URL.createObjectURL(asWav(s)); setUrl(made); } else if (src && length > 0 && length <= DRAWN) {
+    const gone = new AbortController();
+    let made = "";
+    const play = (sound: Blob) => setUrl(made = URL.createObjectURL(sound));
+    setSamples(null); setProblem(""); setUrl(tones.length ? undefined : src);
+    if (tones.length) { const s = mix(tones); setSamples(s); play(asWav(s)); } else if (src && known > 0 && known <= DRAWN) {
       void (async () => {
         try {
-          const res = await fetch(src);
+          const res = await fetch(src, { signal: gone.signal });
           if (!res.ok) throw new Error(`it answered ${res.status}`);
-          const sound = await new OfflineAudioContext(1, 1, 22_050).decodeAudioData(await res.arrayBuffer());
-          if (!gone) setSamples(sound.getChannelData(0));
-        } catch (e) { if (!gone) setProblem((e as Error).message); }
+          const sound = await res.blob();
+          if (gone.signal.aborted) return;
+          const a = player.audio.current;
+          if (a?.paused && a.currentTime === 0) play(sound);   // or it would be fetched again. One that was started early goes on as it is
+          const heard = await new OfflineAudioContext(1, 1, 22_050).decodeAudioData(await sound.arrayBuffer());
+          if (!gone.signal.aborted) setSamples(heard.getChannelData(0));
+        } catch (e) { if (!gone.signal.aborted) setProblem((e as Error).message); }
       })();
     }
-    return () => { gone = true; if (made) URL.revokeObjectURL(made); };
-  }, [tones, src, length]);
+    return () => { gone.abort(); if (made) URL.revokeObjectURL(made); };
+  }, [tones, src, known]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const player = usePlayer(url, length);
-  const { at, playing, seek } = player;
+  const player = usePlayer(url, known, tones.map((t) => t.start).sort((a, b) => a - b));
+  const { at, length, playing, seek } = player;
 
   const pitches = [...new Set(tones.map((t) => t.hz))].sort((a, b) => (b ?? 0) - (a ?? 0));
   const single = tones.length > 0 && pitches.length === 1 && pitches[0] !== null;
@@ -56,7 +62,7 @@ export default function SoundView({ spec, streaming }: { spec: Sound; streaming:
   const x = (seconds: number) => left + (length ? (seconds / length) * (width - left) : 0);
   const loud = useMemo(() => (samples && width > 0 && !tones.length ? loudness(samples, Math.floor(width / BAR)) : []), [samples, width, tones]);
   const names = partsOf(spec).map((p) => p.name);
-  const press = (e: MouseEvent<SVGSVGElement>) => seek(((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / (width - left)) * length);
+  const press = (e: MouseEvent<SVGSVGElement>) => width > left && seek(((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / (width - left)) * length);
   const wave = single && width > 0 ? Array.from({ length: Math.round(width / 2) + 1 }, (_, i) => `${i * 2},${(HIGH / 2 - waveAt(tones[0].wave, (i * 2 * TURNS) / width) * HIGH * 0.4).toFixed(1)}`).join(" ") : "";
   return (
     <div className="sound" role="group" aria-label={spec.title}>
@@ -73,7 +79,7 @@ export default function SoundView({ spec, streaming }: { spec: Sound; streaming:
               return <rect key={i} className={`sound-note${now ? " sound-now" : ""}${picked.includes(names[i]) ? " sound-on" : ""}`} x={x(t.start) + 1} y={4 + pitches.indexOf(t.hz) * NOTE + 4} width={Math.max(3, x(t.start + t.seconds) - x(t.start) - 2)} height={NOTE - 8} rx={4}
                 onClick={(e) => { if (toggle) { e.stopPropagation(); toggle(names[i], e.shiftKey); } }} />;
             })}
-            {!single && length > 0 && (tones.length > 0 || loud.length > 0) && <line className="sound-here" x1={x(at)} x2={x(at)} y1={0} y2={height} />}
+            {!single && length > 0 && <line className="sound-here" x1={x(at)} x2={x(at)} y1={0} y2={height} />}
           </svg>
         )}
       </div>

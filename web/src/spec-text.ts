@@ -1,5 +1,5 @@
 import { isChart, leavesOf, sheetOf, tableOfOther, type Chart } from "./kinds.ts";
-import type { BarChart, LineChart, Table, VisualSpec, PicturePart } from "./visual-spec.gen.ts";
+import type { BarChart, FoundFile, LineChart, Table, VisualSpec, PicturePart } from "./visual-spec.gen.ts";
 import { readWhen } from "./when.ts";
 
 export type AnySpec = VisualSpec | { component: "widget"; title: string; html: string };
@@ -109,8 +109,10 @@ export function sortRows(rows: string[][], column: number, numeric: boolean, dow
   });
 }
 
-const tsv = (t: Table) => [t.columns.map((c) => c.label), ...t.rows]
-  .map((r) => r.map((cell) => cell.replace(/\s+/g, " ")).join("\t")).join("\n");
+const rowsText = (rows: (string | number | null | undefined)[][]) => rows.map((r) => r.map((cell) => String(cell ?? "").replace(/\s+/g, " ")).join("\t")).join("\n");
+const tsv = (t: Table) => rowsText([t.columns.map((c) => c.label), ...t.rows]);
+/** Where a found file is and who made it, which the free licences ask for. */
+const credit = (file: FoundFile | null | undefined) => file && [file.page, [file.author, file.licence].filter(Boolean).join(", ")].filter(Boolean).join(" ");
 
 const named = (parts: Pick<PicturePart, "name" | "note">[]) => parts.filter((p) => p.name).map((p) => (p.note ? `${p.name}: ${p.note}` : p.name!));
 
@@ -128,16 +130,16 @@ export function copyText(spec: AnySpec): string {
     case "geometry": return [...spec.points.map((p) => `${p.name} (${p.x}, ${p.y})`), ...(spec.note ? [spec.note] : [])].join("\n");
     case "drawing": return [spec.title, ...named(spec.parts)].join("\n");
     case "animation": return [spec.title, ...spec.steps.map((s, i) => `${i + 1}. ${s.caption}`)].join("\n");
-    case "map": return ["Name\tLatitude\tLongitude", ...[...spec.markers, ...(spec.found?.stops ?? [])].map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
+    case "map": return rowsText([["Name", "Latitude", "Longitude"], ...[...spec.markers, ...(spec.found?.stops ?? [])].map((m) => [m.name, m.lat, m.lon])]);
     case "code": return spec.lines.join("\n");
-    case "photos": return [spec.title, ...spec.photos.map((p, i) => [p.caption, spec.found?.files[i]?.page].filter(Boolean).join(" "))].join("\n");
-    case "video": return [spec.title, spec.caption, spec.found?.files[0]?.page].filter(Boolean).join("\n");
-    case "sound": return [spec.title, spec.caption, spec.found?.files[0]?.page, ...(spec.tones ?? []).map((t) => `${t.note ?? (t.hz ? `${t.hz} Hz` : "Noise")}, from ${t.start} s for ${t.seconds} s`)].filter(Boolean).join("\n");
-    case "network": return ["From\tTo\tLink", ...spec.links.map((l) => [l.source, l.target, l.label ?? ""].join("\t"))].join("\n");
+    case "photos": return [spec.title, ...spec.photos.map((p, i) => [p.caption, credit(spec.found?.files[i])].filter(Boolean).join(" "))].join("\n");
+    case "video": return [spec.title, spec.caption, credit(spec.found?.files[0])].filter(Boolean).join("\n");
+    case "sound": return [spec.title, spec.caption, !spec.tones?.length && credit(spec.found?.files[0]), ...(spec.tones ?? []).map((t) => `${t.note ?? (t.hz ? `${t.hz} Hz` : "Noise")}, from ${t.start} s for ${t.seconds} s`)].filter(Boolean).join("\n");
+    case "network": return rowsText([["From", "To", "Link"], ...spec.links.map((l) => [l.source, l.target, l.label]), ...spec.nodes.filter((n) => !spec.links.some((l) => l.source === n.name || l.target === n.name)).map((n) => [n.name, "", ""])]);
     case "scene3d": return [spec.title, spec.alt, ...named(spec.solids)].join("\n");
-    case "globe": return [["Name", "Latitude", "Longitude", spec.unit ?? "Value", "Note"], ...spec.places.map((p) => [p.name, p.lat, p.lon, p.value, p.note]), ...spec.countries.map((c) => [c.name, "", "", c.value, c.note]),
-      ...spec.arcs.map((a) => [`${a.source} → ${a.target}`, "", "", "", a.label])].map((r) => r.map((cell) => cell ?? "").join("\t")).join("\n");
-    case "molecule": return [spec.title, spec.caption, spec.found?.name, spec.found?.formula, spec.found?.systematic, spec.found?.page].filter(Boolean).join("\n");
+    case "globe": return rowsText([["Name", "Code", "Latitude", "Longitude", spec.unit ?? "Value", "Note"], ...spec.places.map((p) => [p.name, "", p.lat, p.lon, p.value, p.note]), ...spec.countries.map((c) => [c.name, c.code, "", "", c.value, c.note]),
+      ...spec.arcs.map((a) => [`${a.source} → ${a.target}`, "", "", "", "", a.label])]);
+    case "molecule": return [spec.title, spec.caption, spec.found?.name, spec.found?.formula, spec.found?.systematic, ...(spec.found?.parts ?? []).map((p) => `${p.name}: ${p.note}`), spec.found?.page].filter(Boolean).join("\n");
     case "score": return spec.abc;
     case "widget": return spec.html;
   }

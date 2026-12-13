@@ -46,7 +46,7 @@ function lineOf(points) {
   const [a, b] = [id(points[0]), id(points.at(-1))];
   const back = a > b || (a === b && id(points[1]) > id(points.at(-2)));
   const way = back ? [...points].reverse() : points;
-  const key = `${id(way[0])} ${id(way[1])} ${id(way.at(-1))} ${way.length}`;
+  const key = way.map(id).join(" ");
   if (!known.has(key)) {
     let [x, y] = [0, 0];
     known.set(key, lines.length);

@@ -33,6 +33,7 @@ export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m
   });
   if (!res.ok || !res.body) {
     let message = `the server answered ${res.status}`;
+    if (res.status === 402) message = "this server reached its AI budget";
     if (res.status === 422) message = "the text is empty or longer than 20,000 characters";
     if (res.status === 404 || res.status === 502 || res.status === 504) message = "the server isn't running on port 8000";
     onMeta({ type: "error", message });

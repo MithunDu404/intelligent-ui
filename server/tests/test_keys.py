@@ -113,3 +113,13 @@ def test_a_broken_key_file_falls_back_to_env(monkeypatch):
     assert keys.get("openrouter") == "from-the-env-file-9999"
     keys.keys_path().write_text(json.dumps({"openrouter": 5, "other": "x"}))
     assert keys.load() == {}
+
+
+def test_wikimedia_contact_rejects_non_ascii_and_400_429(service):
+    assert not keys.looks_right("wikimedia", "User:Müller")
+    assert not keys.looks_right("wikimedia", "User:Asha\x00")
+    keys.save("wikimedia", "User:Asha")
+    assert keys.get("wikimedia") == "User:Asha"
+    for status in (400, 429):
+        service.answer = status
+        assert page().put("/api/keys/wikimedia", json={"key": "User:Asha"}).status_code == 400

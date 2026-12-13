@@ -1,4 +1,4 @@
-import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, sheetOf, sidesOf, solidNames } from "./kinds.ts";
+import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, sheetOf, sidesOf, solidNames, MOST_TONES } from "./kinds.ts";
 import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
 import { stackedTo } from "./components/line-chart-option.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
@@ -40,13 +40,14 @@ export function partsOf(spec: AnySpec): Part[] {
     case "geometry": return [...spec.points.map((p) => ({ name: p.name })), ...shapeNames(spec).map((name) => ({ name }))];
     case "drawing": case "animation": return pictureNames(spec).flatMap((name, i) => (name ? [{ name, detail: spec.parts[i].note ?? undefined }] : []));
     case "photos": { const names = uniqueNames(spec.photos.map((p) => p.query)); return spec.photos.map((p, i) => ({ name: names[i], detail: p.caption })); }
-    case "sound": { const names = uniqueNames((spec.tones ?? []).map((t) => t.note ?? (t.hz ? `${t.hz} Hz` : "Noise"))); return (spec.tones ?? []).map((t, i) => ({ name: names[i], detail: `at ${formatNumber(t.start)} s` })); }
+    case "sound": { const tones = (spec.tones ?? []).slice(0, MOST_TONES); const names = uniqueNames(tones.map((t) => t.note ?? (t.hz ? `${t.hz} Hz` : "Noise"))); return tones.map((t, i) => ({ name: names[i], detail: `at ${formatNumber(t.start)} s` })); }
     case "network": return nodesOf(spec).map((n) => ({ name: n.name, detail: n.note ?? n.group ?? undefined }));
     case "scene3d": return solidNames(spec).flatMap((name, i) => (name ? [{ name, detail: spec.solids[i].note ?? undefined }] : []));
     case "globe": {
       const names = globeNames(spec);
       const say = (x: { value: number | null; note: string | null }) => [x.value === null ? "" : withUnit(x.value, spec.unit), x.note].filter(Boolean).join(". ") || undefined;
-      return [...spec.places.map((p, i) => ({ name: names.places[i], detail: say(p) })), ...spec.arcs.map((a, i) => ({ name: names.arcs[i], detail: a.label ?? undefined })), ...spec.countries.map((c, i) => ({ name: names.countries[i], detail: say(c) }))];
+      const ends = spec.places.map((p) => p.name.trim().toLowerCase());
+      return [...spec.places.flatMap((p, i) => (Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 360 ? [{ name: names.places[i], detail: say(p) }] : [])), ...spec.arcs.flatMap((a, i) => ([a.source, a.target].every((s) => ends.includes(s.trim().toLowerCase())) ? [{ name: names.arcs[i], detail: a.label ?? undefined }] : [])), ...spec.countries.map((c, i) => ({ name: names.countries[i], detail: say(c) }))];
     }
     case "molecule": return (spec.found?.parts ?? []).map((p) => ({ name: p.name, detail: p.note }));
     case "video": case "score": return [];
@@ -69,7 +70,8 @@ function crossed(spec: AnySpec): [string[], string[]] | null {
 export function canNarrow(spec: AnySpec, names: string[]): boolean {
   const pair = crossed(spec);
   if (pair) return pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length);
-  return (isChart(spec) || spec.component === "table" || spec.component === "map" || spec.component === "network" || spec.component === "globe") && names.length < partsOf(spec).length;
+  if (spec.component === "globe") { const own = globeNames(spec); return [...own.places, ...own.countries].some((n) => !names.includes(n)); }
+  return (isChart(spec) || spec.component === "table" || spec.component === "map" || spec.component === "network") && names.length < partsOf(spec).length;
 }
 
 /** The parts a person or the model named, however they wrote them. */
@@ -104,12 +106,13 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
   } else if (spec.component === "globe") {
     const own = globeNames(spec);
     const hit = spec.arcs.filter((_, i) => names.includes(own.arcs[i]));
-    const ends = new Set(keep ? hit.flatMap((a) => [a.source, a.target]) : []);   // a flight stays with the cities it joins
-    const places = spec.places.filter((p, i) => has(own.places[i]) || ends.has(p.name));
-    const there = new Set(places.map((p) => p.name));
+    const plain = (s: string) => s.trim().toLowerCase();
+    const ends = new Set(keep ? hit.flatMap((a) => [plain(a.source), plain(a.target)]) : []);   // a flight stays with the cities it joins
+    const places = spec.places.filter((p, i) => has(own.places[i]) || ends.has(plain(p.name)));
+    const there = new Set(places.map((p) => plain(p.name)));
     const countries = spec.countries.filter((_, i) => has(own.countries[i]));
     left = places.length + countries.length;
-    out = { ...spec, places, countries, arcs: spec.arcs.filter((a, i) => there.has(a.source) && there.has(a.target) && (keep ? !hit.length || hit.includes(a) : has(own.arcs[i]))) };
+    out = { ...spec, view: keep ? null : spec.view, places, countries, arcs: spec.arcs.filter((a, i) => there.has(plain(a.source)) && there.has(plain(a.target)) && (keep ? !hit.length || hit.includes(a) : has(own.arcs[i]))) };
   } else if (spec.component === "line_chart") {
     const dots = spec.series.length > 1 && names.every((n) => spec.series.some((s) => s.points.some((p) => point(s.name, p.x) === n)));
     const series = dots ? spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(point(s.name, p.x))) })).filter((s) => s.points.length)
@@ -201,7 +204,7 @@ export function change(spec: AnySpec, kind: Change, names: string[] = [], title 
     case "only": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, true), what: `Only ${listed(hit.map(written(spec)))}` }; }
     case "leave_out": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, false), what: `Without ${listed(hit.map(written(spec)))}` }; }
     case "highlight": {
-      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map" && spec.component !== "network" && spec.component !== "globe") throw new Error("Only charts, tables, maps, globes and networks can highlight a part.");
+      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map" && spec.component !== "network" && spec.component !== "globe" && spec.component !== "scene3d") throw new Error("Only charts, tables, maps, globes, networks and 3D scenes can highlight a part.");
       const hit = find(spec, names);
       return { spec, marked: hit, what: `${listed(hit.map(written(spec)))} highlighted` };
     }

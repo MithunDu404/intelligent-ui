@@ -122,3 +122,24 @@ async def test_lookup_failure_keeps_written_visual_with_problem(monkeypatch):
         doc = jsonpatch.apply_patch(doc, e["ops"])
     assert doc["title"] == "Trip" and doc["found"]["problem"]
     assert evs[-1][1]["type"] == "done"
+
+
+def test_visualize_demo_skips_lookups_and_enforces_same_site_and_budget(monkeypatch):
+    from app import text_api, voice_api
+    from app.main import app
+
+    called = []
+    async def spy_lookup(*a):
+        called.append(a)
+        return None
+    monkeypatch.setattr(text_api, "look_up", spy_lookup)
+    monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
+    c = TestClient(app)
+    assert c.post("/api/visualize", json={"text": "route from A to B", "kind_hint": "map"}).status_code == 200
+    assert not called
+    assert c.post("/api/visualize", json={"text": "hi"}, headers={"sec-fetch-site": "cross-site"}).status_code == 403
+
+    monkeypatch.delenv("INTELLIGENT_UI_DEMO")
+    monkeypatch.setenv("VOICE_AGENT_BUDGET_USD", "1.0")
+    monkeypatch.setitem(voice_api.spent, "usd", 1.5)
+    assert c.post("/api/visualize", json={"text": "hi"}).status_code == 402

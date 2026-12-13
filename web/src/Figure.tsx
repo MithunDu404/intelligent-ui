@@ -48,7 +48,7 @@ const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "l
 const familyOf = (s: AnySpec) => (s.component === "line_chart" ? "bar_chart" : s.component);
 const NONE: string[] = [];
 /** Besides charts, what can be saved as an image. */
-const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation", "network", "scene3d", "globe", "molecule", "score"]);
+const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation", "network", "scene3d", "globe", "molecule", "score", "sound"]);
 
 export interface FigureActions {
   onRemove: () => void; onRedraw: () => void; onBig?: (big: boolean) => void;
@@ -138,7 +138,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const at = item.at ?? 0;
   const ends = scale?.join() ?? "";
   const picking = useMemo(() => ({
-    id: item.id, live: live.current, big, picked, marked: linked?.length ? linked : item.marked ?? NONE, toggle: usable ? onPick : undefined, doubt: marking ? checked.missing : undefined,
+    id: item.id, live: live.current, big, picked, marked: linked?.length ? linked : marking && spec?.component === "globe" ? doubtful(spec, checked.missing) : item.marked ?? NONE, toggle: usable ? onPick : undefined, doubt: marking ? checked.missing : undefined,
     doubtful: marking && spec ? doubtful(spec, checked.missing) : NONE, sort, onSort: setSort,
     scale: ends ? ends.split(",").map(Number) : null,
   }), [picked, linked, item.marked, usable, onPick, marking, checked, spec, sort, ends, big, item.id, live.current]);   // eslint-disable-line react-hooks/exhaustive-deps

@@ -14,7 +14,7 @@ def fallback_found(component: str, spec: dict | None, reason: str = "the service
         return {"found": {"files": [None] * n, "problem": reason}}
     if component == "video" and spec:
         return {"found": {"files": [None], "problem": reason}}
-    if component == "sound" and spec and spec.get("query"):
+    if component == "sound" and spec and spec.get("query") and not spec.get("tones"):
         return {"found": {"files": [None], "problem": reason}}
     if component == "molecule" and spec:
         return {"found": {"name": None, "formula": None, "weight": None, "systematic": None, "page": None,
@@ -31,7 +31,7 @@ async def look_up(component: str, spec: dict | None) -> dict | None:
             return {"found": await media.find("image", [p["query"] for p in spec.get("photos") or []])}
         if component == "video" and spec:
             return {"found": await media.find("video", [spec.get("query") or ""])}
-        if component == "sound" and spec and spec.get("query"):
+        if component == "sound" and spec and spec.get("query") and not spec.get("tones"):
             return {"found": await media.find("audio", [spec["query"]])}
         if component == "molecule" and spec:
             return {"found": await chem.find(spec.get("name") or "", bool(spec.get("large")), spec.get("pdb_id"))}

@@ -87,6 +87,7 @@ async def test_only_a_route_is_looked_up(monkeypatch):
     assert await look_up("map", {"route": ask("A", "B")}) == {"found": {"km": 1}}
     assert await look_up("map", {"route": None}) is None
     assert await look_up("bar_chart", {"title": "T"}) is None
+    assert await look_up("sound", {"query": "bell", "tones": [{"note": "C4", "at": 0, "duration": 0.5}]}) is None
 
 
 def test_what_was_found_is_one_more_patch():

@@ -15,8 +15,10 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from loguru import logger
 
 from app import keys
+from app.geo import _cache_get, _cache_put
 from app.voice_api import same_site
 
 COMMONS = os.getenv("COMMONS_URL", "https://commons.wikimedia.org/w/api.php")
@@ -31,11 +33,13 @@ MOST_PHOTOS = 6
 BIGGEST_IMAGE = 12_000_000
 BIGGEST = 400_000_000
 LONGEST = {"video": 20 * 60, "audio": 4 * 60}     # seconds: a longer one is taken only when there is nothing shorter
-KEPT = 500
 SHARP = 2600            # px: a wider original is too much to send, so its small copy is used
 NO_VIDEOS = "videos need a YouTube key, or a contact for Wikimedia, on the Settings page"
 
-_found: dict[tuple[str, str], list[dict]] = {}
+UNREADABLE = (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError)
+
+_found: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+_shared: httpx.AsyncClient | None = None
 
 
 def agent(contact: str | None = None) -> str:
@@ -44,7 +48,10 @@ def agent(contact: str | None = None) -> str:
 
 
 def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=12, headers={"User-Agent": agent()})
+    global _shared
+    if _shared is None:
+        _shared = httpx.AsyncClient(timeout=12, headers={"User-Agent": agent()})
+    return _shared
 
 
 def _here(url: str | None) -> str | None:
@@ -86,9 +93,16 @@ async def _commons(http: httpx.AsyncClient, kind: str, query: str) -> list[dict]
             src = info.get("thumburl") or src
         elif kind == "video":
             fits = sorted((d for d in ready if d["type"].startswith("video/webm") and 240 <= d.get("height", 0) <= 480), key=lambda d: d["height"])
-            src, poster = fits[-1]["src"] if fits else src, info.get("thumburl")
+            hi = sorted((d for d in ready if d["type"].startswith("video/webm") and 480 < d.get("height", 0) <= 1080), key=lambda d: d["height"])
+            picked = fits[-1]["src"] if fits else hi[0]["src"] if hi else None
+            if not picked and not TYPES.match((info.get("mime") or "").split(";")[0].strip().lower()):
+                continue
+            src, poster = picked or src, info.get("thumburl")
         else:
-            src = next((d["src"] for d in ready if d["type"].startswith("audio/mpeg")), src)
+            picked = next((d["src"] for d in ready if d["type"].startswith("audio/mpeg")), None)
+            if not picked and not TYPES.match((info.get("mime") or "").split(";")[0].strip().lower()):
+                continue
+            src = picked or src
         title = re.sub(r"^File:|\.\w{2,5}$", "", page["title"]).replace("_", " ")
         out.append({"src": _here(src), "poster": _here(poster), "youtube": None, "title": _plain(title), "author": _plain(meta.get("Artist")),
                     "licence": meta["LicenseShortName"], "licence_url": meta.get("LicenseUrl"), "page": info["descriptionurl"],
@@ -103,7 +117,7 @@ def _best(found: list[dict], query: str, kind: str) -> list[dict]:
     by: dict[str, set] = {}
     for f in found:
         for tag in f.get("_tags", ()):
-            by.setdefault(tag, set()).add(f["author"])
+            by.setdefault(tag, set()).add(f["author"] or f["page"])
     common = {tag for tag, people in by.items() if len(people) >= 3 and tag not in wanted}
 
     def worth(item: tuple[int, dict]) -> tuple:
@@ -129,7 +143,7 @@ async def _openverse(http: httpx.AsyncClient, kind: str, query: str) -> list[dic
             if not (r.get("width") and r.get("height") and r.get("thumbnail")) or min(r["width"], r["height"]) < 300:
                 continue
             src = r["thumbnail"] + ("?full_size=true" if r["width"] <= SHARP else "")
-        elif urlsplit(r.get("url") or "").netloc != "cdn.freesound.org":
+        elif urlsplit(r.get("url") or "").netloc not in ("cdn.freesound.org", "upload.wikimedia.org"):
             continue
         else:
             src = r["url"]
@@ -141,33 +155,40 @@ async def _openverse(http: httpx.AsyncClient, kind: str, query: str) -> list[dic
 
 
 async def _youtube(http: httpx.AsyncClient, query: str, key: str) -> list[dict]:
+    cache_key = ("youtube", query.strip().lower())
+    if (cached := _cache_get(_found, cache_key)) is not None:
+        return cached
     data = await _json(http, YOUTUBE, headers={"X-Goog-Api-Key": key}, params={
         "part": "snippet", "type": "video", "videoEmbeddable": "true", "safeSearch": "strict", "maxResults": 3, "q": query})
     out = []
     for item in data.get("items", []):
         vid, about = item["id"].get("videoId", ""), item["snippet"]
-        if YOUTUBE_ID.match(vid):
+        if YOUTUBE_ID.match(vid) and not NOT_HERE.search(f"{about.get('title', '')} {about.get('channelTitle', '')}"):
             out.append({"src": None, "poster": _here(f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"), "youtube": vid, "title": _plain(about["title"]), "author": _plain(about["channelTitle"]),
                         "licence": None, "licence_url": None, "page": f"https://www.youtube.com/watch?v={vid}", "width": None, "height": None, "seconds": None, "_about": ""})
+    if out:
+        _cache_put(_found, cache_key, out)
     return out
 
 
 async def _search(http: httpx.AsyncClient, kind: str, query: str) -> list[dict]:
     key = (kind, query.strip().lower())
-    if key not in _found:
+    if (hits := _cache_get(_found, key)) is None:
         hits = _best(await _openverse(http, kind, query), query, kind) if kind != "video" else []
         if not hits and keys.get("wikimedia"):
             hits = _best(await _commons(http, kind, query), query, kind)
-        if len(_found) >= KEPT:
-            _found.pop(next(iter(_found)))
-        _found[key] = hits
-    return _found[key]
+        if hits:
+            _cache_put(_found, key, hits)
+    return hits
 
 
-def _why(e: httpx.HTTPError) -> str:
-    if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 429:
-        return "it has been asked too much for now"
-    return f"the search answered {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else "the search didn't answer"
+def _why(e: Exception) -> str:
+    if isinstance(e, httpx.HTTPStatusError):
+        return "it has been asked too much for now" if e.response.status_code == 429 else f"the search answered {e.response.status_code}"
+    if isinstance(e, httpx.HTTPError):
+        return "the search didn't answer"
+    logger.warning(f"a search gave an answer that can't be read: {e!r}")
+    return "the search gave an answer that can't be read"
 
 
 async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = None) -> dict:
@@ -177,28 +198,33 @@ async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = N
     problem = None
     if kind == "video" and not keys.get("youtube") and not keys.get("wikimedia"):
         return {"files": [None], "problem": NO_VIDEOS}
-    try:
-        if kind == "image" and not keys.get("wikimedia"):   # Wikimedia wants one question at a time
-            await asyncio.gather(*(_search(own, kind, q) for q in dict.fromkeys(queries[:MOST_PHOTOS]) if q.strip() and not NOT_HERE.search(q)))
-        for query in queries[:MOST_PHOTOS]:
-            hits: list[dict] = []
-            if not query.strip() or NOT_HERE.search(query):
-                files.append(None)
-                continue
-            if kind == "video" and (key := keys.get("youtube")):
-                try:
-                    hits = await _youtube(own, query, key)
-                except httpx.HTTPError as e:
-                    problem = f"YouTube couldn't be searched ({_why(e)}), so this is from Wikimedia Commons"
-            hits = hits or await _search(own, kind, query)
-            used = {f["page"] for f in files if f}
-            best = next((h for h in hits if h["page"] not in used), None)
-            files.append({k: v for k, v in best.items() if not k.startswith("_")} if best else None)
-    except httpx.HTTPError as e:   # one at a time, as these services ask, so the rest would fail too
-        problem = _why(e)
-    finally:
-        if http is None:
-            await own.aclose()
+    early: dict[str, list[dict] | BaseException] = {}
+    down = False   # these services are asked one at a time, so the rest would fail too
+    if kind == "image" and not keys.get("wikimedia"):   # Wikimedia wants one question at a time
+        qs = [q for q in dict.fromkeys(queries[:MOST_PHOTOS]) if q.strip() and not NOT_HERE.search(q)]
+        if qs:
+            early = dict(zip(qs, await asyncio.gather(*(_search(own, kind, q) for q in qs), return_exceptions=True)))
+    for query in queries[:MOST_PHOTOS]:
+        hits: list[dict] = []
+        if not query.strip() or NOT_HERE.search(query):
+            files.append(None)
+            continue
+        if kind == "video" and (key := keys.get("youtube")):
+            try:
+                hits = await _youtube(own, query, key)
+            except UNREADABLE as e:
+                problem = f"YouTube couldn't be searched ({_why(e)}), " + ("so this is from Wikimedia Commons" if keys.get("wikimedia") else "and Wikimedia Commons isn't set up")
+        if not hits:
+            try:
+                got = early[query] if query in early else (_cache_get(_found, (kind, query.strip().lower())) or []) if down else await _search(own, kind, query)
+                if isinstance(got, BaseException):
+                    raise got
+                hits = got
+            except UNREADABLE as e:
+                problem, down = _why(e), True
+        used = {f["page"] for f in files if f}
+        best = next((h for h in hits if h["page"] not in used), None)
+        files.append({k: v for k, v in best.items() if not k.startswith("_")} if best else None)
     return {"files": files + [None] * (min(len(queries), MOST_PHOTOS) - len(files)), "problem": problem}
 
 
@@ -217,23 +243,25 @@ def allowed(url: str) -> httpx.URL | None:
     return read if ours and (read.host != "api.openverse.org" or re.fullmatch(r"/v1/images/[0-9a-f-]{36}/thumb/", read.path)) else None
 
 
-async def _passed_on(res: httpx.Response, http: httpx.AsyncClient, most: int):
+async def _passed_on(res: httpx.Response, http: httpx.AsyncClient, most: int, close_http: bool = True):
     """The file, piece by piece. Everything is closed at the end, also when the page went away in the middle."""
     sent = 0
     try:
         async for piece in res.aiter_raw():
             sent += len(piece)
             if sent > most:
-                raise HTTPException(502, "The file is larger than it should be.")
+                raise RuntimeError("the file is larger than it should be")   # too late for an answer: the connection is cut
             yield piece
     finally:
         await res.aclose()
-        await http.aclose()
+        if close_http:
+            await http.aclose()
 
 
 @router.get("/api/media", dependencies=[Depends(same_site)])
 async def media(u: str, request: Request):
     """Hands on a photo, video or sound from one of the hosts above, so their servers never hear from the page."""
+    close_http = fetcher is not None
     http = await fetcher() if fetcher else _client()
     wanted = {"Range": r} if (r := request.headers.get("range")) else {}
     res = None
@@ -246,14 +274,20 @@ async def media(u: str, request: Request):
             res = await http.send(http.build_request("GET", url, headers={**wanted, "User-Agent": agent(contact)}), stream=True)
             if not res.is_redirect:
                 break
-            u = urljoin(u, res.headers["location"])
+            loc = res.headers.get("location")
             await res.aclose()
-        kind = res.headers.get("content-type", "").split(";")[0].lower()
+            if not loc:
+                raise HTTPException(502, "The file could not be fetched.")
+            u = urljoin(u, loc)
+        if res is None or res.is_redirect:
+            raise HTTPException(502, "The file could not be fetched.")
+        kind = res.headers.get("content-type", "").split(";")[0].strip().lower()
         size = res.headers.get("content-length", "")
+        total = res.headers.get("content-range", "").partition("/")[2].strip() if res.status_code == 206 else ""
         most = BIGGEST_IMAGE if kind.startswith("image/") else BIGGEST
         if res.status_code not in (200, 206):
             raise HTTPException(404 if res.status_code == 404 else 502, "The file could not be fetched.")
-        if not TYPES.match(kind) or (size.isdigit() and int(size) > most):
+        if not TYPES.match(kind) or (size.isdigit() and int(size) > most) or (total.isdigit() and int(total) > most):
             raise HTTPException(415, "This is not a file that can be shown.")
         ready = True
     except httpx.HTTPError as e:
@@ -262,7 +296,8 @@ async def media(u: str, request: Request):
         if not ready:
             if res:
                 await res.aclose()
-            await http.aclose()
-    return StreamingResponse(_passed_on(res, http, most), res.status_code, headers={
+            if close_http:
+                await http.aclose()
+    return StreamingResponse(_passed_on(res, http, most, close_http), res.status_code, headers={
         **{h: res.headers[h] for h in PASSED if h in res.headers}, "Cache-Control": "private, max-age=604800",
         "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"})

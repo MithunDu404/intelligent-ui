@@ -140,3 +140,86 @@ def test_the_page_gets_a_structure_by_its_number(monkeypatch):
     assert page.get("/api/structure/..%2Fx", headers=same).status_code in (400, 404)
     assert page.get("/api/structure/abcd", headers=same).status_code == 400
     assert page.get("/api/structure/4HHB", headers={"sec-fetch-site": "cross-site"}).status_code == 403
+
+
+def short_het(n, name, res, chain, num, at):
+    return f"HETATM{n:5d} {name:<4} {res:>3} {chain}{num:4d}    {at[0]:8.3f}{at[1]:8.3f}{at[2]:8.3f}  1.00 10.00"
+
+
+def test_a_changed_residue_stays_in_its_chain():
+    lines = [
+        "TITLE     GREEN FLUORESCENT",
+        "TITLE   10PROTEIN",
+        "SHEET    1   A 2 ALA A 100A ALA A 100B  0",
+        "SHEET    2   B 2 ALA A   65 ALA B   67  0",
+        atom(1, " CA", "SER", "A", 65, (0, 0, 0)),
+        atom(2, " C", "SER", "A", 65, (1.3, 0, 0)),
+        atom(9, " N", "CRO", "A", 66, (2.6, 0, 0), "HETATM", "N"),
+        atom(10, " CA", "CRO", "A", 66, (3.8, 0, 0), "HETATM", "C"),
+        atom(11, " C", "CRO", "A", 66, (5.0, 0, 0), "HETATM", "C"),
+        atom(12, " O", "CRO", "A", 66, (5.0, 1, 0), "HETATM", "O"),
+        atom(3, " CA", "VAL", "A", 67, (7.6, 0, 0)),
+        atom(4, " N", "VAL", "A", 67, (6.3, 0, 0)),
+        atom(5, " CA", "ALA", "A", 100, (11.4, 0, 0)),
+        "ATOM      6  CA  ALA A 100A   15.200   0.000   0.000  1.00 10.00           C",
+        "ATOM      7  CA  ALA A 100B   19.000   0.000   0.000  1.00 10.00           C",
+        atom(8, " CA", "GLY", "A", 101, (22.8, 0, 0), other="B"),
+        short_het(13, "FE", "HEM", "A", 200, (1, 1, 1)),
+        short_het(14, "ZN", "ZN", "A", 201, (2, 2, 2)),
+        short_het(15, "MG", "MG", "A", 202, (3, 3, 3)),
+        short_het(16, "CL", "CL", "A", 203, (4, 4, 4)),
+        short_het(17, "BR", "BR", "A", 204, (5, 5, 5)),
+        short_het(18, "CA", "CA", "A", 205, (6, 6, 6)),
+    ]
+    found = chem.read_pdb("\n".join(lines))
+    assert found["title"] == "Green fluorescent protein"
+    chain, = found["chains"]
+    assert chain["names"] == ["SER", "CRO", "VAL", "ALA", "ALA", "ALA", "GLY"]
+    assert chain["folds"] == "----SS-"
+    assert [o["symbols"][0] for o in found["others"]] == ["Fe", "Zn", "Mg", "Cl", "Br", "Ca"]
+
+    # COMPND wins, older DNA (A,C,G,T) is DNA, URA picks N3
+    nuc = "\n".join([
+        "COMPND    MOL_ID: 1; MOLECULE: CUSTOM OLIGO; CHAIN: A;",
+        "COMPND   2 MOL_ID: 2; MOLECULE: DNA (5'-D(*AP*T)-3'); CHAIN: B;",
+        "ATOM      1  C4'   A B   1       0.000   0.000   0.000  1.00 10.00           C",
+        "ATOM      2  C4'   T B   2       5.000   0.000   0.000  1.00 10.00           C",
+        "ATOM      3  C4' URA A   1       0.000   0.000   0.000  1.00 10.00           C",
+        "ATOM      4  N1  URA A   1       9.000   0.000   0.000  1.00 10.00           N",
+        "ATOM      5  N3  URA A   1       2.000   0.000   0.000  1.00 10.00           N",
+    ])
+    nf = chem.read_pdb(nuc)
+    by_id = {c["id"]: c for c in nf["chains"]}
+    assert by_id["A"]["about"] == "Custom oligo" and by_id["A"]["sides"][0] == [2.0, 0, 0]
+    assert by_id["B"]["about"] == "DNA, AT"
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_number_a_busy_service_and_a_broken_answer(monkeypatch):
+    monkeypatch.setattr(chem, "GAPS", {"pubchem": 0, "rcsb": 0})
+    # empty-chain PDB falls back to _search instead of saying "too large", RNA doesn't match "DNA"
+    rna_pdb = "TITLE     RIBOSWITCH\nATOM      1  C4'   U A   1       0.000   0.000   0.000  1.00 10.00           C"
+    assert not chem._about(chem.read_pdb(rna_pdb), "DNA")
+    http = online({"/core/entry/1BAD": {}, "1BAD.pdb": "TITLE     EMPTY", "4HHB.pdb": PDB, "rcsbsearch": {"result_set": [{"identifier": "4HHB"}]}})
+    assert (await chem.find("hemoglobin", True, "1BAD", http))["structure"] == "4HHB"
+
+    # retry on 503, negative cache on 404, non-JSON 200 handled cleanly (S4)
+    calls = {"prop": 0, "miss": 0}
+    def flaky(req: httpx.Request):
+        if "/property/" in str(req.url) and req.content == b"name=water":
+            calls["prop"] += 1
+            return httpx.Response(503) if calls["prop"] == 1 else httpx.Response(200, json=ABOUT)
+        if "/property/" in str(req.url) and req.content == b"name=nope":
+            calls["miss"] += 1
+            return httpx.Response(404)
+        if "record_type=2d" in str(req.url) or "record_type=3d" in str(req.url):
+            return httpx.Response(200, text=SDF)
+        return httpx.Response(404)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(flaky))
+    assert (await chem.find("water", False, None, client))["name"] == "Water"
+    assert (await chem.find("nope", False, None, client))["problem"]
+    assert (await chem.find("nope", False, None, client))["problem"]
+    assert calls["miss"] == 1
+
+    bad_json = online({"/property/": httpx.Response(200, text="<html>down</html>")})
+    assert (await chem.find("aspirin", False, None, bad_json))["problem"] == "PubChem gave an answer that can't be read"

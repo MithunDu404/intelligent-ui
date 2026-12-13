@@ -30,6 +30,41 @@ async function standalone(svg: SVGSVGElement, width: number, height: number): Pr
   return new XMLSerializer().serializeToString(copy);
 }
 
+/** The colours beside a drawing and what they mean, read from the page: names with a dot, or a band with numbers below it. */
+interface Key { band?: string[]; items: { color?: string; text: string }[] }
+function keyOf(svg: SVGSVGElement): Key | null {
+  const box = svg.closest(".figure")?.querySelector(".network-key, .molecule-colors, .globe-key");
+  if (!box) return null;
+  const band = box.querySelector<HTMLElement>("[data-colors]")?.dataset.colors?.split(",");
+  return { band, items: band ? [...box.querySelectorAll("span:not([data-colors])")].map((s) => ({ text: s.textContent! })) : [...box.querySelectorAll("li")].map((li) => ({ color: getComputedStyle(li.querySelector("i")!).backgroundColor, text: li.textContent! })) };
+}
+const ROW = 24;
+const BAND = 320;
+/** Draws it, or only says how high it is. */
+function drawKey(ctx: CanvasRenderingContext2D, key: Key, width: number, top: number, color: string, draw: boolean): number {
+  ctx.font = `400 14px ${FONT}`;
+  if (key.band) {
+    const wide = Math.min(BAND, width);
+    if (draw) {
+      const fill = ctx.createLinearGradient(PAD, 0, PAD + wide, 0);
+      key.band.forEach((c, i) => fill.addColorStop(i / (key.band!.length - 1), c));
+      ctx.fillStyle = fill; ctx.fillRect(PAD, top, wide, 8);
+      ctx.fillStyle = color;
+      key.items.forEach(({ text }, i) => { ctx.textAlign = (["left", "center", "right"] as const)[key.items.length > 1 ? i : 1]; ctx.fillText(text, PAD + (wide * (key.items.length > 1 ? i : 1)) / 2, top + 25); });
+      ctx.textAlign = "left";
+    }
+    return ROW + 14;
+  }
+  let [x, y] = [0, 0];
+  for (const { color: dot, text } of key.items) {
+    const wide = 18 + ctx.measureText(text).width;
+    if (x && x + wide > width) { x = 0; y += ROW; }
+    if (draw) { ctx.fillStyle = dot!; ctx.beginPath(); ctx.arc(PAD + x + 6, top + y + 9, 6, 0, 2 * Math.PI); ctx.fill(); ctx.fillStyle = color; ctx.fillText(text, PAD + x + 18, top + y + 14); }
+    x += wide + 22;
+  }
+  return y + ROW + 6;
+}
+
 interface Caption { title: string; unit?: string | null; source: string; theme: Theme }
 
 /** A drawn visual as a PNG, with its title above and where it came from below. */
@@ -40,9 +75,11 @@ async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption):
   await picture.decode();
 
   const canvas = document.createElement("canvas");
-  canvas.width = (width + 2 * PAD) * SCALE; canvas.height = (height + 2 * PAD + 76) * SCALE;
   const ctx = canvas.getContext("2d")!;
   const c = CHART_COLORS[theme];
+  const key = keyOf(svg);
+  const keyHigh = key ? drawKey(ctx, key, width, 0, c.text, false) : 0;
+  canvas.width = (width + 2 * PAD) * SCALE; canvas.height = (height + keyHigh + 2 * PAD + 76) * SCALE;
   ctx.scale(SCALE, SCALE);
   ctx.fillStyle = c.page; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = c.text; ctx.font = `600 22px ${FONT}`; ctx.fillText(title, PAD, PAD + 16, width);
@@ -50,7 +87,8 @@ async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption):
   const under = svg.parentElement!.querySelector<HTMLCanvasElement>(":scope > canvas");   // a 3D view is drawn there
   if (under) ctx.drawImage(under, PAD, PAD + 36, width, height);
   ctx.drawImage(picture, PAD, PAD + 36, width, height);
-  ctx.fillStyle = c.muted; ctx.font = `400 14px ${FONT}`; ctx.fillText(source, PAD, PAD + 36 + height + 30, width);
+  if (key) drawKey(ctx, key, width, PAD + 36 + height + 14, c.text, true);
+  ctx.fillStyle = c.muted; ctx.font = `400 14px ${FONT}`; ctx.fillText(source, PAD, PAD + 36 + height + keyHigh + 30, width);
 
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   if (!blob) throw new Error("the browser could not make the picture");

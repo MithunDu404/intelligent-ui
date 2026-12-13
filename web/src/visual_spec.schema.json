@@ -1232,6 +1232,14 @@
             }
           ],
           "title": "Label"
+        },
+        "look": {
+          "enum": [
+            "flight",
+            "ground"
+          ],
+          "title": "Look",
+          "type": "string"
         }
       },
       "required": [

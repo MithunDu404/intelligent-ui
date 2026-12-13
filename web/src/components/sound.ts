@@ -1,10 +1,9 @@
-import { CannotDraw } from "../kinds.ts";
+import { CannotDraw, MOST_TONES } from "../kinds.ts";
 import type { Sound, Tone } from "../visual-spec.gen.ts";
 
 const STEPS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const LONGEST = 30;        // seconds
-const MOST = 64;
 const RATE = 44_100;
 const LOUDEST = 0.5;       // of what the speaker can do, however many tones sound together
 const SOFTLY = 0.012;      // seconds to come in and go out, so nothing clicks
@@ -29,7 +28,7 @@ const within = (n: number, low: number, high: number) => Math.min(high, Math.max
 
 /** The tones as they will sound: in hearing range, not too loud and not too long. */
 export function tonesOf(spec: Sound): Played[] {
-  return (spec.tones ?? []).slice(0, MOST).map((t): Played => {
+  return (spec.tones ?? []).slice(0, MOST_TONES).map((t): Played => {
     const hz = t.note ? hertz(t.note) : t.hz;
     if (t.wave !== "noise" && !hz) throw new CannotDraw(t.note ? `"${t.note}" is not a note` : "one of its tones has no pitch");
     const start = within(t.start, 0, LONGEST);

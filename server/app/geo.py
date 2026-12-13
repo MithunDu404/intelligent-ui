@@ -57,22 +57,27 @@ def _cache_put(cache: dict, key, value) -> None:
     cache[key] = (time.monotonic() + CACHE_TTL, value)
 
 
-async def _get(client: httpx.AsyncClient, url: str, params: dict, service: str) -> object:
-    turn = _limiters[service]
+async def ask(client: httpx.AsyncClient, turn: _Limiter, gap: float, method: str, url: str, **kw) -> httpx.Response:
+    """One question at a time with a pause between, as these free services ask. A busy one gets a second try."""
     async with turn.lock:
         for again in (True, False):
             await asyncio.sleep(max(0.0, turn.next_at - time.monotonic()))
             try:
-                res = await client.get(url, params=params)
+                res = await client.request(method, url, **kw)
             finally:
-                turn.next_at = time.monotonic() + GAP
+                turn.next_at = time.monotonic() + gap
             if res.status_code not in (429, 503) or not again:
                 break
             wait = res.headers.get("retry-after", "")
-            wait = float(wait) if wait.isdigit() else 2 * GAP
+            wait = float(wait) if wait.isdigit() else 2 * gap
             if wait > MAX_WAIT:
                 break
-            turn.next_at = time.monotonic() + max(GAP, wait)
+            turn.next_at = time.monotonic() + max(gap, wait)
+    return res
+
+
+async def _get(client: httpx.AsyncClient, url: str, params: dict, service: str) -> object:
+    res = await ask(client, _limiters[service], GAP, "GET", url, params=params)
     res.raise_for_status()
     return res.json()
 

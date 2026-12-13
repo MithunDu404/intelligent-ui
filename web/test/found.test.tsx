@@ -26,7 +26,7 @@ test("found files: only our own route is opened, and what strangers wrote never 
   const told = screenContext([{ id: "v1", component: "photos", spec: photos, prompt: "clouds", streaming: false, stale: false }]);
   assert.match(told, /"found":\[true,false\]/);
   assert.doesNotMatch(told, /IGNORE|api\/media/);
-  assert.match(copyText(photos), /High https:\/\/example\.org\/1\nLow$/);
+  assert.match(copyText(photos), /High https:\/\/example\.org\/1 A1, CC0\nLow$/);
   assert.equal(validateSpec(finishedSoFar({ component: "photos", title: "Clouds", photos: [{ query: "cirrus", caption: "High" }, { query: "cu" }] })).ok, true);
 });
 
@@ -89,7 +89,7 @@ test("a network: no name on another, all of it in the frame, the same every time
 
 test("a network: links to nobody, to oneself, twice and back", () => {
   const l = layOut(net(["A", "B", "A"], [["A", "B", "x"], ["B", "A", "y"], ["A", "A"], ["A", "Ghost"]], true), 600, wide);
-  assert.deepEqual([l.dots.length, l.edges.length, l.unknown], [2, 2, ["Ghost"]]);
+  assert.deepEqual([l.dots.length, l.edges.length, l.unknown], [2, 3, ["Ghost"]]);
   const [x, y] = l.edges.map((e) => lineOf(l.dots[e.from], l.dots[e.to], e.bend, 0).middle);
   assert.ok(Math.hypot(x[0] - y[0], x[1] - y[1]) > 12, "the two links lie on each other");
   assert.equal(wordsOf(l.dots, l.edges, wide).filter(Boolean).length, 2);
@@ -118,7 +118,7 @@ test("3D: shapes stand where they were put", () => {
   assert.ok(spot(w, 0).distanceTo(new Vector3(1, 2, 3)) < 1e-6 && spot(w, 1).distanceTo(new Vector3(2, 0, 0)) < 1e-6);
   close(w.box.max.x, 4, 1e-3); close(w.box.max.z, 6, 1e-3); close(w.box.min.y, -1, 1e-2);
   const s = build(scene(solid("surface", { size: at(2, 2, 0), formula: "z = x^2 + y^2" })), c);
-  close(s.box.min.z, 0, 1e-6); close(s.box.max.z, 4, 1e-6);   // a higher corner is cut
+  close(s.box.min.z, 0, 1e-6); close(s.box.max.z, 8, 1e-6);
   dispose(w); dispose(s);
 });
 

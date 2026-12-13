@@ -28,6 +28,7 @@ export default function MoleculeView({ spec, streaming }: { spec: Molecule; stre
   const [tries, setTries] = useState(0);
 
   const { flat = null, solid = null, structure: id = null } = found ?? {};
+  useEffect(() => { setLook(spec.look); setEvery(false); setProblem(""); }, [spec.look, spec.name, id, flat, solid]);
   const inSpace = !!id || (!problem && !!solid && (look === "3d" || !flat));
   useEffect(() => {
     if (!inSpace || space) return;
@@ -41,8 +42,10 @@ export default function MoleculeView({ spec, streaming }: { spec: Molecule; stre
     if (!id) return;
     const stop = new AbortController();
     fetch(`/api/structure/${encodeURIComponent(id)}`, { signal: stop.signal }).then(async (res) => {
-      const body = await res.json() as Structure & { detail?: string };
-      if (!res.ok) throw new Error(body.detail ?? `the server answered ${res.status}`);
+      const isJson = res.headers.get("content-type")?.includes("json");
+      const body = isJson ? await res.json() as Structure & { detail?: string } : null;
+      if (!res.ok) throw new Error(body?.detail ?? `the server answered ${res.status}`);
+      if (!body) throw new Error("the server sent an unexpected answer");
       setStructure(body);
     }).catch((e: Error) => { if (e.name !== "AbortError") setProblem(e.message.replace(/\.$/, "")); });
     return () => stop.abort();
@@ -50,7 +53,8 @@ export default function MoleculeView({ spec, streaming }: { spec: Molecule; stre
 
   if (!found || found.problem) return <div ref={ref} className="molecule"><p className="quiet" role="status">Looking up {spec.name}…</p></div>;
   const shape = id ? structure : solid;
-  const alt = `${found.name}${found.formula ? `, ${found.formula}` : ""}. ${found.parts.map((p) => `${p.name}: ${p.note}`).join(". ")}.`;
+  const partsText = found.parts.map((p) => `${p.name}: ${p.note}`).join(". ");
+  const alt = `${found.name}${found.formula ? `, ${found.formula}` : ""}.${partsText ? ` ${partsText}.` : ""}`;
   const other = found.systematic && found.systematic.toLowerCase() !== found.name?.toLowerCase() ? found.systematic : found.formula ? null : found.name;
   return (
     <div className="molecule" role="group" aria-label={spec.title}>
@@ -81,6 +85,13 @@ function slanted({ look, x1, y1, x2, y2 }: FlatBond): string {
   const long = Math.hypot(x2 - x1, y2 - y1) || 1;
   const [nx, ny] = [(-(y2 - y1) / long) * WEDGE, ((x2 - x1) / long) * WEDGE];
   if (look === "wedge") return `M${x1} ${y1}L${x2 + nx} ${y2 + ny}L${x2 - nx} ${y2 - ny}Z`;
+  if (look === "wavy") {
+    const count = Math.max(4, Math.round(long / 6));
+    return `M${x1} ${y1}` + Array.from({ length: count }, (_, i) => {
+      const [t, sign] = [(i + 0.5) / count, i % 2 ? -0.6 : 0.6];
+      return `Q${x1 + (x2 - x1) * t + nx * sign} ${y1 + (y2 - y1) * t + ny * sign} ${x1 + (x2 - x1) * ((i + 1) / count)} ${y1 + (y2 - y1) * ((i + 1) / count)}`;
+    }).join("");
+  }
   const count = Math.max(4, Math.round(long / 5));
   return Array.from({ length: count }, (_, i) => {
     const t = (i + 1) / count;
@@ -102,14 +113,20 @@ function FlatPicture({ atoms, parts, width, every, alt, onEvery }: { atoms: Atom
       <svg className={`picture${toggle ? " can-pick" : ""}`} width={width} height={drawn.height} role="img" aria-label={alt}>
         <g transform={`translate(${(width - drawn.width) / 2} 0)`}>
           {drawn.spots.filter((s) => chosen(s.symbol)).map((s, i) => <circle key={i} className="molecule-halo" cx={s.x} cy={s.y} r={15} />)}
-          {drawn.bonds.map((b, i) => (b.look === "line" ? <line key={i} className="molecule-bond" opacity={faded(...b.ends)} x1={b.x1} y1={b.y1} x2={b.x2} y2={b.y2} />
+          {chosen("H") && drawn.labels.filter((l) => !chosen(l.symbol) && (l.before || l.after.startsWith("H"))).map((l, i) => <circle key={`h-${i}`} className="molecule-halo" cx={l.x} cy={l.y} r={15} />)}
+          {drawn.bonds.map((b, i) => (b.look === "line" || b.look === "dash" ? <line key={i} className="molecule-bond" opacity={faded(...b.ends)} strokeDasharray={b.look === "dash" ? "4 3" : undefined} x1={b.x1} y1={b.y1} x2={b.x2} y2={b.y2} />
             : <path key={i} className={b.look === "wedge" ? "molecule-wedge" : "molecule-bond"} opacity={faded(...b.ends)} d={slanted(b)} />))}
           {drawn.labels.map((l, i) => {
             const half = measure(l.symbol, 600, LETTER) / 2;
+            const [, hAfter = "", restAfter = ""] = l.after.match(/^(H[₀-₉]*)?(.*)$/) ?? [];
             return (
-              <g key={i} className="molecule-atom" opacity={faded(l.symbol)}>
-                {l.before && <text x={l.x - half} y={l.y + 6} textAnchor="end" style={{ fill: l.color }}>{l.before}</text>}
-                <text x={l.x - half} y={l.y + 6} style={{ fill: l.color }}>{l.symbol}{l.after}</text>
+              <g key={i} className="molecule-atom">
+                {l.before && <text x={l.x - half} y={l.y + 6} textAnchor="end" opacity={faded("H")} style={{ fill: l.color }}>{l.before}</text>}
+                <text x={l.x - half} y={l.y + 6} style={{ fill: l.color }}>
+                  <tspan opacity={faded(l.symbol)}>{l.symbol}</tspan>
+                  {hAfter && <tspan opacity={faded("H")}>{hAfter}</tspan>}
+                  {restAfter && <tspan opacity={faded(l.symbol)}>{restAfter}</tspan>}
+                </text>
               </g>
             );
           })}

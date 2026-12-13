@@ -251,11 +251,12 @@ export const shapeNames = (spec: Geometry) => uniqueNames(spec.shapes.map(({ kin
 }));
 /** The named parts of a drawing, with their names told apart. Unnamed ones are background. */
 export const pictureNames = (spec: Pick<Picture, "parts">) => {
-  const names = uniqueNames(spec.parts.flatMap((p) => p.name ?? []));
+  const names = uniqueNames(spec.parts.flatMap((p) => p.name || []));
   return spec.parts.map((p) => (p.name ? names.shift()! : null));
 };
 
-export const solidNames = (spec: Scene3D) => { const names = uniqueNames(spec.solids.flatMap((s) => s.name ?? [])); return spec.solids.map((s) => (s.name ? names.shift()! : null)); };
+export const solidNames = (spec: Scene3D) => { const names = uniqueNames(spec.solids.flatMap((s) => s.name || [])); return spec.solids.map((s) => (s.name ? names.shift()! : null)); };
+export const MOST_TONES = 64;
 /** Links go by name, so a second one with the same name is the same one. */
 export const nodesOf = (spec: Network) => [...new Map([...spec.nodes].reverse().map((n) => [n.name, n])).values()].reverse();
 

@@ -515,6 +515,7 @@ class GlobeArc(Strict):
     source: str                   # names of two places
     target: str
     label: str | None
+    look: Literal["flight", "ground"] = "flight"
 
 
 class GlobeCountry(Strict):
@@ -578,7 +579,7 @@ class Score(Strict):
     component: Literal["score"]
     title: str
     abc: str                      # ABC notation
-    tempo: int | None             # beats a minute
+    tempo: int | None             # quarter notes a minute
     caption: str | None
 
 

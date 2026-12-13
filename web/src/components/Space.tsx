@@ -10,7 +10,6 @@ import { marksAlong } from "./plane-math.ts";
 import { dispose, distanceFor, fade, lineThrough, place, type Ball, type World } from "./solids.ts";
 
 const OPEN = 34;            // degrees the camera sees, up and down
-const SHARP = 2;
 const STEEPEST = 1.54;      // radians: straight down would lose which way is up
 const NEAREST = 0.35;
 const FURTHEST = 2.5;
@@ -18,6 +17,7 @@ const TURN = 0.008;         // radians for each px dragged
 const FRAME = 0.05;
 const ALL_NAMES = 14;       // with more named parts, only the one pointed at is named
 const LINE = 18;
+const SHARP = 2;            // also on a plain screen: a saved image is that sharp
 const CLICK = 5;            // px
 const START = { x: 1, y: -2.2, z: 1.1 };
 
@@ -36,12 +36,12 @@ function axesOf({ box: { min, max }, radius, balls }: World, color: string, edge
     const start = !edges ? origin : k === "y" ? new Vector3(max.x, min.y, min.z) : min.clone();
     const beside = !edges ? new Vector3() : k === "x" ? new Vector3(0, -room / 2, 0) : new Vector3(k === "y" ? room / 2 : -room / 2, 0, 0);
     const [from, to] = [start.clone(), start.clone()];
-    from[k] = Math.min(min[k], edges ? min[k] : 0);
+    from[k] = min[k];
     to[k] = max[k] + room;
     box.expandByPoint(to).expandByPoint(start.clone().add(beside));
     ends.push({ at: to, r: 0 }, { at: from.clone().add(beside), r: 0 });
     words.push({ part: null, text: k, at: () => to, lift: 0 });
-    for (const m of marksAlong(from[k], max[k], 3)) {
+    for (const m of marksAlong(from[k], max[k] > from[k] ? max[k] : from[k] + (room || 1), 3)) {
       if (!edges && Math.abs(m.at - start[k]) < room / 2) continue;
       const at = start.clone().setComponent(i, m.at).add(beside);
       words.push({ part: null, text: m.text, at: () => at, lift: 0, number: true });
@@ -71,7 +71,13 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
   const [over, setOver] = useState("");
   const calm = useRef(still()).current;
   const [playing, setPlaying] = useState(false);
-  const height = Math.ceil(Math.min(width * 0.72, Math.max(420, window.innerHeight * 0.58)));
+  const [vh, setVh] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = () => setVh(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const height = Math.ceil(Math.min(width * 0.72, Math.max(420, vh * 0.58)));
 
   const stage = useMemo(() => {
     if (!world) return null;
@@ -129,7 +135,7 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
       const at = w.at();
       const p = at.clone().project(camera);
       const high = w.lift ? at.clone().addScaledVector(above, w.lift).project(camera).y : p.y;
-      return { ...w, ahead: p.z < 1, x: ((p.x + 1) / 2) * width, y: ((1 - high) / 2) * height + (w.lift ? -8 : 5) };
+      return { ...w, ahead: p.z > -1 && p.z < 1, x: ((p.x + 1) / 2) * width, y: ((1 - high) / 2) * height + (w.lift ? -8 : 5) };
     });
     const order = [...spots.keys()].sort((a, b) => Number(!!spots[a].number) - Number(!!spots[b].number) || spots[a].y - spots[b].y);
     for (const i of order) {
@@ -142,7 +148,11 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
       const other = () => taken.find((t) => Math.abs(t.x - x) < t.w + wide + 4 && Math.abs(t.y - y) < LINE);
       let shown = w.ahead && wanted && !(w.number && other());
       if (shown) for (let t = other(); t; t = other()) y = t.y + LINE + 1;   // a whole px more, or rounding could keep them touching for ever
-      if (y > height - 4) shown = false;
+      if (y > height - 4) {
+        y = Math.min(height - 6, Math.max(15, w.y));
+        for (let t = other(); t; t = other()) y = t.y - LINE - 1;
+        if (y < 15) shown = false;
+      }
       if (shown) taken.push({ x, y, w: wide });
       const node = tags.current!.children[i] as SVGTextElement;
       node.setAttribute("x", x.toFixed(1));
@@ -153,7 +163,7 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
   };
   const asked = useRef(0);
   const redraw = useRef(() => { cancelAnimationFrame(asked.current); asked.current = requestAnimationFrame(() => draw.current()); }).current;
-  useLayoutEffect(() => { draw.current(); });
+  useLayoutEffect(() => { draw.current(); }, [stage, width, height, on, over]);
   useEffect(() => { const off = onRestored(redraw); return () => { off(); cancelAnimationFrame(asked.current); }; }, [redraw]);
   useEffect(() => { eye.current = { ...start }; setMoved(false); redraw(); }, [start, redraw]);
   useEffect(() => { time.current = 0; setPlaying(!!world?.moves && !calm); }, [world, calm]);
@@ -183,18 +193,36 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
     const box = e.currentTarget.getBoundingClientRect();
     ray.setFromCamera(new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
     ray.params.Line2 = { threshold: 8 };
-    const hit = ray.intersectObject(world.root, true).find((h) => h.object.userData.body !== undefined);
-    return hit ? world.bodies[hit.object.userData.body].name ?? "" : "";
+    const hits = ray.intersectObject(world.root, true).filter((h) => h.object.userData.body !== undefined && world.bodies[h.object.userData.body].name !== null);
+    const hit = hits.find((h) => world.bodies[h.object.userData.body].materials.every((m) => m.opacity >= 1)) ?? hits[0];
+    return hit ? world.bodies[hit.object.userData.body].name! : "";
   }
+  const pointers = useRef(new Map<number, { x: number; y: number }>()).current;
   const drag = useRef<{ x: number; y: number; far: number } | null>(null);
+  const hoverAt = useRef(0);
   function move(e: PointerEvent<SVGSVGElement>) {
+    if (!e.buttons) { pointers.delete(e.pointerId); drag.current = null; }   // let go of outside the picture
+    if (pointers.size >= 2 && pointers.has(e.pointerId)) {
+      const [a, b] = [...pointers.values()];
+      const [ox, oy, od] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(b.x - a.x, b.y - a.y)];
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const [c2, d2] = [...pointers.values()];
+      const [nx, ny, nd] = [(c2.x + d2.x) / 2, (c2.y + d2.y) / 2, Math.hypot(d2.x - c2.x, d2.y - c2.y)];
+      look(-(nx - ox) * TURN, (ny - oy) * TURN, od > 0 && nd > 0 ? od / nd : 1);
+      return;
+    }
     const d = drag.current;
-    if (!d) { if (e.pointerType === "mouse") setOver(under(e)); return; }
+    if (!d) {
+      if (e.pointerType === "mouse" && performance.now() - hoverAt.current > 32) { hoverAt.current = performance.now(); setOver(under(e)); }
+      return;
+    }
     const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
     drag.current = { x: e.clientX, y: e.clientY, far: d.far + Math.hypot(dx, dy) };
-    if (drag.current.far > CLICK) look(-dx * TURN, dy * TURN);
+    if (drag.current.far > CLICK) { e.currentTarget.setPointerCapture?.(e.pointerId); look(-dx * TURN, dy * TURN); }
   }
   function up(e: PointerEvent<SVGSVGElement>) {
+    pointers.delete(e.pointerId);
+    if (e.type === "pointercancel" || pointers.size > 0) { drag.current = null; return; }
     const click = !!drag.current && drag.current.far <= CLICK;
     drag.current = null;
     if (!click) return;
@@ -203,8 +231,11 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
     if (name) toggle?.(name, e.shiftKey);
   }
   function keys(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey) return;
+    if (e.key === "Home") { e.preventDefault(); eye.current = { ...start }; setMoved(false); redraw(); return; }
+    if (e.key === " " && world?.moves) { e.preventDefault(); setPlaying((p) => !p); return; }
     const by = { ArrowLeft: [0.15, 0, 1], ArrowRight: [-0.15, 0, 1], ArrowUp: [0, 0.12, 1], ArrowDown: [0, -0.12, 1], "+": [0, 0, 0.85], "=": [0, 0, 0.85], "-": [0, 0, 1.18] }[e.key];
-    if (!by || e.ctrlKey || e.metaKey) return;
+    if (!by) return;
     e.preventDefault();
     look(by[0], by[1], by[2]);
   }
@@ -215,9 +246,9 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
       <div ref={ref} className="scene3d-box" style={{ height: height || undefined }}>
         {width > 0 && stage && <>
           <canvas ref={canvas} width={width * SHARP} height={height * SHARP} />
-          <svg className="picture scene3d-over" width={width} height={height} tabIndex={0} role="img" aria-label={`${alt} The arrow keys turn it.`} onKeyDown={keys}
-            onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, far: 0 }; } }}
-            onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => setOver("")}>
+          <svg className="picture scene3d-over" width={width} height={height} tabIndex={0} role="application" aria-label={`${alt} The arrow keys turn it.`} onKeyDown={keys}
+            onPointerDown={(e) => { if (e.pointerType !== "touch" && e.button !== 0) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag.current = pointers.size === 1 ? { x: e.clientX, y: e.clientY, far: 0 } : null; }}
+            onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setOver("")}>
             <rect width={width} height={height} fill="transparent" />
             <g ref={tags} aria-hidden="true">{stage.words.map((w, i) => <text key={i} className={w.number ? "timeline-quiet scene3d-number" : "timeline-label"} textAnchor="middle">{w.text}</text>)}</g>
           </svg>

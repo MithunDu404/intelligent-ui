@@ -13,7 +13,7 @@ type Measure = (text: string, weight?: number, size?: number) => number;
 
 export interface Dot { name: string; group: string | null; note: string | null; lines: string[]; r: number; half: number; x: number; y: number }
 export interface Edge { link: Link; from: number; to: number; bend: number; wide: number }
-export interface Laid { dots: Dot[]; edges: Edge[]; height: number; unknown: string[]; more: number }
+export interface Laid { dots: Dot[]; edges: Edge[]; height: number; unknown: string[]; more: number; moreLinks: number }
 interface Box { half: number; top: number; bottom: number }
 
 /** Where everyone goes: joined ones near each other, no name on top of another. The same network always comes out the same. */
@@ -23,7 +23,8 @@ export function layOut(spec: Network, width: number, measure: Measure): Laid {
   const at = new Map(nodes.map((n, i) => [n.name, i]));
   const known = new Set(all.map((n) => n.name));
   const unknown = [...new Set(spec.links.flatMap((l) => [l.source, l.target]).filter((n) => !known.has(n)))];
-  const joined = spec.links.filter((l) => at.has(l.source) && at.has(l.target) && l.source !== l.target).slice(0, MOST_LINKS);
+  const fit = spec.links.filter((l) => at.has(l.source) && at.has(l.target));
+  const joined = fit.slice(0, MOST_LINKS);
   const largest = Math.max(...nodes.map((n) => n.size ?? 0), 0);
   const heaviest = Math.max(...joined.map((l) => l.weight ?? 0), 0);
   const dots: Dot[] = nodes.map((n) => ({
@@ -50,10 +51,10 @@ export function layOut(spec: Network, width: number, measure: Measure): Laid {
     if (settle(dots, edges, boxes, width, height)) break;
     height *= 1.25;
   }
-  const bows = edges.filter((e) => e.bend).map((e) => lineOf(dots[e.from], dots[e.to], e.bend, 0).middle[1]);   // a bent link may reach further than its ends
+  const bows = edges.filter((e) => e.bend || e.from === e.to).map((e) => lineOf(dots[e.from], dots[e.to], e.bend, 0).middle[1]);   // a bent link may reach further than its ends
   const top = Math.min(...dots.map((d, i) => d.y + boxes[i].top), ...bows.map((y) => y - 10), Infinity);
   if (dots.length) dots.forEach((d) => { d.y -= top; });
-  return { dots, edges, height: dots.length ? Math.ceil(Math.max(...dots.map((d, i) => d.y + boxes[i].bottom), ...bows.map((y) => y - top + 10))) : 0, unknown, more: all.length - nodes.length };
+  return { dots, edges, height: dots.length ? Math.ceil(Math.max(...dots.map((d, i) => d.y + boxes[i].bottom), ...bows.map((y) => y - top + 10))) : 0, unknown, more: all.length - nodes.length, moreLinks: fit.length - joined.length };
 }
 
 /** Pushes and pulls until everything rests. False when some names still overlap. */
@@ -103,14 +104,14 @@ function settle(dots: Dot[], edges: Edge[], boxes: Box[], width: number, height:
       dots[i].x += mx * by; dots[i].y += my * by;
       inside(i);
     }
-    if (tick > TICKS * 0.6) { offLines(dots, edges); dots.forEach((_, i) => inside(i)); apart(dots, boxes, inside); }
+    if (tick > TICKS * 0.6) { offLines(dots, edges); dots.forEach((_, i) => inside(i)); apart(dots, boxes, inside, width); }
   }
-  for (let pass = 0; pass < 120; pass++) if (!apart(dots, boxes, inside)) return true;
+  for (let pass = 0; pass < 120; pass++) if (!apart(dots, boxes, inside, width)) return true;
   return false;
 }
 
 /** Moves overlapping names off each other. True when some were. */
-function apart(dots: Dot[], boxes: Box[], inside: (i: number) => void): boolean {
+function apart(dots: Dot[], boxes: Box[], inside: (i: number) => void, width: number): boolean {
   let any = false;
   for (let i = 0; i < dots.length; i++) for (let j = i + 1; j < dots.length; j++) {
     const [a, b, p, q] = [dots[i], dots[j], boxes[i], boxes[j]];
@@ -119,7 +120,7 @@ function apart(dots: Dot[], boxes: Box[], inside: (i: number) => void): boolean 
     const y = below ? a.y + p.bottom - (b.y + q.top) : b.y + q.bottom - (a.y + p.top);
     if (x <= 0.5 || y <= 0.5) continue;
     any = true;
-    if (x < y) { const s = a.x < b.x ? x / 2 : -x / 2; a.x -= s; b.x += s; } else { const s = below ? y / 2 : -y / 2; a.y -= s; b.y += s; }
+    if (x < y && (p.half + q.half) * 2 <= width) { const s = a.x < b.x ? x / 2 : -x / 2; a.x -= s; b.x += s; } else { const s = below ? y / 2 : -y / 2; a.y -= s; b.y += s; }
     inside(i); inside(j);
   }
   return any;
@@ -144,6 +145,24 @@ function offLines(dots: Dot[], edges: Edge[]) {
 
 /** The line of a link, from the rim of one dot to the rim of the other, and where its arrow and its words go. */
 export function lineOf(a: Dot, b: Dot, bend: number, gap: number) {
+  const n = (v: number) => v.toFixed(1);
+  if (a === b || (a.x === b.x && a.y === b.y)) {
+    const r = a.r + 2;
+    const loop = a.r + 28 + Math.abs(bend) * 0.4;
+    const [a1, a2] = [-Math.PI * 0.72, -Math.PI * 0.28];
+    const from: [number, number] = [a.x + Math.cos(a1) * r, a.y + Math.sin(a1) * r];
+    const tip: [number, number] = [a.x + Math.cos(a2) * r, a.y + Math.sin(a2) * r];
+    const to: [number, number] = [a.x + Math.cos(a2) * (r + gap), a.y + Math.sin(a2) * (r + gap)];
+    const [cp1, cp2]: [[number, number], [number, number]] = [[a.x - loop * 0.65, a.y - loop], [a.x + loop * 0.65, a.y - loop]];
+    const angle = Math.atan2(tip[1] - cp2[1], tip[0] - cp2[0]);
+    const spot = (t: number): [number, number] => [0, 1].map((k) => (1 - t) ** 3 * from[k] + 3 * (1 - t) ** 2 * t * cp1[k] + 3 * (1 - t) * t ** 2 * cp2[k] + t ** 3 * to[k] - 10 * k) as [number, number];   // its words stand above the loop
+    const wing = (turn: number) => `${n(tip[0] - 10 * Math.cos(angle + turn))},${n(tip[1] - 10 * Math.sin(angle + turn))}`;
+    return {
+      path: `M${n(from[0])},${n(from[1])}C${n(cp1[0])},${n(cp1[1])} ${n(cp2[0])},${n(cp2[1])} ${n(to[0])},${n(to[1])}`,
+      head: `${n(tip[0])},${n(tip[1])} ${wing(0.42)} ${wing(-0.42)}`,
+      middle: spot(0.5), spot,
+    };
+  }
   const [vx, vy] = [b.x - a.x, b.y - a.y];
   const long = Math.hypot(vx, vy) || 1;
   const [cx, cy] = [(a.x + b.x) / 2 - (vy / long) * bend, (a.y + b.y) / 2 + (vx / long) * bend];
@@ -155,12 +174,11 @@ export function lineOf(a: Dot, b: Dot, bend: number, gap: number) {
     const down = uy > 0 ? floor / uy : 0;
     const out = ux ? side / Math.abs(ux) : Infinity;
     const name = uy > 0 && Math.min(down, out) * uy > d.r ? Math.min(down, out) : 0;
-    const by = Math.min(Math.max(d.r + 2, name), l * 0.8) + more;
+    const by = Math.min(Math.max(d.r + 2, name) + more, l * 0.9);
     return [d.x + ux * by, d.y + uy * by];
   };
   const [from, to] = [rim(a, 0), rim(b, gap)];
   const [tip, angle] = [rim(b, 0), Math.atan2(b.y - cy, b.x - cx)];
-  const n = (v: number) => v.toFixed(1);
   const spot = (t: number): [number, number] => [0, 1].map((k) => (1 - t) ** 2 * from[k] + 2 * t * (1 - t) * [cx, cy][k] + t * t * to[k]) as [number, number];
   const wing = (turn: number) => `${n(tip[0] - 10 * Math.cos(angle + turn))},${n(tip[1] - 10 * Math.sin(angle + turn))}`;
   return {
@@ -170,13 +188,13 @@ export function lineOf(a: Dot, b: Dot, bend: number, gap: number) {
 }
 
 /** Where the words of these links go: on their line, off every name and every other word. Null when there is no room. */
-export function wordsOf(dots: Dot[], edges: Edge[], measure: Measure): ([number, number] | null)[] {
+export function wordsOf(dots: Dot[], edges: Edge[], measure: Measure, width = Infinity): ([number, number] | null)[] {
   const taken = dots.map((d) => ({ x: d.x, y: d.y + (4 + d.lines.length * LINE) / 2, w: Math.max(d.r, d.half) + 2, h: d.r + (4 + d.lines.length * LINE) / 2 }));
   return edges.map((e) => {
     if (!e.link.label) return null;
     const { spot } = lineOf(dots[e.from], dots[e.to], e.bend, 0);
     const w = measure(e.link.label, 500, 13) / 2 + 3;
-    const free = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].map(spot).find(([x, y]) => taken.every((t) => Math.abs(t.x - x) >= t.w + w || Math.abs(t.y - y) >= t.h + 9));
+    const free = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].map(spot).find(([x, y]) => x - w >= 2 && x + w <= width - 2 && taken.every((t) => Math.abs(t.x - x) >= t.w + w || Math.abs(t.y - y) >= t.h + 9));
     if (!free) return null;
     taken.push({ x: free[0], y: free[1], w, h: 8 });
     return free;

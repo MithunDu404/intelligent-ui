@@ -60,6 +60,16 @@ from app.router import route
     ("what is a bar exam", "auto", None),
     ("the map function in JS", "auto", None),
     ("hash map vs binary tree", "auto", "table"),
+    ("world map of GDP", "auto", "globe"),
+    ("3D structure of aspirin", "auto", "molecule"),
+    ("3D structure of water", "auto", "molecule"),
+    ("play a 440 Hz sine wave", "auto", "sound"),
+    ("draw a picture of a plant cell", "auto", "drawing"),
+    ("what does a sine wave look like", "auto", "plot"),
+    ("something vague", "globe", "globe"),
+    ("something vague", "molecule", "molecule"),
+    ("something vague", "score", "score"),
+    ("something vague", "sound", "sound"),
 ])
 def test_route(intent, hint, want):
     assert route(intent, hint) == want

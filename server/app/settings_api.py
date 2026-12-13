@@ -120,7 +120,7 @@ def can_edit(request: Request) -> bool:
     return bool(request.client) and request.client.host in LOCAL
 
 
-@router.put("/api/settings")
+@router.put("/api/settings", dependencies=[Depends(same_site)])
 def put_settings(body: ms.SavedSettings, request: Request):
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")
@@ -130,7 +130,7 @@ def put_settings(body: ms.SavedSettings, request: Request):
     return state(request)
 
 
-@router.delete("/api/settings")
+@router.delete("/api/settings", dependencies=[Depends(same_site)])
 def reset_settings(request: Request):
     """Forget the page's choices, so .env or our defaults apply again."""
     if not can_edit(request):

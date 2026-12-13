@@ -36,15 +36,15 @@ export function validateSpec(spec: unknown): { ok: true; spec: VisualSpec } | { 
 const GROWS: Record<string, string[]> = {
   bar_chart: ["bars"], pie_chart: ["slices"], funnel: ["stages"], scatter_chart: ["points"], sankey: ["flows"], treemap: ["items"], box_plot: ["groups"], candlestick: ["candles"], heatmap: ["columns", "rows"], radar_chart: ["axes", "rows"],
   table: ["columns", "rows"], code: ["lines", "notes"], plot: ["curves", "marks", "sliders"], geometry: ["points", "shapes"], network: ["nodes", "links"],
-  timeline: ["events"], drawing: ["parts"], animation: ["parts", "steps"], photos: ["photos"], globe: ["places", "arcs", "countries"],
+  timeline: ["events"], drawing: ["parts"], animation: ["parts", "steps"], photos: ["photos"], globe: ["places", "arcs", "countries"], scene3d: ["solids"],
 };
 /** What such a visual is without the pieces that come last. */
-const REST: Record<string, object> = { code: { notes: [] }, plot: { marks: [], sliders: [] }, geometry: { shapes: [], note: null }, network: { links: [] }, animation: { steps: [], loop: false }, globe: { arcs: [], countries: [], view: null } };
+const REST: Record<string, object> = { code: { notes: [] }, plot: { marks: [], sliders: [] }, geometry: { shapes: [], note: null }, network: { links: [] }, animation: { steps: [], loop: false }, globe: { unit: null, places: [], arcs: [], countries: [], view: null }, scene3d: { view: null } };
 /** A visual that is still being written, without the piece that is only half there. */
 export function finishedSoFar(spec: unknown): unknown {
   const { component } = (spec ?? {}) as { component?: string };
   const lists = component && Object.hasOwn(GROWS, component) ? GROWS[component] : [];
-  const now = lists.filter((l) => Array.isArray((spec as Record<string, unknown>)[l])).at(-1);
+  const now = Object.entries(spec ?? {}).filter(([key, value]) => lists.includes(key) && Array.isArray(value)).at(-1)?.[0];   // in the order they were written
   if (!now) return spec;
   const whole: Record<string, unknown> = { ...REST[component!], ...(spec as object) };
   whole[now] = (whole[now] as unknown[]).slice(0, -1);

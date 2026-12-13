@@ -7,16 +7,18 @@ bot sends over RTVI, so the browser uses one VisualStore for both paths.
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from collections.abc import AsyncIterator, Callable
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.api import store_envelope
-from app.lookups import look_up
+from app.lookups import fallback_found, look_up
 from app.router import route
 from app.spec_writer import WIDGET, DocStore, make_writer
+from app.voice_api import limit, same_site, spent
 from schemas.components import COMPONENTS
 from schemas.streamer import PatchStreamer, envelope_or_ref
 
@@ -82,15 +84,20 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
                 yield sse(envelope_or_ref(env, store))
         if streamer.last is None:
             raise RuntimeError("the visual didn't arrive")
-        if found := await look_up(component, streamer.last):
+        demo = os.getenv("INTELLIGENT_UI_DEMO") == "1"
+        if found := fallback_found(component, streamer.last, "demo mode looks nothing up") if demo else await look_up(component, streamer.last):
             yield sse(envelope_or_ref(streamer.add(found), store))
         yield sse({"type": "done", "visual_id": vid, "seq": streamer.seq}, "meta")
     except Exception as e:  # report, don't hang the stream
         yield sse({"type": "error", "message": str(e)[:300]}, "meta")
 
 
-@router.post("/api/visualize")
+@router.post("/api/visualize", dependencies=[Depends(same_site)])
 async def visualize(req: VisualizeRequest):
+    if os.getenv("INTELLIGENT_UI_DEMO") != "1":
+        budget = limit("VOICE_AGENT_BUDGET_USD")
+        if budget and spent["usd"] >= budget:
+            raise HTTPException(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
     return StreamingResponse(visualize_events(req), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

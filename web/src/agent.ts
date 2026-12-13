@@ -149,7 +149,7 @@ export function changeVisualTool(make: MakeChange): AgentTool<ChangeArgs, Change
   const kinds = [...CHANGES, "undo"];
   return {
     name: "change_visual",
-    description: "Changes a chart, timeline, table or map in the conversation, at once and without redrawing it. The numbers stay exact.",
+    description: "Changes a chart, timeline, table, map, globe or network in the conversation, at once and without redrawing it. The numbers stay exact.",
     parameters: {
       type: "object",
       properties: {
@@ -157,7 +157,7 @@ export function changeVisualTool(make: MakeChange): AgentTool<ChangeArgs, Change
         change: {
           type: "string", enum: kinds,
           description: "as_bars, as_lines, as_area, as_stacked, as_pie, as_table: show the same numbers another way. only: keep just the named parts. leave_out: take the named parts away. "
-            + "highlight: make the named parts stand out. largest_first, smallest_first: sort. rename: new title. no_highlight: take highlights off. undo: go back one version.",
+            + "highlight: make the named parts stand out. largest_first, smallest_first: sort. rename: new title, for any visual. no_highlight: take highlights off. undo: go back one version.",
         },
         names: {
           type: "array", items: { type: "string" },
@@ -213,7 +213,7 @@ interface Looked { line?: unknown; files?: unknown[]; problem?: unknown; parts?:
 /** What was found, without what is too long to send (a road, the atoms) and without what strangers wrote (titles, names). */
 function told(found: Looked): object {
   if (found.files) return { found: found.files.map(Boolean), problem: found.problem };
-  if (found.parts) return { found: !found.problem, problem: found.problem, formula: typeof found.formula === "string" && /^[\w+-]{1,60}$/.test(found.formula) ? found.formula : null, weight: found.weight, structure: found.structure };
+  if (found.parts) return { found: !found.problem, problem: found.problem, formula: typeof found.formula === "string" && /^[\w+().·[\]-]{1,60}$/.test(found.formula) ? found.formula : null, weight: found.weight, structure: found.structure, parts: (found.parts as { name: string }[]).map((p) => p.name).filter((n) => /^[\w ()-]{1,24}$/.test(n)).slice(0, 30) };
   return { ...found, line: undefined };
 }
 function contents(spec: unknown): string {
@@ -221,6 +221,9 @@ function contents(spec: unknown): string {
   const { html, found, ...rest } = spec as { html?: string; found?: Looked };
   const parts = (rest as { parts?: { svg?: string }[] }).parts;
   if (parts) Object.assign(rest, { parts: parts.map(({ svg: _, ...part }) => part) });   // nor is the drawing of use to it
+  const { solids, places, countries } = rest as { solids?: Record<string, unknown>[]; places?: Record<string, unknown>[]; countries?: Record<string, unknown>[] };
+  if (solids) Object.assign(rest, { solids: solids.map(({ name, note, kind }) => ({ name, note, kind })) });
+  if (places && countries) Object.assign(rest, { places: places.map(({ name, value }) => ({ name, value })), countries: countries.map(({ name, value }) => ({ name, value })) });   // a globe: where they are, it knows
   if (found) Object.assign(rest, { found: told(found) });
   const text = JSON.stringify(rest);
   return text.length > SPEC_CHARS ? `${text.slice(0, SPEC_CHARS)}…(cut)` : text;

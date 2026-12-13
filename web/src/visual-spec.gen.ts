@@ -530,6 +530,7 @@ export interface GlobeArc {
   source: string;
   target: string;
   label: string | null;
+  look?: "flight" | "ground";
 }
 export interface GlobeCountry {
   code: string;

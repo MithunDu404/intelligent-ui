@@ -103,8 +103,13 @@ async def test_youtube_is_asked_first_and_its_failure_is_said(monkeypatch):
     assert found["files"][0]["youtube"] == "jNQXAC9IVRw" and found["files"][0]["title"] == "Me & the zoo"
     assert seen[0].url.params["safeSearch"] == "strict" and "a-test-key" not in str(seen[0].url)
     monkeypatch.setenv("WIKIMEDIA_CONTACT", "User:Example")
+    media._found.clear()
     found = await media.find("video", ["zoo"], online({"www.googleapis.com": httpx.Response(403), "commons.wikimedia.org": {"query": {"pages": [commons("Zoo")]}}}))
-    assert found["files"][0]["title"] == "Zoo" and "YouTube couldn't be searched" in found["problem"]
+    assert found["files"][0]["title"] == "Zoo" and "YouTube couldn't be searched" in found["problem"] and "Wikimedia Commons" in found["problem"]
+    monkeypatch.delenv("WIKIMEDIA_CONTACT")
+    media._found.clear()
+    no_commons = await media.find("video", ["zoo"], online({"www.googleapis.com": httpx.Response(403)}))
+    assert no_commons["files"] == [None] and "isn't set up" in no_commons["problem"]
 
 
 @pytest.mark.asyncio
@@ -185,3 +190,79 @@ async def test_a_page_that_goes_away_leaves_nothing_open():
 def test_a_contact_is_told_from_a_key():
     assert all(keys.looks_right("wikimedia", c) for c in ("a@b.co", "https://me.example", "User:Asha"))
     assert not any(keys.looks_right("wikimedia", c) for c in ("asha", "a b@c.de", "x@y.zz) Mozilla/5.0 (", "User:", "a@b.co\nX-Evil: 1"))
+
+
+@pytest.mark.asyncio
+async def test_a_file_that_turns_out_too_large_is_cut_off():
+    async def body():
+        yield b"x" * 10
+        yield b"y" * 10
+    http = online({"upload.wikimedia.org": httpx.Response(200, content=body())})
+    res = await http.send(http.build_request("GET", OK), stream=True)
+    got = []
+    with pytest.raises(RuntimeError):
+        async for chunk in media._passed_on(res, http, 12):
+            got.append(chunk)
+    assert got == [b"x" * 10] and res.is_closed and http.is_closed
+
+
+@pytest.mark.asyncio
+async def test_empty_results_not_cached_and_gather_partial_failure(monkeypatch):
+    pages = [commons("Sunset", mime="image/jpeg")]
+    http = online({"api.openverse.org": {"results": []}, "commons.wikimedia.org": {"query": {"pages": pages}}})
+    assert (await media.find("image", ["sunset"], http))["files"] == [None]
+    monkeypatch.setenv("WIKIMEDIA_CONTACT", "User:Example")
+    assert (await media.find("image", ["sunset"], http))["files"][0]["title"] == "Sunset"
+
+    media._found.clear()
+    monkeypatch.delenv("WIKIMEDIA_CONTACT", raising=False)
+    def mixed(req: httpx.Request):
+        if req.url.params.get("q") == "bad":
+            return httpx.Response(429)
+        return httpx.Response(200, json={"results": [photo("Good", 1)]})
+    client = httpx.AsyncClient(transport=httpx.MockTransport(mixed), headers={"User-Agent": media.agent()})
+    out = await media.find("image", ["good", "bad"], client)
+    assert out["files"][0]["title"] == "Good" and out["files"][1] is None and "too much" in out["problem"]
+
+
+def test_redirect_and_range_edge_cases(monkeypatch):
+    no_loc = page(monkeypatch, {"upload.wikimedia.org": httpx.Response(302)})
+    assert no_loc.get("/api/media", params={"u": OK}, headers=SAME).status_code == 502
+    loop = page(monkeypatch, {"upload.wikimedia.org": httpx.Response(302, headers={"location": OK})})
+    assert loop.get("/api/media", params={"u": OK}, headers=SAME).status_code == 502
+    huge_range = page(monkeypatch, {"upload.wikimedia.org": httpx.Response(206, content=b"x", headers={"content-type": " image/png", "content-range": "bytes 0-0/99000000"})})
+    assert huge_range.get("/api/media", params={"u": OK}, headers=SAME).status_code == 415
+    async def one():
+        yield b"x"
+    spaced = page(monkeypatch, {"upload.wikimedia.org": httpx.Response(200, content=one(), headers={"content-type": " image/png"})})
+    assert spaced.get("/api/media", params={"u": OK}, headers=SAME).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_commons_mime_and_720p_and_openverse_wikimedia_audio(monkeypatch):
+    monkeypatch.setenv("WIKIMEDIA_CONTACT", "User:Example")
+    bad_vid = commons("Broken", mime="application/octet-stream", derivatives=[])
+    vid_720 = commons("Clip", derivatives=[{"src": "https://upload.wikimedia.org/t/720.webm", "type": "video/webm", "height": 720}, {"src": "https://upload.wikimedia.org/t/1080.webm", "type": "video/webm", "height": 1080}])
+    http = online({"commons.wikimedia.org": {"query": {"pages": [bad_vid, vid_720]}}})
+    found = await media.find("video", ["clip"], http)
+    assert len(found["files"]) == 1 and found["files"][0]["src"].endswith("720.webm")
+
+    wiki_audio = {**photo("Birdsong", 8), "url": "https://upload.wikimedia.org/bird.ogg", "duration": 4000}
+    got = await media.find("audio", ["bird"], online({"api.openverse.org": {"results": [wiki_audio]}}))
+    assert got["files"][0]["title"] == "Birdsong"
+
+
+@pytest.mark.asyncio
+async def test_youtube_cached_filtered_and_bad_json_handled(monkeypatch):
+    monkeypatch.setenv("YOUTUBE_API_KEY", "a-test-key-for-youtube")
+    seen = []
+    items = [{"id": {"videoId": "dQw4w9WgXcQ"}, "snippet": {"title": "Nude art", "channelTitle": "x"}},
+             {"id": {"videoId": "jNQXAC9IVRw"}, "snippet": {"title": "Zoo", "channelTitle": "jawed"}}]
+    http = online({"www.googleapis.com": {"items": items}}, seen)
+    first = await media.find("video", ["zoo"], http)
+    second = await media.find("video", ["zoo"], http)
+    assert first["files"][0]["youtube"] == "jNQXAC9IVRw" and second["files"][0]["youtube"] == "jNQXAC9IVRw"
+    assert len(seen) == 1
+
+    bad_json = await media.find("image", ["cats"], online({"api.openverse.org": httpx.Response(200, text="<html>oops</html>")}))
+    assert bad_json["files"] == [None] and bad_json["problem"]

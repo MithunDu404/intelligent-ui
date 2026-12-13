@@ -486,6 +486,7 @@ svg.fold { inset: 0; }
 .photo { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 6px; background: var(--rule); overflow: hidden; }
 button.photo { cursor: zoom-in; }
 .photo img { width: 100%; height: 100%; object-fit: cover; }
+:is(.photo, .photo-big) > img { background: #fff; }   /* a diagram without a background is drawn for white paper */
 .photo-none p { margin: 0; padding: 0 16px; text-align: center; }
 .photo-on .photo { outline: 3px solid var(--mark); outline-offset: 2px; }
 .photos figcaption { margin-top: 8px; line-height: 1.4; }
@@ -557,7 +558,7 @@ button.photo { cursor: zoom-in; }
 .score-page { padding-bottom: 12px; color: var(--ink); overflow: hidden; }
 .score-picture text { font-family: var(--font); }
 .score-picture .abcjs-note { cursor: pointer; }
-.score-picture .score-now, .score-picture .score-now path { fill: var(--mark); stroke: var(--mark); }
+.score-picture .score-now, .score-picture .score-now path { fill: var(--mark); }
 .score-speed { margin-left: auto; }
 
 .widget-frame { display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }

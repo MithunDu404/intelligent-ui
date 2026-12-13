@@ -38,22 +38,49 @@ export function colorOf(name: string, c: ChartColors): string {
   return Object.hasOwn(known, name) ? known[name] : /^#([\da-f]{3}|[\da-f]{6})$/i.test(name) ? name : c.palette[0];
 }
 
-/** The height of a surface, in triangles. Places where the formula has no value stay open. */
+const edgeKey = (a: number, b: number) => Math.min(a, b) * 65536 + Math.max(a, b);
+/** The height of a surface, in triangles. Places where the formula has no value, or jumps, stay open. */
 function surface(source: string, half: Vector3): BufferGeometry {
   const f = readFormula(source.replace(/^\s*(z|[fz]\s*\(\s*x\s*,\s*y\s*\))\s*=/i, ""), ["x", "y"]);
-  const limit = half.z > 0 ? half.z : 2 * Math.max(half.x, half.y);
   const [places, index]: [number[], number[]] = [[], []];
   const there: boolean[] = [];
   for (let j = 0; j <= GRID; j++) for (let i = 0; i <= GRID; i++) {
     const [x, y] = [half.x * ((2 * i) / GRID - 1), half.y * ((2 * j) / GRID - 1)];
     const z = f.at({ x, y });
-    there.push(Number.isFinite(z) && Math.abs(z) <= limit);
+    there.push(Number.isFinite(z) && Math.abs(z) <= FAR);
     places.push(x, y, there.at(-1) ? z : 0);
   }
+  const jump = Math.max(0.25, (4 * (half.x + half.y)) / GRID);
+  const split = new Map<number, boolean>();
+  const ok = (u: number, v: number) => {
+    if (!there[u] || !there[v]) return false;
+    const key = edgeKey(u, v);
+    if (split.has(key)) return split.get(key)!;
+    let [x0, y0, z0] = [places[3 * u], places[3 * u + 1], places[3 * u + 2]];
+    let [x1, y1, z1] = [places[3 * v], places[3 * v + 1], places[3 * v + 2]];
+    const first = Math.abs(z1 - z0);
+    let good = true;
+    if (first > jump) {
+      for (let k = 0; k < 6; k++) {
+        const [xm, ym] = [(x0 + x1) / 2, (y0 + y1) / 2];
+        const zm = f.at({ x: xm, y: ym });
+        if (!Number.isFinite(zm) || Math.abs(zm) > FAR) { good = false; break; }
+        if (Math.abs(zm - z0) > Math.abs(z1 - zm)) { x1 = xm; y1 = ym; z1 = zm; } else { x0 = xm; y0 = ym; z0 = zm; }
+      }
+      if (good && Math.abs(z1 - z0) > first * 0.35) good = false;
+    }
+    split.set(key, good);
+    return good;
+  };
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
     const [a, b, c, d] = [j * (GRID + 1) + i, j * (GRID + 1) + i + 1, (j + 1) * (GRID + 1) + i, (j + 1) * (GRID + 1) + i + 1];
-    if (there[a] && there[b] && there[c]) index.push(a, b, c);
-    if (there[b] && there[d] && there[c]) index.push(b, d, c);
+    if (ok(a, b) && ok(b, c) && ok(a, c)) index.push(a, b, c);
+    if (ok(b, d) && ok(d, c) && ok(b, c)) index.push(b, d, c);
+  }
+  if (index.length) {
+    const used = new Set(index);
+    const [fx, fy, fz] = [places[3 * index[0]], places[3 * index[0] + 1], places[3 * index[0] + 2]];
+    for (let k = 0; k < there.length; k++) if (!used.has(k)) { places[3 * k] = fx; places[3 * k + 1] = fy; places[3 * k + 2] = fz; }
   }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(places, 3));
@@ -64,9 +91,11 @@ function surface(source: string, half: Vector3): BufferGeometry {
 /** Every eighth line of the grid, so the eye can follow the slope. */
 function ribs(g: BufferGeometry): BufferGeometry {
   const at = g.getAttribute("position");
-  const used = new Set(g.getIndex()!.array);
+  const idx = g.getIndex()!.array;
+  const edges = new Set<number>();
+  for (let k = 0; k < idx.length; k += 3) { edges.add(edgeKey(idx[k], idx[k + 1])); edges.add(edgeKey(idx[k + 1], idx[k + 2])); edges.add(edgeKey(idx[k], idx[k + 2])); }
   const out: number[] = [];
-  const join = (a: number, b: number) => { if (used.has(a) && used.has(b)) for (const i of [a, b]) out.push(at.getX(i), at.getY(i), at.getZ(i)); };
+  const join = (a: number, b: number) => { if (edges.has(edgeKey(a, b))) for (const i of [a, b]) out.push(at.getX(i), at.getY(i), at.getZ(i)); };
   for (let j = 0; j <= GRID; j++) for (let i = 0; i <= GRID; i++) {
     const here = j * (GRID + 1) + i;
     if (j % 8 === 0 && i < GRID) join(here, here + 1);
@@ -96,7 +125,7 @@ function shapeOf(s: Solid, c: ChartColors, fine: number): { objects: Object3D[];
   const color = colorOf(s.color, c);
   const size = vec(s.size);
   const to = s.to ? vec(s.to).sub(vec(s.at)) : new Vector3(0, 0, length(size.z, 2));
-  const paint = (flat = false, two = false) => new MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, flatShading: flat, side: two ? DoubleSide : undefined });
+  const paint = (flat = false, two = false) => new MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, flatShading: flat, side: two ? DoubleSide : undefined, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const solid = (g: BufferGeometry, flat = false, two = false) => new Mesh(g, paint(flat, two));
   const edges = (g: BufferGeometry) => new LineSegments(new EdgesGeometry(g, 20), new LineBasicMaterial({ color: c.text, transparent: true, opacity: 0.55 }));
   const r = length(s.radius, 1);
@@ -131,15 +160,19 @@ function shapeOf(s: Solid, c: ChartColors, fine: number): { objects: Object3D[];
     }
     case "hull": {
       if (points.length < 4) return null;
+      const [a, ...rest] = points;
+      const b = rest.find((p) => p.distanceToSquared(a) > 1e-12);
+      const n = b && rest.map((p) => b.clone().sub(a).cross(p.clone().sub(a))).find((v) => v.lengthSq() > 1e-12);
+      if (!n || rest.every((p) => Math.abs(p.clone().sub(a).dot(n)) <= 1e-6 * n.length())) return null;
       const g = new ConvexGeometry(points);
-      const volume = new Box3().setFromPoints(points).getSize(new Vector3());
-      if (!g.getAttribute("position")?.count || Math.min(volume.x, volume.y, volume.z) === 0) return null;
+      if (!g.getAttribute("position")?.count) { g.dispose(); return null; }
       return { objects: [solid(g, true), edges(g)] };
     }
     case "surface": {
       if (!s.formula) return null;
       const g = surface(s.formula, new Vector3(length(size.x, 5), length(size.y, 5), size.z));
-      return g.getIndex()!.count ? { objects: [solid(g, false, true), new LineSegments(ribs(g), new LineBasicMaterial({ color: c.text, transparent: true, opacity: 0.4 }))], tag: "top" } : null;
+      if (!g.getIndex()!.count) { g.dispose(); return null; }
+      return { objects: [solid(g, false, true), new LineSegments(ribs(g), new LineBasicMaterial({ color: c.text, transparent: true, opacity: 0.4 }))], tag: "top" };
     }
   }
 }
@@ -204,12 +237,14 @@ export function build(spec: Scene3D, c: ChartColors): World {
     for (let i = 0; i < 12; i++) balls.push({ at: centre.clone().add(new Vector3(Math.cos((i / 6) * Math.PI), Math.sin((i / 6) * Math.PI), 0).multiplyScalar(far)), r: half });
     box.union(new Box3(centre.clone().sub(out), centre.add(out)));
   }
-  for (const body of bodies) if (body.reach > 0) {
-    const ring = lineThrough(Array.from({ length: 97 }, (_, i) => new Vector3(Math.cos((i / 48) * Math.PI) * body.reach, Math.sin((i / 48) * Math.PI) * body.reach, body.home.z - bodies[body.around].home.z)), c.border, 1.25, 0.8);
+  bodies.forEach((body, i) => {
+    if (body.reach <= 0) return;
+    const ring = lineThrough(Array.from({ length: 97 }, (_, k) => new Vector3(Math.cos((k / 48) * Math.PI) * body.reach, Math.sin((k / 48) * Math.PI) * body.reach, body.home.z - bodies[body.around].home.z)), c.border, 1.25, 0.8);
     ring.raycast = () => {};
     ring.userData.centre = body.around;
+    ring.userData.of = i;
     root.add(ring);
-  }
+  });
   return { root, bodies, box, balls, radius: Math.max(1e-3, box.getSize(new Vector3()).length() / 2), broken, more: spec.solids.length - solids.length, moves: bodies.some((b) => b.reach > 0 || b.spins !== 0) };
 }
 
@@ -251,12 +286,14 @@ export function place(world: World, t: number) {
 
 /** Lets all but these fade back. */
 export function fade(world: World, on: string[]) {
+  const lit = (b: Body) => !on.length || (b.name !== null && on.includes(b.name));
   for (const b of world.bodies) for (const { material, opacity } of b.materials) {
-    const now = !on.length || (b.name !== null && on.includes(b.name)) ? opacity : opacity * 0.18;
+    const now = lit(b) ? opacity : opacity * 0.18;
     material.opacity = now;
     if (material.transparent !== now < 1) { material.transparent = now < 1; material.needsUpdate = true; }   // how see-through it is is part of its shader
     material.depthWrite = now >= 1;
   }
+  for (const o of world.root.children) if (o.userData.of !== undefined) (o as Line2).material.opacity = lit(world.bodies[o.userData.of]) ? 0.8 : 0.8 * 0.18;
 }
 
 export function dispose(world: World) {

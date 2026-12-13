@@ -1,5 +1,5 @@
 import { partsOf } from "./edit-spec.ts";
-import { cellName, countedColumns, isChart, isGridded, placesOf, sidesOf } from "./kinds.ts";
+import { cellName, countedColumns, globeNames, isChart, isGridded, placesOf, sidesOf } from "./kinds.ts";
 import { chartAsTable, copyText, type AnySpec } from "./spec-text.ts";
 
 const SCALES: [RegExp, number][] = [
@@ -66,7 +66,7 @@ const near = (a: number, b: number, slack: number) => Math.abs(a - b) <= Math.ab
 
 /** Which numbers in a chart or table the user never gave. Keys are cells of its table view. Null when there is nothing to compare. */
 export function checkNumbers(spec: AnySpec, said: Set<number>): Checked | null {
-  const table = spec.component === "table" ? spec : isChart(spec) ? chartAsTable(spec, String) : null;
+  const table = spec.component === "table" ? spec : spec.component === "globe" ? { rows: [...spec.places, ...spec.countries].map((x) => [x.name, x.value === null ? "" : String(x.value)]) } : isChart(spec) ? chartAsTable(spec, String) : null;
   if (!table) return null;
   const counted = countedColumns(spec);
   const given = (n: number) => said.has(n) || (n < 0 && said.has(-n));   // "a loss of 8" is -8
@@ -89,6 +89,7 @@ export function checkNumbers(spec: AnySpec, said: Set<number>): Checked | null {
 
 /** The same numbers as parts of a chart, by name. */
 export function doubtful(spec: AnySpec, missing: ReadonlySet<string>): string[] {
+  if (spec.component === "globe") { const own = globeNames(spec); const all = [...own.places, ...own.countries]; return [...missing].map((key) => all[Number(key.split(",")[0])]); }
   if (!isChart(spec) || spec.component === "gauge") return [];
   const parts = partsOf(spec);
   const rows = chartAsTable(spec).rows;
