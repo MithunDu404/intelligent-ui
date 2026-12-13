@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { flushSync } from "react-dom";
 import { probeServer, routes } from "voice-agent";
 import { useVoiceAgent, type UseVoiceAgent } from "voice-agent/react";
 import { AGENT_MAX_CHARS, askUserTool, changeVisualTool, screenContext, showVisualTool, systemFor, type DrawRequest, type OnScreen, type Picked } from "./agent.ts";
 import { attach, readFile, type Attached } from "./attach.ts";
+import { Before } from "./Before.tsx";
 import { Chats } from "./Chats.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
@@ -12,6 +14,8 @@ import { entriesFrom, langOf, outdated, ownerOf, placesOf, showVersion, touch, w
 import { fetchHealth, type Health } from "./health.ts";
 import { Icon } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
+import { glide, leave, notice, travel, type Places } from "./motion.ts";
+import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
 import { SettingsDialog } from "./SettingsDialog.tsx";
@@ -288,6 +292,7 @@ export function App() {
 
   // A new question, typed or spoken: what was picked is now part of it.
   const seen = useRef(newest?.order);
+  const flying = useRef<number | null>(null);              // the message that is leaving the text box
   useLayoutEffect(() => {
     if (!newest || newest.order <= (seen.current ?? -Infinity)) return;
     seen.current = newest.order;
@@ -298,6 +303,7 @@ export function App() {
     const sent = about.current?.file;
     if (rewording.current) patch(rewording.current, (it) => touch({ ...it, versions: it.versions?.map((v, i) => (i === it.at ? { ...v, words: order } : v)) }, order));
     rewording.current = null;
+    flying.current = order;
     if (replacingNext.current) setSwap((s) => s && { ...s, by: order });
     replacingNext.current = false;
     setExtras((prev) => ({
@@ -399,6 +405,7 @@ export function App() {
     asked.current = parts;
     setNote(""); setUndo(null);
     if (matchMedia("(pointer: coarse)").matches) input.current?.blur();   // puts the phone's keyboard away
+    void getReady();
     await probeServer();
     const noAgent = routes().chat === "none";
     if (noAgent) return drawDirectly(question, kind, health?.mode === "demo");
@@ -447,9 +454,8 @@ export function App() {
 
   function remove(id: string) {
     for (const [ctrl, drawingId] of drawing.current) if (drawingId === id) ctrl.abort();
-    patch(id, { removed: true });
     if (picked?.item === id) setPicked(null);
-    keepFocus(`removed-${id}`);
+    void leave(document.querySelector(`[data-stay="figure-${CSS.escape(id)}"]`)).then(() => { flushSync(() => patch(id, { removed: true })); keepFocus(`removed-${id}`); });
   }
 
   function byHand(id: string, kind: Change, names: string[] = []) {
@@ -622,7 +628,7 @@ export function App() {
   }
   const act = useSettled<Doing>({
     edit, retry, reword, edited, remove, change: byHand, choose: (c) => void ask(c),
-    goTo: (order, focus) => { scroll.holdAt(order); if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); },
+    goTo: (order, focus) => { travel(() => scroll.holdAt(order)); if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); },
     putBack: (id) => { patch(id, { removed: false }); keepFocus(`figure-${id}`); },
     big: (id, on) => setBig(on ? id : ""),
     toggler: (id) => {
@@ -664,11 +670,27 @@ export function App() {
 
   const dock = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
+  const fitDock = useCallback(() => page.current!.style.setProperty("--dock", `${dock.current!.offsetHeight}px`), []);
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(() => page.current!.style.setProperty("--dock", `${dock.current!.offsetHeight}px`));
+    const ro = new ResizeObserver(fitDock);
     ro.observe(dock.current!);
     return () => ro.disconnect();
-  }, []);
+  }, [fitDock]);
+
+  // Whatever is still on the page after one of these changes travels to its new place.
+  const placed = useRef<Places | null>(null);
+  const when = [open, newest?.order, alive.length, side && !narrow, pair?.to, pair?.item.id, ...standing.map((it) => `${it.id}@${homeOf(it)!.order}`)].join(" ");
+  useLayoutEffect(() => {
+    const was = placed.current;
+    if (was) queueMicrotask(() => {   // once what this change set off has been drawn too
+      if (placed.current !== was) return;
+      placed.current = null;
+      fitDock();
+      scroll.settle();
+      glide(was, flying.current === null ? null : document.getElementById(`turn-${flying.current}`)?.querySelector<HTMLElement>(".ask"));
+      flying.current = null;
+    });
+  }, [when]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function showSide(on: boolean) {
     setSide(on);
@@ -689,11 +711,12 @@ export function App() {
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}>
         <a className="skip" href="#prompt">Skip to the text box</a>
-        {side && !narrow && <aside className="side" inert={!!big}>{chats}</aside>}
-        {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{inDrawer && chats}</dialog>}
+        <Before when={when} run={() => { placed.current ??= notice(newest?.question); }} />
+        {!narrow && <aside className={side ? "side" : "side side-off"} inert={!side || !!big}>{chats}</aside>}
+        {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{chats}</dialog>}
         <div className="page">
           {(narrow || !side) && (
-            <header className="bar" inert={!!big}>
+            <header data-stay="bar" className="bar" inert={!!big}>
               <button type="button" className="icon-btn" aria-label="Show your chats" title="Your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))}><Icon name="menu" size={20} /></button>
               <span className={name ? "bar-name" : "wordmark"} lang={name && langOf(name)}>{name ?? "Intelligent UI"}</span>
               <button type="button" className="icon-btn" aria-label="New chat" title="New chat" onClick={newChat}><Icon name="plus" size={20} /></button>
@@ -714,14 +737,14 @@ export function App() {
                   <div ref={scroll.list} className="thread">{shown.map(turnFor)}</div>
                   <div ref={scroll.end} className="thread-end" />
                 </>
-              : <div className="hello">
+              : <div data-stay="hello" className="hello">
                   <h1>What do you want to know?</h1>
                   <p>Ask in English, Hindi or a mix. You get words, and a chart, table, map, diagram or small tool when that says it better.</p>
                 </div>}
           </main>
 
           <div ref={dock} className="dock" inert={!!big}>
-            {scroll.more && shown.length > 0 && <button type="button" className="round to-end" aria-label="Go to the end" title="Go to the end" onClick={() => scroll.holdAt("end")}><Icon name="down" size={20} /></button>}
+            {scroll.more && shown.length > 0 && <button type="button" className="round to-end" aria-label="Go to the end" title="Go to the end" onClick={() => travel(() => scroll.holdAt("end"))}><Icon name="down" size={20} /></button>}
             {!inDrawer && toast}
             {view !== null && newest && <p className="toast" role="status">{working ? "Your other question is still being answered." : "Your other answer is ready."} <button type="button" className="link" onClick={() => openChat(talk.current)}>Show it</button></p>}
             {pickBar}
@@ -732,7 +755,7 @@ export function App() {
           </div>
 
           {!shown.length && (
-            <div className="examples">
+            <div data-stay="examples" className="examples">
               <ul aria-label="Examples">
                 {examples.map((ex) => <li key={ex.text}><button type="button" lang={langOf(ex.text)} onClick={() => void ask(ex.text, { kind: ex.kind })}>{ex.text}</button></li>)}
               </ul>

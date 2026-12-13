@@ -6,6 +6,8 @@ import { adviceFor, langOf, pieces, type Entry, type Item } from "./entries.ts";
 import { Figure } from "./Figure.tsx";
 import { COMPONENT_META } from "./icons.tsx";
 import type { AnySpec } from "./spec-text.ts";
+import { Ripple } from "./Ripple.tsx";
+import { useInk } from "./use-ink.ts";
 import { validateSpec } from "./validate.ts";
 
 const SLOW_MS = 10_000;
@@ -21,7 +23,13 @@ export function closed(text: string): string {
 function Waiting({ status }: { status: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), SLOW_MS); return () => clearTimeout(t); }, []);
-  return <p className="waiting quiet">{status}…{slow && " This is taking longer than usual."}</p>;
+  return <p className="waiting quiet"><Ripple /><span>{status}…{slow && " This is taking longer than usual."}</span></p>;
+}
+
+function Words({ text, arriving, stay, inert }: { text: string; arriving: boolean; stay: string; inert: boolean }) {
+  const shown = arriving ? closed(text) : text;
+  const el = useInk<HTMLDivElement>(shown, arriving);
+  return <div ref={el} data-stay={stay} className="words" inert={inert} lang={langOf(text)}><Markdown text={shown} /></div>;
 }
 
 /** A second visual next to the first, and the words saying what it is. `same` is an earlier version of the first. */
@@ -93,6 +101,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
   const [copied, setCopied] = useState("");
   const advice = entry.error && adviceFor(entry.error);
   const parts = pieces(entry.text, visuals);
+  const nth = (i: number) => parts.slice(0, i).filter((p) => typeof p === "string").length;
   const last = visuals.at(-1);
   const idle = newest && !working;
   const failed = entry.error || entry.note || (entry.stopped && !entry.text);
@@ -105,7 +114,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
   }
 
   const figure = (item: Item, scale: [number, number] | null = null) => (
-    <div key={item.id} className="figure-box" inert={!!big && big !== item.id}>
+    <div key={item.id} data-stay={`figure-${item.id}`} className="figure-box" inert={!!big && big !== item.id}>
       <Figure item={item} scale={scale} said={said} picked={pickedIn === item.id ? picked : undefined} linked={pickedIn === item.id ? undefined : linked}
         pickBar={pickedIn === item.id ? pickBar : undefined} onBig={(on) => act.big(item.id, on)}
         onPick={act.toggler(item.id)} onEditing={(on) => act.editing(item.id, on)} onChange={(c) => act.change(item.id, c)}
@@ -121,7 +130,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
     return (
       <div key={item.id} className="pair">
         {figure(item, scale)}
-        <div className="figure-box" inert={!!big && big !== other.id}>
+        <div data-stay={`figure-${other.id}`} className="figure-box" inert={!!big && big !== other.id}>
           <Figure item={other} scale={scale} said={same ? said : otherSaid} picked={pickedIn === other.id ? picked : undefined} linked={pickedIn === other.id ? undefined : linked}
             pickBar={pickedIn === other.id ? pickBar : undefined} onBig={(on) => act.big(other.id, on)} onAsk={act.askAbout} onStopCompare={act.stopCompare}
             onRemove={act.stopCompare} onRedraw={() => {}}
@@ -135,19 +144,19 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
   }
 
   return (
-    <article id={`turn-${entry.order}`} className={`turn${fresh && newest ? " turn-fresh" : ""}${beside ? " turn-wide" : ""}`}>
+    <article id={`turn-${entry.order}`} data-stay={`turn-${entry.order}`} className={`turn${fresh && newest ? " turn-fresh" : ""}${beside ? " turn-wide" : ""}`}>
       <Question entry={entry} act={act} inert={!!big} canEdit={!entry.pending} />
       <div className="reply">
         {parts.map((p, i) => (typeof p !== "string"
           ? (beside?.to === p.id && !p.streaming ? pair(p, beside) : figure(p))
-          : <div key={`words-${i}`} className="words" inert={!!big} lang={langOf(p)}><Markdown text={entry.pending && i === parts.length - 1 ? closed(p) : p} /></div>))}
+          : <Words key={`words-${nth(i)}`} text={p} arriving={entry.pending && i === parts.length - 1} stay={`words-${entry.order}-${nth(i)}`} inert={!!big} />))}
         {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={entry.status} />}
         {moved.map((it, i) => (
-          <p key={it.id} className="quiet small away">{kindOf(it)}{titleOf(it) && <>, <span lang={langOf(titleOf(it)!)}>{titleOf(it)}</span></>}.{" "}
+          <p key={it.id} data-stay={`away-${entry.order}-${it.id}`} className="quiet small away">{kindOf(it)}{titleOf(it) && <>, <span lang={langOf(titleOf(it)!)}>{titleOf(it)}</span></>}.{" "}
             <button type="button" className="link" onClick={() => act.goTo(movedTo[i], `figure-${it.id}`)}>{movedTo[i] > entry.order ? "It is further down now" : "It is further up now"}</button></p>
         ))}
         {removed.map((it) => (
-          <p key={it.id} className="quiet small away">You removed {titleOf(it) ?? "the visual"}. <button type="button" id={`removed-${it.id}`} className="link" onClick={() => act.putBack(it.id)}>Put it back</button></p>
+          <p key={it.id} data-stay={`removed-${it.id}`} className="quiet small away">You removed {titleOf(it) ?? "the visual"}. <button type="button" id={`removed-${it.id}`} className="link" onClick={() => act.putBack(it.id)}>Put it back</button></p>
         ))}
         {toChange && <p className="quiet small away">The words were written before the numbers changed. {!working && <button type="button" className="link" onClick={() => act.reword(toChange)}>Write them again</button>}</p>}
         {entry.choices && !entry.pending && idle && (
@@ -161,7 +170,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {entry.error && <div role="alert"><p className="problem">{entry.error}</p>{advice && <p>{advice}{/Settings/.test(advice) && <> <button type="button" className="link" onClick={act.settings}>Open Settings</button></>}</p>}</div>}
         {failed && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
         {!entry.pending && !failed && !entry.choices && (entry.text || idle) && (
-          <p className="turn-acts" inert={!!big}>
+          <p data-stay={`acts-${entry.order}`} className="turn-acts" inert={!!big}>
             {entry.text && <button type="button" className="link" onClick={() => void copy()} aria-live="polite">{copied || (visuals.length ? "Copy text" : "Copy")}</button>}
             {idle && <button type="button" className="link" onClick={() => act.retry(entry)}>Answer again</button>}
           </p>

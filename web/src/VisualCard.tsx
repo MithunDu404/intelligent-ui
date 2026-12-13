@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { usePicking } from "./pick.ts";
 import { Visual } from "./registry.tsx";
 import { SandboxFrame } from "./SandboxFrame.tsx";
 import { Skeleton } from "./Skeleton.tsx";
@@ -11,11 +12,12 @@ const isWidget = (s: unknown): s is WidgetSpec =>
 export function VisualCard({ spec, streaming, onFail, onWidgetEvent }: {
   spec: unknown; streaming: boolean; onFail?: () => void; onWidgetEvent?: (name: string, payload: unknown) => void;
 }) {
+  const { live } = usePicking();
   const onEvent = useCallback((name: string, payload: unknown) => onWidgetEvent?.(name, payload), [onWidgetEvent]);
   if (isWidget(spec)) {
     if (typeof spec.html !== "string" || streaming) return <Skeleton component="widget" label="Writing the widget" />;
     return (
-      <div className="widget">
+      <div className={live ? "widget widget-new" : "widget"}>
         <SandboxFrame title={spec.title ?? "Widget"} code={spec.html} onEvent={onEvent} />
       </div>
     );

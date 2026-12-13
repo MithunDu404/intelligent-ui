@@ -57,7 +57,7 @@ export function Chats({ entries, items, owner, open, answering, onNew, onOpen, o
             {!matches && <h2>{day}</h2>}
             <ul>
               {found.filter((c) => dayOf(c.used) === day).map(({ talk, entries: [first], hit }) => (
-                <li key={talk}>
+                <li key={talk} data-stay={`chat-${talk}`}>
                   <button type="button" className="chat-pick" aria-current={talk === open ? "page" : undefined} title={first.question.slice(0, 200)} onClick={() => onOpen(talk, hit?.order)}>
                     <span className="chat-name" lang={langOf(first.question)}>{first.question}</span>
                     {hit && hit !== first && <span className="chat-more" lang={langOf(hit.question)}>{hit.question}</span>}

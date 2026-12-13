@@ -2,7 +2,7 @@
 
 Drawn from the three reports in `docs/research/`, checked against the code on 12 December 2026.
 Status: approved. Look, layout and colours are now set in [ui-plan.md](ui-plan.md), which wins where the two differ.
-This file still leads on motion.
+Motion is now set in [motion-plan.md](motion-plan.md).
 
 ## The idea: one line
 

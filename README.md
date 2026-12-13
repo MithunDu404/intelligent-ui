@@ -53,7 +53,9 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | `web/src/App.tsx` | The page: first screen, the current answer, keyboard shortcuts, and starting over. |
 | `web/src/theme.ts`, `styles.css` | Light, dark and system themes (saved per browser), design tokens, and chart colours that follow the theme. |
 | `web/src/voice-state.ts` | A small state machine for the voice panel: connecting, listening, hearing you, thinking, speaking. |
-| `web/src/Skeleton.tsx` | Holds the space for a visual that is still being written. |
+| `web/src/Skeleton.tsx`, `Ripple.tsx` | Holds the space for a visual that is still being written, on the line that becomes its axis. |
+| `web/src/motion.ts`, `Before.tsx`, `use-ink.ts` | Motion: whatever is still there after a change travels to its new place, and new words dry to ink. |
+| `web/src/components/ChartView.tsx`, `fold.ts` | Bars and lines in one chart, so one turns into the other. |
 
 ## Run it
 
@@ -94,6 +96,7 @@ A chatbot that answers in words, with a visual, or with both. The page is descri
 - **Compare** puts two visuals side by side, on one scale when they measure the same thing. **Compare with before** does it with an earlier version.
 - **Each visual** says where its numbers came from, and the app itself counts the ones you didn't give. Charts switch between bars, lines and a table, and tables sort by column. **Copy** takes the data, **More** has Full screen, Largest first, Copy image, Save image (PNG), Save as CSV and Remove, and a visual that stopped early offers **Draw again**.
 - **Voice:** the line by the text box moves with real sound levels: orange while it hears you, ink while it speaks, broken when muted. You can talk over it, mute, or keep typing.
+- **Motion:** nothing blinks from one state to the next. Your words become the message, the waiting line becomes the axis, bars fold into a line, and a changed chart travels to the new reply. An old chat is simply there, and with reduced motion nothing moves. The plan is in [docs/motion-plan.md](docs/motion-plan.md).
 - **Themes:** light, dark or match the device, in **Settings**. Charts, diagrams, maps and widgets follow.
 - **Keyboard and accessibility:** Enter sends, Shift+Enter adds a line, the up arrow brings back your last question, `/` jumps to the text box, Esc stops the answer or drops what you picked. In a chart, arrow keys move between its parts and Enter picks one. Ctrl+Z undoes a change to the visual, and `?` lists the keys. Skip link, visible focus, live status for screen readers, reduced motion, and chart colours checked for colour blindness.
 
@@ -182,7 +185,7 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 
 ```bash
 cd server && python -m pytest -q          # 116 tests
-cd web && npm run build && npm test       # type check + 83 tests
+cd web && npm run build && npm test       # type check + 87 tests
 ```
 
 What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.

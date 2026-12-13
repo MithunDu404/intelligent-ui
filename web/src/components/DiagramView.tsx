@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { CURVE, MS, keep, recall, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
+import { Ripple } from "../Ripple.tsx";
 import { Sideways } from "../Sideways.tsx";
 import type { Diagram } from "../visual-spec.gen.ts";
 import { CHART_COLORS, FONT, useTheme, type ChartColors } from "../theme.ts";
@@ -25,6 +27,43 @@ const look = (c: ChartColors) => ({
 /** Boxes of a flowchart, branches of a mind map, people in a sequence. */
 const BOX = "g.node, g.mindmap-node, g:has(> rect.actor)";
 const nameOf = (box: Element) => (box.textContent ?? "").replace(/\s+/g, " ").trim();
+
+const EDGE = "path.flowchart-link, path.edge, path.relation, path.transition, line[class*='messageLine'], path[class*='messageLine']";
+const FOLLOW = 40;      // ms between one box and the next
+const FOLLOWERS = 8;
+
+interface Spots { boxes: Map<string, [number, number]>; edges: Set<string> }
+
+/** Boxes that were there slide to their new spot. New ones appear in reading order, and the arrows between them are drawn. */
+function arrange(svg: SVGSVGElement, was: Spots | undefined, move: boolean): Spots {
+  const frame = svg.getBoundingClientRect();
+  const scale = frame.width / (svg.viewBox.baseVal?.width || frame.width) || 1;
+  const spot = (box: Element): [number, number] => {
+    const r = box.getBoundingClientRect();
+    return [(r.left + r.width / 2 - frame.left) / scale, (r.top + r.height / 2 - frame.top) / scale];
+  };
+  const boxes = [...svg.querySelectorAll<SVGGElement>(BOX)].map((el) => ({ el, name: nameOf(el), at: spot(el) })).sort((a, b) => a.at[0] + a.at[1] - b.at[0] - b.at[1]);
+  const edges = [...svg.querySelectorAll<SVGGeometryElement>(EDGE)].map((el, i) => ({ el, key: el.dataset.id ?? String(i) }));
+  const now: Spots = { boxes: new Map(boxes.map((b) => [b.name, b.at])), edges: new Set(edges.map((e) => e.key)) };
+  if (!move || still()) return now;
+  let n = 0;
+  for (const { el, name, at } of boxes) {
+    const from = was?.boxes.get(name);
+    if (!from) el.animate([{ opacity: 0 }, {}], { duration: MS.leave, delay: Math.min(n++, FOLLOWERS) * FOLLOW, easing: CURVE.out, fill: "backwards" });
+    else if (Math.hypot(from[0] - at[0], from[1] - at[1]) > 1) el.animate([{ translate: `${from[0] - at[0]}px ${from[1] - at[1]}px` }, { translate: "0px 0px" }], { duration: MS.move, easing: CURVE.move });
+  }
+  let m = 0;
+  for (const { el, key } of edges) {
+    if (was?.edges.has(key)) continue;
+    const timing = { duration: MS.move, delay: Math.min(++m, FOLLOWERS) * FOLLOW, easing: CURVE.move, fill: "backwards" as const };
+    const length = el.getTotalLength();
+    if (getComputedStyle(el).strokeDasharray !== "none") { el.animate([{ opacity: 0 }, {}], timing); continue; }
+    el.style.markerEnd = "none";   // the arrowhead waits for its line
+    el.animate([{ strokeDasharray: `${length}`, strokeDashoffset: length }, { strokeDasharray: `${length}`, strokeDashoffset: 0 }], timing).onfinish = () => { el.style.markerEnd = ""; };
+  }
+  if (!was) for (const el of svg.querySelectorAll(".edgeLabel, .messageText")) el.animate([{ opacity: 0 }, {}], { duration: MS.leave, delay: MS.move, easing: CURVE.out, fill: "backwards" });
+  return now;
+}
 
 export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram; streaming: boolean; onFail?: () => void }) {
   const id = "m" + useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -54,7 +93,15 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
   }, [spec.mermaid, id, theme]);
   useEffect(() => { if (bad && bad === spec.mermaid && !streaming) onFail?.(); }, [bad, spec.mermaid, streaming, onFail]);
   const box = useRef<HTMLDivElement>(null);
-  const { picked, toggle } = usePicking();
+  const { id: visual, live, picked, toggle } = usePicking();
+  const spots = useRef<Spots | undefined>(undefined);
+  useLayoutEffect(() => () => { if (spots.current) keep(`diagram-${visual}`, spots.current); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const drawn = box.current!.querySelector("svg");
+    if (!drawn) return;
+    const was = spots.current ?? (live ? undefined : recall<Spots>(`diagram-${visual}`));
+    spots.current = arrange(drawn, was, !!was || live === "data");
+  }, [svg]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [names, setNames] = useState<string[]>([]);
   useEffect(() => { setNames([...new Set([...box.current!.querySelectorAll(BOX)].map(nameOf).filter(Boolean))]); }, [svg]);
   useEffect(() => { for (const b of box.current!.querySelectorAll(BOX)) b.classList.toggle("box-on", picked.includes(nameOf(b))); }, [svg, picked]);
@@ -70,7 +117,7 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
         <div ref={box} className={toggle ? "diagram-svg can-pick" : "diagram-svg"} onClick={press} style={{ "--natural": natural } as CSSProperties} dangerouslySetInnerHTML={{ __html: svg }} />
       </Sideways>
       {!streaming && <PickList parts={names.map((name) => ({ name }))} label={spec.title} />}
-      {!svg && !bad && <div className="skeleton skeleton-diagram" aria-hidden="true"><i /></div>}
+      {!svg && !bad && <div className="skeleton skeleton-diagram" aria-hidden="true"><Ripple /></div>}
     </div>
   );
 }

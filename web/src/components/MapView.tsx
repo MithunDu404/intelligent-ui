@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
+import { after, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
 import { uniqueNames } from "../spec-text.ts";
 import type { MapView as Spec } from "../visual-spec.gen.ts";
@@ -13,7 +14,8 @@ export default function MapView({ spec }: { spec: Spec }) {
   const [made, setMade] = useState<{ L: Leaflet; map: LeafletMap; pins: LayerGroup } | null>(null);
   const [noTiles, setNoTiles] = useState(false);
   const drawn = useRef<CircleMarker[]>([]);
-  const { picked, marked, toggle } = usePicking();
+  const { picked, marked, toggle, live } = usePicking();
+  const shown = useRef<string[]>([]);
   const press = useRef(toggle);
   press.current = toggle;
 
@@ -45,14 +47,25 @@ export default function MapView({ spec }: { spec: Spec }) {
     const markers = JSON.parse(places) as Spec["markers"];
     pins.clearLayers();
     const told = uniqueNames(markers.map((m) => m.name));
+    const was = shown.current;
+    const fresh = live ? told.filter((n) => !was.includes(n)) : [];
+    shown.current = told;
     drawn.current = markers.map((m, i) => {
       const label = document.createElement("span");
       label.textContent = m.name;
       return L.circleMarker([m.lat, m.lon], { radius: 8, weight: 2.5, className: "pin" })
         .bindTooltip(label, { permanent: markers.length <= MAX_NAMED, direction: "top", offset: [0, -8] }).on("click", () => press.current?.(told[i])).addTo(pins);
     });
-    if (markers.length) map.fitBounds(L.latLngBounds(markers.map((m) => [m.lat, m.lon])), { padding: [48, 48], maxZoom: 14, animate: false });
-  }, [made, places]);
+    for (const [i, name] of fresh.entries()) {
+      const pin = drawn.current[told.indexOf(name)].getElement() as SVGElement;
+      pin.classList.add("pin-new");
+      pin.style.animationDelay = `${after(i)}ms`;
+    }
+    // It moves only when a place would be out of sight, or when places were taken away.
+    const bounds = L.latLngBounds(markers.map((m) => [m.lat, m.lon]));
+    const grown = was.length > 0 && was.every((n) => told.includes(n));
+    if (markers.length && !(grown && map.getBounds().contains(bounds))) map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: was.length > 0 && !still() });
+  }, [made, places]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = picked.length ? picked : marked;
     drawn.current.forEach((pin, i) => {

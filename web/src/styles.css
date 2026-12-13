@@ -43,6 +43,7 @@
   --font: "Anek Devanagari Variable", system-ui, sans-serif;
   --mono: ui-monospace, Consolas, Menlo, monospace;
   --ease: cubic-bezier(0, 0, 0.38, 0.9);
+  --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
   --gutter: clamp(20px, 4vw, 40px);
   --column: 760px;
   --side: 272px;
@@ -131,9 +132,10 @@ caption.sr-only { display: block; }
 .switch label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
 
 /* ---------- page ---------- */
-.page { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; }
+.page { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; overflow-x: clip; }
 .app-side { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
-.side { position: sticky; top: 0; height: 100dvh; border-right: 1px solid var(--rule); background: var(--side-bg); }
+.side { position: sticky; top: 0; height: 100dvh; border-right: 1px solid var(--rule); background: var(--side-bg); transition: translate 280ms var(--ease-move), visibility 280ms; }
+.side-off { position: fixed; inset: 0 auto 0 0; width: var(--side); translate: -100% 0; visibility: hidden; }
 .wordmark { font-size: 19px; font-weight: 700; font-stretch: 82%; white-space: nowrap; }
 .bar { position: sticky; top: 0; z-index: 11; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 12px; background: var(--page); }
 .bar .icon-btn { flex: none; margin: 0; color: var(--ink); }
@@ -172,7 +174,6 @@ main { flex: 1; }
 .chats-foot > .link { min-height: 40px; padding: 3px 0 0; }
 .chats-foot p .link + .link { margin-left: 12px; }
 .drawer { position: fixed; inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; max-width: none; max-height: none; margin: 0; box-shadow: var(--shadow); }
-.drawer[open] { animation: from-left 220ms cubic-bezier(0.32, 0.72, 0, 1); }
 
 /* ---------- start ---------- */
 .app-start main { flex: 0 0 auto; padding-top: clamp(40px, 20vh, 200px); }
@@ -194,7 +195,7 @@ main { flex: 1; }
 .turn-fresh { min-height: calc(100dvh - var(--dock, 0px) - var(--bar-height, 0px) - 49px); }
 .page:has(> .bar) { --bar-height: 52px; }
 .turn:has(> .reply:empty) { gap: 0; }
-.ask { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; animation: appear 160ms var(--ease); }
+.ask { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .ask-row { display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; max-width: 100%; }
 .bubble { min-width: 0; max-width: min(100%, 600px); padding: 11px 16px 8px; border-radius: 16px 16px 4px 16px; background: var(--said); }
 .bubble h2 { font-size: 17px; line-height: 1.5; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -203,7 +204,7 @@ main { flex: 1; }
 .file { width: 100%; max-height: 260px; margin: 0; padding: 12px 14px; overflow: auto; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); font-size: 14px; line-height: 1.5; white-space: pre; }
 .reply { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; font-size: 17px; line-height: 1.6; }
 .reply > * { max-width: 100%; }
-.words { animation: appear 160ms var(--ease); overflow-wrap: anywhere; }
+.words { overflow-wrap: anywhere; }
 .words .va-md > * + * { margin-top: 12px; }
 .words .va-md ul { list-style: disc; }
 .words .va-md ol { list-style: decimal; }
@@ -211,6 +212,7 @@ main { flex: 1; }
 .words .va-md li::marker { color: var(--quiet); }
 .words .va-md strong { font-weight: 600; }
 .words .va-md-pre { padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.figure-box { position: relative; }
 .figure-box, .pair { width: 100%; min-width: 0; margin-block: 8px; }
 .away { margin-top: -4px; }
 .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -232,7 +234,7 @@ main { flex: 1; }
 .figure-note { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 2px; font-size: 14px; color: var(--quiet); }
 .figure-note .link { padding: 0; }
 .menu-box { position: relative; }
-.menu { position: absolute; right: -12px; bottom: calc(100% + 6px); z-index: 12; display: flex; flex-direction: column; min-width: 160px; padding: 6px 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: var(--shadow); animation: appear 90ms var(--ease); }
+.menu { position: absolute; right: -12px; bottom: calc(100% + 6px); z-index: 12; display: flex; flex-direction: column; min-width: 160px; padding: 6px 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: var(--shadow); transform-origin: bottom right; animation: menu 120ms var(--ease); }
 .menu button { min-height: 40px; padding: 3px 16px 0; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); white-space: nowrap; }
 .menu button:hover, .menu button:focus-visible { background: var(--hover); outline-offset: -2px; }
 .figure-foot { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 24px; margin-top: 14px; font-size: 14px; color: var(--quiet); }
@@ -307,6 +309,8 @@ main { flex: 1; }
 .more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 44px calc(100% - 44px), transparent); }
 .visual-error { color: var(--error); }
 
+.fold { position: absolute; display: block; pointer-events: none; }
+svg.fold { inset: 0; }
 .chart { width: 100%; height: clamp(280px, 42vh, 400px); }
 
 .table-wrap table { width: 100%; border-collapse: collapse; font-size: 17px; line-height: 1.45; font-variant-numeric: tabular-nums; }
@@ -352,10 +356,11 @@ main { flex: 1; }
 
 /* Space held for a visual on its way: the line it will stand on. */
 .skeleton { position: relative; height: clamp(280px, 42vh, 400px); }
-.skeleton i { position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: var(--ink); transform-origin: left; animation: draw 280ms cubic-bezier(0.23, 1, 0.32, 1); }
-.skeleton-bars i, .skeleton-line i { top: auto; bottom: 26px; }
+.skeleton .ripple { position: absolute; left: 0; top: -9px; width: 100%; transform-origin: left; }
+.skeleton .ripple svg { animation-duration: 2.6s; }
+.skeleton-bars .ripple, .skeleton-line .ripple { top: auto; bottom: 17px; }
 .skeleton-rows { height: 200px; }
-.skeleton-rows i { top: 28px; }
+.skeleton-rows .ripple { top: 19px; }
 .skeleton-math { height: 120px; }
 
 /* ---------- text box ---------- */
@@ -380,7 +385,8 @@ main { flex: 1; }
 .box-row .btn { min-height: 40px; margin-inline: 2px; border-radius: 20px; }
 .box-row .round { width: 40px; height: 40px; }
 
-.line { height: 1.5px; margin: 14px 16px 0; color: var(--ink); }
+.line { height: 1.5px; margin: 14px 16px 0; color: var(--ink); transition: height 280ms var(--ease-move), margin 280ms var(--ease-move); }
+.line-off { height: 0; margin-top: 0; }
 .line-live { height: 44px; margin-top: 6px; }
 .line canvas { display: block; width: 100%; height: 100%; }
 .line-broken { background: linear-gradient(90deg, var(--error) calc(50% - 16px), transparent 0 calc(50% + 16px), var(--error) 0); }
@@ -415,7 +421,6 @@ main { flex: 1; }
 dialog { color: var(--ink); background: var(--page); border: 0; padding: 0; }
 dialog::backdrop { background: var(--scrim); }
 .sheet { position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); height: 100dvh; max-width: none; max-height: none; margin: 0; box-shadow: var(--shadow); }
-.sheet[open] { animation: from-right 220ms cubic-bezier(0.32, 0.72, 0, 1); }
 .sheet { overscroll-behavior: contain; }
 .sheet-inner { display: flex; flex-direction: column; min-height: 100%; padding: 20px 24px 0; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -433,7 +438,7 @@ dialog::backdrop { background: var(--scrim); }
 
 /* ---------- settings ---------- */
 .settings { width: min(720px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 32px)); margin: auto; border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
-.settings[open] { display: flex; animation: appear 160ms var(--ease); }
+.settings[open] { display: flex; }
 .settings-inner { display: flex; flex-direction: column; width: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .settings-inner > * { padding-inline: 28px; }
 .settings-head, .settings-foot { position: sticky; z-index: 2; display: flex; align-items: center; gap: 12px; background: var(--page); }
@@ -510,10 +515,47 @@ dialog::backdrop { background: var(--scrim); }
 
 /* ---------- motion ---------- */
 @keyframes appear { from { opacity: 0; } }
-@keyframes draw { from { transform: scaleX(0); } }
-@keyframes from-right { from { transform: translateX(100%); } }
-@keyframes from-left { from { transform: translateX(-100%); } }
-@keyframes from-below { from { transform: translateY(100%); } }
+@keyframes menu { from { opacity: 0; transform: scale(0.96); } }
+@keyframes run { to { transform: translateX(calc(100cqw + 84px)); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.4); } }
+
+/* The app is waiting for something: a line with a ripple running along it. It becomes the axis of the visual. */
+.ripple { position: relative; display: block; flex: none; width: 112px; height: 20px; overflow: hidden; container-type: inline-size; }
+.ripple::before { content: ""; position: absolute; inset: 9.25px 0 auto; height: 1.5px; background: var(--ink); }
+.ripple svg { position: absolute; left: -84px; top: 0; background: var(--page); fill: none; stroke: var(--ink); stroke-width: 1.5; animation: run 1.8s linear infinite; }
+.waiting { display: flex; align-items: center; gap: 14px; }
+.turn-fresh .waiting { animation: appear 160ms var(--ease); }
+
+/* New words dry to ink. See use-ink.ts. */
+::highlight(ink-0) { color: color-mix(in srgb, var(--ink) 30%, var(--page)); }
+::highlight(ink-1) { color: color-mix(in srgb, var(--ink) 55%, var(--page)); }
+::highlight(ink-2) { color: color-mix(in srgb, var(--ink) 78%, var(--page)); }
+
+.pin-new { transform-box: fill-box; transform-origin: center; animation: pop 160ms var(--ease) backwards; }
+.widget-new { animation: appear 280ms var(--ease); }
+
+/* Panels slide out the way they came in. While one leaves, the page behind it already works. */
+dialog { --away: 200ms; }
+dialog[open] { --away: 280ms; }
+dialog, dialog::backdrop { transition: opacity var(--away) var(--ease), translate var(--away) var(--ease-move), display var(--away) allow-discrete, overlay var(--away) allow-discrete; }
+dialog:not([open]) { pointer-events: none; }
+dialog::backdrop, .settings { opacity: 0; }
+dialog[open]::backdrop, .settings[open] { opacity: 1; }
+.drawer { translate: -100% 0; }
+.sheet { translate: 100% 0; }
+.settings { translate: 0 12px; }
+dialog[open] { translate: 0 0; }
+@starting-style {
+  dialog[open]::backdrop, .settings[open] { opacity: 0; }
+  .drawer[open] { translate: -100% 0; }
+  .sheet[open] { translate: 100% 0; }
+  .settings[open] { translate: 0 12px; }
+}
+@media (max-width: 640px) {
+  .sheet { translate: 0 100%; }
+  .sheet[open] { translate: 0 0; }
+  @starting-style { .sheet[open] { translate: 0 100%; } }
+}
 
 /* ---------- phone ---------- */
 @media (max-width: 640px) {
@@ -534,7 +576,6 @@ dialog::backdrop { background: var(--scrim); }
   .table-wrap table { font-size: 16px; }
   .table-wrap th, .table-wrap td { padding-right: 18px; }
   .sheet { inset: auto 0 0; width: 100vw; height: auto; max-height: 82dvh; border-radius: 12px 12px 0 0; }
-  .sheet[open] { animation-name: from-below; }
   .settings { width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
   .settings-inner > * { padding-inline: 20px; }
   .settings-foot { flex-wrap: wrap; }
@@ -550,7 +591,8 @@ dialog::backdrop { background: var(--scrim); }
   .figure-big .diagram-svg svg { min-width: min(calc(var(--natural, 0px) * 1.1), 1100px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, *::backdrop { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after, *::backdrop { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+  .ripple svg { display: none; }
 }
 @media print {
   .bar, .side, .dock, .banner, .examples, .turn-acts, .figure-actions, .switch, .figure-note .link, .choices { display: none !important; }
@@ -560,7 +602,7 @@ dialog::backdrop { background: var(--scrim); }
   .sideways { mask-image: none; overflow: visible; }
 }
 @media (forced-colors: active) {
-  .line, .skeleton i { background: CanvasText; }
+  .line, .ripple::before { background: CanvasText; }
   .round-solid, .btn-primary { border-color: ButtonText; }
 }
 

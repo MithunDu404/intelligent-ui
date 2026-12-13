@@ -98,7 +98,7 @@ export function Composer({ agent, text, onText, onSend, onStop, onSettings, work
         <p className="attached"><Icon name="clip" size={16} /><b>{file.name}</b><span className="quiet">{sizeOf(file)}</span>
           <button type="button" className="icon-btn" aria-label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }}><Icon name="close" size={16} /></button></p>
       )}
-      <div className="box" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
+      <div className="box" data-stay="box" data-from="bottom" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
         <VoiceLine agent={agent} />
         <label htmlFor="prompt" className="sr-only">Your question</label>
         <textarea id="prompt" ref={input} value={text} rows={1} enterKeyHint="send" lang={langOf(text)}

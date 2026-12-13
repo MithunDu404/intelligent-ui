@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Origin } from "./agent.ts";
 import { checkNumbers, doubtful, type Checked } from "./check-numbers.ts";
 import { DataEditor } from "./DataEditor.tsx";
@@ -7,6 +7,7 @@ import { langOf, type Item } from "./entries.ts";
 import { COMPONENT_META } from "./icons.tsx";
 import { Menu } from "./Menu.tsx";
 import { keepFocus } from "./keep-focus.ts";
+import { carry, labelsIn, openFrom, type Labels } from "./motion.ts";
 import { PickContext, type Sort } from "./pick.ts";
 import { copyImage, download, saveImage } from "./save-image.ts";
 import { Skeleton } from "./Skeleton.tsx";
@@ -74,9 +75,24 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const [doubting, setDoubting] = useState(false);
   const [sort, setSort] = useState<Sort | null>(null);
   const quiet = useRef(0);
+  const live = useRef<"data" | "view" | undefined>(undefined);
+  if (item.streaming) live.current = "data";
+  const body = useRef<HTMLDivElement>(null);
+  const before = useRef<Labels | null>(null);   // set while a chart turns into a table, or back
+  function show(v: View) {
+    if (v === view) return;
+    if ((v === "table") !== (view === "table")) before.current = labelsIn(body.current!);
+    live.current = "view";
+    setView(v);
+  }
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = null;
+    if (was) queueMicrotask(() => { if (body.current) carry(body.current, was); });   // once the new one has been measured and drawn
+  }, [view]);
   const onFail = useCallback(() => setUnshown(true), []);
   useEffect(() => { setUnshown(false); setView("own"); setEditing(false); setDoubting(false); setSort(null); }, [item.streaming, item.at, item.versions?.length]);
-  useEffect(() => { if (!editing) return; onEditing?.(true); return () => onEditing?.(false); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!editing) return; live.current = undefined; onEditing?.(true); return () => onEditing?.(false); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = (COMPONENT_META[item.component ?? ""]?.label ?? "Visual").toLowerCase();
   const drawing = `Drawing ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
@@ -105,10 +121,10 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const at = item.at ?? 0;
   const [low, high] = scale ?? [];
   const picking = useMemo(() => ({
-    picked, marked: linked?.length ? linked : item.marked ?? NONE, toggle: usable ? onPick : undefined, doubt: marking ? checked.missing : undefined,
+    id: item.id, live: live.current, picked, marked: linked?.length ? linked : item.marked ?? NONE, toggle: usable ? onPick : undefined, doubt: marking ? checked.missing : undefined,
     doubtful: marking && spec ? doubtful(spec, checked.missing) : NONE, sort, onSort: setSort,
     scale: low === undefined || high === undefined ? null : [low, high] as [number, number],
-  }), [picked, linked, item.marked, usable, onPick, marking, checked, spec, sort, low, high]);
+  }), [picked, linked, item.marked, usable, onPick, marking, checked, spec, sort, low, high, item.id, live.current]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function tell(which: "copy" | "save", text: string) {
     setTold({ copy: "", save: "", [which]: text });
@@ -144,8 +160,10 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   useEffect(() => {
     const el = box.current!;
     if (!big) return;
+    const from = el.getBoundingClientRect();
     el.setAttribute("popover", "auto");
     el.showPopover();
+    openFrom(el, from);
     tellBig.current?.(true);
     const closed = (e: Event) => { if ((e as ToggleEvent).newState === "closed") setBig(false); };
     el.addEventListener("toggle", closed);
@@ -181,12 +199,12 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
         </div>
         {views.length > 0 && !editing && (
           <div className="switch" role="group" aria-label="Show as">
-            {views.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
+            {views.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => show(v)}>{label}</button>)}
           </div>
         )}
       </header>
       <PickContext value={picking}>
-        <div className="figure-body">
+        <div ref={body} className="figure-body">
           {editing && editable ? <DataEditor id={item.id} spec={spec} onCancel={() => { setEditing(false); keepFocus(titleId); }} onSave={(next) => { setEditing(false); onEdited(next); keepFocus(titleId); }} />
             : item.spec !== undefined && (complete || item.streaming)
               ? <VisualCard spec={shown} streaming={item.streaming} onFail={onFail} />

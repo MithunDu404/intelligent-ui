@@ -8,6 +8,11 @@ const CHAR = 7.5;         // average width of a label character
 const MAX_LABELLED = 12;
 const SHORT_LABEL = 10;
 
+const widest = (sideways: boolean) => (sideways ? 26 : 72);
+const gapOf = (bars: number, sideways: boolean) => (sideways ? 0.34 : bars <= MAX_LABELLED ? 0.45 : 0.25);
+/** How thick a bar is drawn when each has this much room. */
+export const barWidth = (slot: number, bars: number, sideways: boolean) => Math.min(widest(sideways), slot * (1 - gapOf(bars, sideways)));
+
 /** Bars run sideways when their labels would not fit side by side. Many short labels stay upright, and some are skipped. */
 export function isSideways(spec: Spec, width: number): boolean {
   if (!width || spec.bars.length < 2) return false;
@@ -42,7 +47,7 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
     ...(sideways && t.label && { axisLabel: { ...t.label, width: Math.max(90, width * 0.36), overflow: "break", interval: 0 } }),
   };
   const value = {
-    type: "value", ...t.value, ...(losses && !scale && { boundaryGap: ["10%", "10%"] }), ...(scale && { min: scale[0], max: scale[1] }),
+    type: "value", ...t.value, boundaryGap: losses && !scale ? ["10%", "10%"] : [0, 0], min: scale?.[0] ?? null, max: scale?.[1] ?? null,
     ...(sideways && labelled && { axisLabel: { show: false }, splitLine: { show: false } }),
   };
   const names = uniqueNames(spec.bars.map((b) => b.label));
@@ -62,7 +67,7 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
     xAxis: sideways ? value : category,
     yAxis: sideways ? category : value,
     series: [{
-      type: "bar", barMaxWidth: sideways ? 26 : 72, barCategoryGap: sideways ? "34%" : labelled ? "45%" : "25%",
+      type: "bar", id: "one", barMaxWidth: widest(sideways), barCategoryGap: `${gapOf(values.length, sideways) * 100}%`,
       itemStyle: { borderRadius: sideways ? [0, 3, 3, 0] : [3, 3, 0, 0] },
       data: values.map(styled),
       label: {
@@ -71,8 +76,5 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
         formatter: (p: { value: number }) => shortNumber(p.value),
       },
     }],
-    animationDuration: 260,
-    animationDurationUpdate: 260,
-    animationEasingUpdate: "cubicOut",
   };
 }

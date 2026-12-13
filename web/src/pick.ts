@@ -3,6 +3,9 @@ import { createContext, useContext } from "react";
 export interface Sort { column: number; down: boolean }
 /** What a visual needs to know to let its parts be picked, and how to show them. */
 export interface Picking {
+  id?: string;
+  /** Its parts may grow in, because its data is arriving or the user just asked to see it this way. A visual in an old chat is simply there. */
+  live?: "data" | "view";
   picked: string[]; marked: string[];
   /** Picks or drops a part. With `range`, also everything between it and the last one picked. */
   toggle?: (name: string, range?: boolean) => void;

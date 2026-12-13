@@ -4,6 +4,7 @@ import { useTheme } from "./theme.ts";
 
 const STEP = 4;          // px between samples
 const SAMPLE_MS = 33;
+const OPENS_MS = 280;
 
 /** The line in the text box while talking, drawn from the real sound levels. */
 export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
@@ -14,6 +15,8 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
   const still = useReducedMotion();
   const samples = useRef<number[]>([]);
   const taken = useRef(0);
+  const opened = useRef(0);
+  const gap = useRef(0);     // half the break in the middle while muted
 
   useEffect(() => {
     const el = canvas.current;
@@ -22,6 +25,7 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
     const color = getComputedStyle(el).color;
     let frame = 0;
     let last = 0;
+    const begun = opened.current ||= performance.now();
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
@@ -45,13 +49,17 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
       if (data.length > most) data.splice(0, data.length - most);
 
       const mid = h / 2;
+      const parted = phase === "muted" || phase === "error" ? 16 : 0;
+      gap.current = still || Math.abs(parted - gap.current) < 0.5 ? parted : gap.current + (parted - gap.current) * 0.4;
+      const reach = still ? 1 : Math.min(1, (now - begun) / OPENS_MS);   // it opens from the middle
       ctx.beginPath();
-      ctx.moveTo(0, mid);
-      if (phase === "muted" || phase === "error") {
-        ctx.lineTo(w / 2 - 16, mid); ctx.moveTo(w / 2 + 16, mid); ctx.lineTo(w, mid);
+      if (gap.current || reach < 1) {
+        ctx.moveTo((w / 2) * (1 - reach), mid); ctx.lineTo(w / 2 - gap.current, mid);
+        ctx.moveTo(w / 2 + gap.current, mid); ctx.lineTo((w / 2) * (1 + reach), mid);
         ctx.stroke();
         return;
       }
+      ctx.moveTo(0, mid);
       const ripple = phase === "thinking" && !still ? ((now / 1800) % 1) * (w + 160) - 80 : null;
       const first = taken.current - data.length;
       const left = w - (data.length - 1) * STEP;
@@ -72,11 +80,10 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
     return () => cancelAnimationFrame(frame);
   }, [on, phase, session, theme, still]);
 
-  useEffect(() => { if (!on) samples.current = []; }, [on]);
+  useEffect(() => { if (!on) { samples.current = []; opened.current = 0; gap.current = 0; } }, [on]);
 
-  if (!on && phase !== "error") return null;
   return (
-    <div className={on ? "line line-live" : "line line-broken"} aria-hidden="true">
+    <div className={`line line-${on ? "live" : phase === "error" ? "broken" : "off"}`} aria-hidden="true">
       {on && <canvas ref={canvas} />}
     </div>
   );

@@ -6,7 +6,12 @@ export function Sideways({ className, label, children }: { className: string; la
   const [more, setMore] = useState({ left: false, right: false });
   useEffect(() => {
     const el = ref.current!;
+    let gone = false;
     const check = () => {
+      if (gone) return;
+      // Parts on their way to their place can stick out for a moment.
+      const moving = el.getAnimations({ subtree: true }).filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime));
+      if (moving.length) return void Promise.allSettled(moving.map((a) => a.finished)).then(check);
       const left = el.scrollLeft > 2;
       const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
       setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
@@ -15,7 +20,7 @@ export function Sideways({ className, label, children }: { className: string; la
     ro.observe(el);
     for (const child of el.children) ro.observe(child);
     el.addEventListener("scroll", check, { passive: true });
-    return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
+    return () => { gone = true; ro.disconnect(); el.removeEventListener("scroll", check); };
   }, []);
   const scrolls = more.left || more.right;
   return (

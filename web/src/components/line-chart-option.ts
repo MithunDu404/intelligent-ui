@@ -1,7 +1,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
-import { readableLabels, shortNumber } from "../spec-text.ts";
+import { readableLabels, shortNumber, uniqueNames } from "../spec-text.ts";
 import type { Layout } from "./bar-chart-option.ts";
 import { themed } from "./chart-theme.ts";
 
@@ -31,20 +31,21 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
   const atEnds = namedAtEnds(spec, width);
   const legend = spec.series.length > 1 && !atEnds;
   const valued = spec.series.length === 1 && xs.length <= 12;
+  const ids = uniqueNames(spec.series.map((s) => s.name));
   const longest = Math.max(0, ...spec.series.map((s) => s.name.length));
   const on = picked.length ? picked : marked;
   const someLines = spec.series.length > 1 && spec.series.some((s) => on.includes(s.name));
   return {
     ...(colors && {
       color: t.color, textStyle: t.textStyle,
-      grid: { left: 0, right: atEnds ? Math.min(180, longest * 8 + 16) : 14, top: 18, bottom: legend ? 40 : 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
+      grid: { left: 0, right: atEnds ? Math.min(180, longest * 8 + 16) : valued ? 0 : 14, top: 26, bottom: legend ? 40 : 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
     }),
     aria: { enabled: true },
     tooltip: { trigger: "axis", axisPointer: { lineStyle: { color: colors?.border, type: "solid" } }, ...t.tooltip },
     legend: { show: legend, bottom: 0, left: 0, itemWidth: 26, itemGap: 20, data: spec.series.map((s) => s.name), textStyle: { ...t.label, fontSize: 14 } },
     xAxis: { type: "category", boundaryGap: valued, data: readableLabels(xs), ...t.category,
       ...(t.label && !valued && { axisLabel: { ...t.label, showMinLabel: true, showMaxLabel: true, alignMinLabel: "left", alignMaxLabel: "right", hideOverlap: true } }) },
-    yAxis: { type: "value", ...t.value, ...(scale ? { min: scale[0], max: scale[1] } : fitsData(spec) && { scale: true, boundaryGap: ["12%", "12%"] }) },
+    yAxis: { type: "value", ...t.value, min: scale?.[0] ?? null, max: scale?.[1] ?? null, ...(!scale && fitsData(spec) && { scale: true, boundaryGap: ["12%", "12%"] }) },
     series: spec.series.map((s, i) => {
       const byX = new Map(s.points.map((p) => [p.x, p.y]));
       const extra = i - (colors?.palette.length ?? Infinity);
@@ -52,9 +53,9 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
       const doubted = (x: string) => doubtful.includes(spec.series.length > 1 ? `${s.name}, ${x}` : x);
       const strong = (x: string) => on.includes(x) || (spec.series.length > 1 && on.includes(`${s.name}, ${x}`));
       return {
-        type: "line", name: s.name, symbol: "circle", symbolSize: 8, showSymbol: xs.length <= 24 || on.length > 0 || doubtful.length > 0,
-        lineStyle: { width: 2.5, opacity: quiet ? 0.25 : 1, ...(extra >= 0 && { color: colors!.muted, type: DASHES[extra % DASHES.length] }) },
-        itemStyle: { borderColor: colors?.page, borderWidth: 1.5, opacity: quiet ? 0.25 : 1, ...(extra >= 0 && { color: colors!.muted }) },
+        type: "line", id: spec.series.length > 1 ? ids[i] : "one", name: s.name, symbol: "circle", symbolSize: 8, showSymbol: xs.length <= 24 || on.length > 0 || doubtful.length > 0,
+        lineStyle: { width: 2.5, opacity: quiet ? 0.25 : 1, ...(colors && { color: extra >= 0 ? colors.muted : colors.palette[i], type: extra >= 0 ? DASHES[extra % DASHES.length] : "solid" }) },
+        itemStyle: { borderColor: colors?.page, borderWidth: 1.5, opacity: quiet ? 0.25 : 1, ...(colors && { color: extra >= 0 ? colors.muted : colors.palette[i] }) },
         endLabel: { show: atEnds, formatter: "{a}", distance: 10, ...t.label, fontSize: 14, ...(colors && { color: colors.text }) },
         label: { show: valued, position: "top", ...t.label,
           ...(colors && { color: colors.text, textBorderColor: colors.page, textBorderWidth: 4 }), formatter: (p: { value: number }) => shortNumber(p.value) },
@@ -66,8 +67,5 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
         }),
       };
     }),
-    animationDuration: 280,
-    animationDurationUpdate: 180,
-    animationEasingUpdate: "cubicOut",
   };
 }
