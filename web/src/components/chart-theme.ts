@@ -4,6 +4,12 @@ import { formatNumber, withUnit } from "../spec-text.ts";
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 export const tick = (n: number) => (Math.abs(n) >= 10000 ? compact.format(n) : formatNumber(n));
 
+/** Small changes far from zero, such as a temperature, need an axis that fits them. */
+export function fitsValues(values: number[]): boolean {
+  const [least, most] = [Math.min(...values), Math.max(...values)];
+  return values.length > 1 && most > least && least > 0 && (most - least) / most < 0.4;
+}
+
 /** Shared ECharts look: font, axes and tooltip in the app's colours. */
 export function themed(c: ChartColors | undefined, unit: string | null = null) {
   if (!c) return {};

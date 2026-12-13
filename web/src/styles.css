@@ -212,6 +212,28 @@ main { flex: 1; }
 .words .va-md li::marker { color: var(--quiet); }
 .words .va-md strong { font-weight: 600; }
 .words .va-md-pre { padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.words > * + * { margin-top: 12px; }
+
+/* Code: in a reply, and as a visual with numbered lines. Its colours are named by highlight.ts. */
+:root { --code-foreground: var(--ink); --code-token-comment: #5b6f77; --code-token-keyword: #303fba; --code-token-string: #0a6b6e; --code-token-string-expression: #0a6b6e; --code-token-constant: #a8481c; --code-token-function: #8b2443; --code-token-parameter: var(--ink); --code-token-punctuation: #4b5e66; --code-token-link: #0a6b6e; }
+:root[data-theme="dark"] { --code-token-comment: #8ba1ab; --code-token-keyword: #a3a6ff; --code-token-string: #5fd0d3; --code-token-string-expression: #5fd0d3; --code-token-constant: #f8ab8d; --code-token-function: #ff93ae; --code-token-punctuation: #a6bac3; --code-token-link: #5fd0d3; }
+.code-block { margin: 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.code-block figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 14px 4px; color: var(--quiet); font-size: 14px; }
+.code-lines, .code-lines code { font: 14px/1.6 ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; tab-size: 4; }
+.code-lines :is(code, span) { font-variant-ligatures: none; }   /* so <= stays two signs; in one rule the build puts it before font, which resets it */
+.code-block pre { width: max-content; min-width: 100%; margin: 0; padding: 4px 14px 14px; }
+.code { border-top: 1.5px solid var(--ink); padding-top: 12px; }
+.code ol { width: max-content; min-width: 100%; margin: 0; padding: 0; list-style: none; }
+.code li { display: flex; padding-right: 14px; }
+.code li code { white-space: pre; padding-left: 14px; }
+.code-no { flex: none; width: 44px; padding: 0 8px 0 0; border: 0; border-right: 2px solid transparent; background: none; color: var(--quiet); font: inherit; text-align: right; }
+button.code-no:hover { color: var(--ink); cursor: pointer; }
+.code-noted .code-no { border-right-color: var(--mark); color: var(--ink); }
+.code-on { background: color-mix(in srgb, var(--mark) 16%, transparent); }
+.code-notes { display: grid; gap: 6px; margin: 14px 0 0; }
+.code-notes div { display: flex; gap: 12px; }
+.code-notes dt { flex: none; min-width: 60px; color: var(--quiet); }
+.code-notes dd { margin: 0; }
 .figure-box { position: relative; }
 .figure-box, .pair { width: 100%; min-width: 0; margin-block: 8px; }
 .away { margin-top: -4px; }
@@ -326,6 +348,7 @@ svg.fold { inset: 0; }
 .diagram-svg svg { display: block; height: auto; margin: 0 auto; }
 .diagram-svg :is(rect, polygon, circle, path, g, .node) { filter: none !important; }
 .diagram-svg :is(.pieOuterCircle, .pieCircle) { stroke-width: 2px !important; }
+.diagram-svg .grid .tick text { font-size: 12px; }
 .diagram-svg .slice { font-weight: 600; }
 .diagram-svg .mindmap-node.section-root :is(circle, rect, path) { fill: var(--ink) !important; }
 .diagram-svg .section-root :is(text, tspan, span) { fill: var(--page) !important; color: var(--page) !important; }
@@ -340,6 +363,15 @@ svg.fold { inset: 0; }
 .map-canvas { width: 100%; height: clamp(300px, 46vh, 460px); overflow: hidden; border: 1px solid var(--border); border-radius: 6px; }
 .places { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; }
 .places + *, .map > p { margin-top: 10px; }
+.map-way { margin: 10px 0 0; }
+.map-area { fill: var(--mark); fill-opacity: 0.14; stroke: var(--mark); stroke-width: 2px; }
+.map-line { fill: none; stroke: var(--mark); stroke-width: 3px; }
+.map-line-dashed { stroke-dasharray: 6 8; }
+.map-line-flight { stroke-width: 2.5px; stroke-dasharray: 2 7; stroke-linecap: round; }
+.map-road-edge { fill: none; stroke: var(--surface); stroke-width: 9px; }
+.map-road { fill: none; stroke: var(--mark); stroke-width: 5px; stroke-linejoin: round; }
+.map-stop { fill: var(--surface); fill-opacity: 1; stroke: var(--ink); }
+.leaflet-tooltip small { display: block; color: var(--quiet); }
 .leaflet-container { font: 500 14px/1.4 var(--font); background: var(--hover); isolation: isolate; }
 .leaflet-tile-pane { filter: var(--tiles); }
 .pin { fill: var(--mark); fill-opacity: 1; stroke: var(--page); }

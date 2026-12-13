@@ -26,11 +26,23 @@ def test_unknown_component_rejected():
 def test_raw_pydantic_schema_is_not_strict_safe_but_converted_one_is():
     raw = visual_adapter.json_schema()
     assert "oneOf" in raw and problems(raw)
-    assert problems(to_strict(raw)) == []
+    assert problems(to_strict(raw, for_model=True)) == []
 
 
-def test_all_six_components_registered():
-    assert set(COMPONENTS) == {"bar_chart", "line_chart", "table", "diagram", "map", "math"}
+def test_the_model_never_writes_what_the_server_finds():
+    raw = visual_adapter.json_schema()
+    assert "found" in to_strict(raw)["$defs"]["MapView"]["properties"]
+    assert "found" not in to_strict(raw, for_model=True)["$defs"]["MapView"]["properties"]
+
+
+def test_a_visual_from_before_a_field_was_added_is_still_valid():
+    visual_adapter.validate_python({"component": "line_chart", "title": "T", "unit": None, "series": []})
+    visual_adapter.validate_python({"component": "map", "title": "T", "markers": [{"name": "A", "lat": 1, "lon": 2}]})
+
+
+def test_every_component_is_registered():
+    assert set(COMPONENTS) == {"bar_chart", "line_chart", "pie_chart", "scatter_chart", "heatmap", "radar_chart", "gauge", "funnel", "sankey",
+                               "treemap", "box_plot", "candlestick", "table", "diagram", "map", "math", "code"}
 
 
 def test_pydantic_partial_validation():

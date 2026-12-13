@@ -24,6 +24,7 @@ import { copyText, type AnySpec } from "./spec-text.ts";
 import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client.ts";
 import { Toast } from "./Toast.tsx";
 import { ThemeContext, useThemePref } from "./theme.ts";
+import { partName } from "./kinds.ts";
 import { TurnView, type Beside, type Doing } from "./Turn.tsx";
 import { useDialog } from "./use-dialog.ts";
 import { useScroll, visualsInView } from "./use-scroll.ts";
@@ -45,7 +46,7 @@ const PLACE = "iui-place";
 const SIDE = "iui-side";
 const BEFORE = "before";
 const POINTED = "iui-pointed";
-const PART_NAME: Record<string, string> = { bar_chart: "bar", line_chart: "point", table: "row", diagram: "box", map: "pin" };
+const PART_NAME: Record<string, string> = { bar_chart: "bar", line_chart: "point", table: "row", diagram: "box", map: "pin", code: "line" };
 
 interface Place { talk: number; nth: number; end: boolean }
 interface Start extends Saved { store: Store; draft: string; file: Attached | null; pointed: boolean; side: boolean; problem: string; at?: Entry; end: boolean }
@@ -662,7 +663,8 @@ export function App() {
   }
 
   const toast = undo && <Toast key={undo.text} text={undo.text} onUndo={undo.run} onDone={() => setUndo(null)} />;
-  const kind = PART_NAME[latest?.component ?? ""];
+  const pins = (latest?.spec as { markers?: unknown[] } | undefined)?.markers;
+  const kind = pins?.length === 0 ? undefined : PART_NAME[latest?.component ?? ""] ?? partName(latest?.component ?? "");
   const coarse = matchMedia("(pointer: coarse)").matches;
   const hint = !shown.length ? "Ask anything" : picked ? "Ask about it, or say what to change"
     : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} a ${kind} to ask about it` : "Reply";

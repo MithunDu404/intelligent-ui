@@ -1,6 +1,6 @@
 # Intelligent UI
 
-Give any text task, or a voice assistant, a visual answer: a chart, table, diagram, map, formula or a small interactive widget that appears under the reply and fills in as it streams.
+Give any text task, or a voice assistant, a visual answer: a chart, table, diagram, map, formula, code or a small interactive widget that appears under the reply and fills in as it streams.
 
 ![Intelligent UI in light mode](docs/screenshots/light.png)
 
@@ -19,6 +19,19 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
                          └─ Tier 2: widget HTML in a sandboxed iframe (opaque origin, CSP, no network)
 ```
 
+## What it can show
+
+| | |
+| --- | --- |
+| Charts | Bars, grouped and stacked bars, lines, areas, pie, scatter and bubble, heat map, radar, gauge, funnel, flow (Sankey), tree map, box plot, price (candlestick) |
+| Diagrams | Flowchart, sequence, class, state, database (ER), journey, Gantt, 2 by 2, git, mind map, timeline, task board, packet |
+| Maps | Pins with notes, real road routes with distance and time, flight paths, lines and areas |
+| The rest | Tables, formulas, code with coloured words and notes, and small interactive widgets |
+
+![Some of the visuals](docs/screenshots/visuals.png)
+
+What comes next is in [docs/visuals-plan.md](docs/visuals-plan.md).
+
 ## What is in here
 
 | Path | What it does |
@@ -27,6 +40,8 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | `server/schemas/` | Pydantic component models, strict-mode checker, and `PatchStreamer`, which turns a growing JSON string into numbered RFC 6902 patches. |
 | `server/app/router.py` | Rules router that picks a component before any model runs. |
 | `server/app/spec_writer.py` | Writes the spec. `OpenRouterSpecWriter` calls any OpenRouter model with structured outputs so every chunk is a prefix of valid JSON (and falls back to plain JSON mode for models without it); `demo_write_spec` streams canned specs with no key. Also an LLM classifier for text the rules can't place. |
+| `server/app/guides.py` | What the model is told about writing one kind of visual, with an example for each type of diagram. Only the guide for that kind is sent. |
+| `server/app/lookups.py`, `geo.py` | What a visual needs from outside: the model writes place names, the server finds the places and the road between them. |
 | `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
 | `server/app/model_settings.py`, `settings_api.py` | Which OpenRouter model writes the visuals and which one you talk to, our recommended picks, and the `/api/settings` and `/api/models` endpoints behind the Settings page. |
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
@@ -56,6 +71,8 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
 | `web/src/Skeleton.tsx`, `Ripple.tsx` | Holds the space for a visual that is still being written, on the line that becomes its axis. |
 | `web/src/motion.ts`, `Before.tsx`, `use-ink.ts` | Motion: whatever is still there after a change travels to its new place, and new words dry to ink. |
 | `web/src/components/ChartView.tsx`, `fold.ts` | Bars and lines in one chart, so one turns into the other. |
+| `web/src/kinds.ts`, `components/MoreChart.tsx`, `components/charts/` | Every other chart. `kinds.ts` says what its parts are, which is all that picking, editing, copying and the table need; `charts/` has how each is drawn. |
+| `web/src/CodeBlock.tsx`, `highlight.ts`, `components/CodeView.tsx` | Code in a reply and as a visual, coloured with Shiki. Only the language shown is loaded. |
 
 ## Run it
 
@@ -172,6 +189,8 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 | `DEEPGRAM_API_KEY` | unset | Hears you. Needed to talk. |
 | `VOICE_AGENT_BUDGET_USD` | no limit | Stop the conversation after this much OpenRouter spend since the server started. Visuals are not counted. |
 | `VOICE_AGENT_TTS_CHAR_LIMIT` | no limit | Stop speaking after this many characters since the server started. |
+| `GEOCODER_URL`, `ROUTING_URL` | OpenStreetMap's free services | Where place names are looked up (Nominatim) and roads are found (OSRM). |
+| `LOOKUP_USER_AGENT` | `IntelligentUI/0.1` | The app name these services see. |
 | `TTS_PROVIDER` | `cartesia` | Old voice bot only: its text-to-speech: `cartesia` or `sarvam`. |
 | `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID` | unset | Needed when `TTS_PROVIDER=cartesia`. |
 | `SARVAM_API_KEY` | unset | Speaks the answers. Without it, answers to spoken questions are text only. |
@@ -184,8 +203,8 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 116 tests
-cd web && npm run build && npm test       # type check + 87 tests
+cd server && python -m pytest -q          # 163 tests
+cd web && npm run build && npm test       # type check + 101 tests
 ```
 
 What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
@@ -197,6 +216,8 @@ What the tests cover: the agent's routes (our model is used whatever the page as
 - **Real OpenRouter calls.** The writer and classifier are tested against a mocked OpenRouter stream, not the live API, because openrouter.ai wasn't reachable from where this was built. The first run with your key is the real check, including whether our recommended models behave as their listings suggest.
 - **Thinking settings.** How each model treats the thinking setting (`reasoning` sent as `enabled: false`, or `effort: none` for OpenAI models) is from OpenRouter's documented parameter, not seen live.
 - **The conversation with real services.** Typing and talking were tested in Chromium with a generated microphone sound and stand-ins for OpenRouter, Deepgram and Sarvam. A real call still needs your keys and a microphone.
+- **How well the model writes the new visuals.** Every kind was drawn from written samples. Whether your model picks the right one, and fills it well, shows only with a real key.
+- **Roads** come from free services that ask for at most one request a second, so a route takes about three seconds. For real traffic, run your own and set `GEOCODER_URL` and `ROUTING_URL`.
 - **Map tiles** load from `tile.openstreetmap.org`. Follow its usage policy, or point `MapView.tsx` at your own tile server for production.
 
 ## Where to take it next
@@ -204,4 +225,4 @@ What the tests cover: the agent's routes (our model is used whatever the page as
 - Swap the in-memory envelope store in `app/api.py` for Redis with a TTL, and the bearer check for real tokens.
 - Let the agent change and remove visuals, and tell it what people do inside widgets.
 - Give the agent data tools (search, your own APIs) next to `show_visual` in `web/src/agent.ts`.
-- Add components: each one is a Pydantic model in `server/schemas/components.py`, a rule in `app/router.py`, a view in `web/src/components/`, and a line in `web/src/registry.tsx`. Run `python -m schemas.export ../schemas` and `npm run gen-types` after changing a model.
+- Add components: each one is a Pydantic model in `server/schemas/components.py`, a rule in `app/router.py`, a guide in `app/guides.py`, a sample in `DEMO_SPECS`, a line in `KINDS` (`web/src/agent.ts`), a name in `icons.tsx`, a view, and a line in `web/src/registry.tsx`. A chart also needs its entry in `web/src/kinds.ts`. Run `python -m schemas.export ../schemas` and `npm run gen-types` after changing a model.

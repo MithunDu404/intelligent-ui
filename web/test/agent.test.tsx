@@ -161,7 +161,7 @@ test("bars and lines swap only where both make sense", () => {
   assert.equal(otherChart(bars(["Delhi", "Mumbai", "Pune"])), null);
   const line = otherChart(bars(["2021", "2022", "2023"])) as any;
   assert.equal(otherChart(line)!.component, "bar_chart");
-  assert.equal(otherChart({ ...line, series: [line.series[0], line.series[0]] }), null);
+  assert.equal((otherChart({ ...line, series: [line.series[0], line.series[0]] }) as any).look, "bars", "several lines become bars side by side");
 });
 
 test("tables sort by amount, not by spelling, with blanks last", () => {

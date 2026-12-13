@@ -1,15 +1,16 @@
+import { columnsOf, countOfOther, isChart, isGridded, isOther, keepOther, partsOfOther, sheetOf } from "./kinds.ts";
 import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
 /** Changes the app makes itself, at once and without touching a number. */
-export const CHANGES = ["as_bars", "as_lines", "as_table", "only", "leave_out", "highlight", "largest_first", "smallest_first", "rename", "no_highlight"] as const;
+export const CHANGES = ["as_bars", "as_lines", "as_area", "as_stacked", "as_pie", "as_table", "only", "leave_out", "highlight", "largest_first", "smallest_first", "rename", "no_highlight"] as const;
 export type Change = (typeof CHANGES)[number];
 export interface Changed { spec: AnySpec; marked?: string[]; what: string }
 
 /** A part of a visual that can be picked. A point on one of several lines is named "Delhi, Mar". */
 export interface Part { name: string; detail?: string; value?: number }
 const point = (series: string, x: string) => `${series}, ${x}`;
-const xsOf = (spec: LineChart) => [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
+export const xsOf = (spec: LineChart) => [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
 
 /** Names as they are written on the chart: "1 Jan" for 2026-01-01. */
 function written(spec: AnySpec): (name: string) => string {
@@ -32,8 +33,9 @@ export function partsOf(spec: AnySpec): Part[] {
       return [...spec.series.map((s) => ({ name: s.name })), ...xsOf(spec).map((x) => ({ name: x })),
         ...spec.series.flatMap((s) => s.points.map((p) => ({ name: point(s.name, p.x), detail: withUnit(p.y, spec.unit), value: p.y })))];
     case "table": { const names = uniqueNames(spec.rows.map((r) => r[0])); return spec.rows.map((r, i) => ({ name: names[i], detail: r.slice(1).filter(Boolean).join(", ") || undefined })); }
-    case "map": return uniqueNames(spec.markers.map((m) => m.name)).map((name) => ({ name }));
-    default: return [];
+    case "map": { const names = uniqueNames(spec.markers.map((m) => m.name)); return spec.markers.map((m, i) => ({ name: names[i], detail: m.note ?? undefined })); }
+    case "code": return spec.lines.map((line, i) => ({ name: `Line ${i + 1}`, detail: line.trim() || undefined }));
+    default: return partsOfOther(spec);
   }
 }
 
@@ -42,13 +44,17 @@ export const namesIn = (spec: AnySpec) => [...partsOf(spec).map((p) => p.name), 
 
 export const listed = (names: string[]) => (names.length < 3 ? names.join(" and ") : names.length === 3 ? `${names[0]}, ${names[1]} and ${names[2]}` : `${names.length} of them`);
 
+/** The rows and columns of a chart with a number for each pair of them. */
+function crossed(spec: AnySpec): [string[], string[]] | null {
+  if (isGridded(spec)) return [uniqueNames(spec.rows.map((r) => r.label)), columnsOf(spec)];
+  return spec.component === "line_chart" && spec.series.length > 1 ? [spec.series.map((s) => s.name), xsOf(spec)] : null;
+}
+
 /** Whether Only this, Leave out and Highlight make sense for what is picked. */
 export function canNarrow(spec: AnySpec, names: string[]): boolean {
-  if (spec.component === "line_chart" && spec.series.length > 1) {
-    const all = (known: string[]) => names.every((n) => known.includes(n));
-    return (all(spec.series.map((s) => s.name)) && names.length < spec.series.length) || (all(xsOf(spec)) && names.length < xsOf(spec).length);
-  }
-  return ["bar_chart", "line_chart", "table", "map"].includes(spec.component) && names.length < partsOf(spec).length;
+  const pair = crossed(spec);
+  if (pair) return pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length);
+  return spec.component !== "code" && spec.component !== "diagram" && names.length < partsOf(spec).length;
 }
 
 /** The parts a person or the model named, however they wrote them. */
@@ -86,14 +92,16 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
       left = stay.filter(Boolean).length - 1;
       out = { ...spec, columns: spec.columns.filter((_, i) => stay[i]), rows: spec.rows.map((r) => r.filter((_, i) => stay[i])) };
     } else { const rows = spec.rows.filter((_, i) => has(parts[i])); left = rows.length; out = { ...spec, rows }; }
-  } else throw new Error("Only charts, tables and maps can do that. Use show_visual with replaces instead.");
+  } else if (isOther(spec)) ({ spec: out, left } = keepOther(spec, names, has));
+  else throw new Error("Only charts, tables and maps can do that. Use show_visual with replaces instead.");
   if (!left) throw new Error("That would leave nothing to show.");
   return out;
 }
 
 function asBars(spec: AnySpec, names: string[]): AnySpec {
+  if (spec.component === "pie_chart" || spec.component === "funnel") return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.component === "funnel" ? spec.stages : spec.slices };
   if (spec.component === "line_chart") {
-    if (spec.series.length > 1) throw new Error("It has several lines, which bars cannot show. Keep one line first.");
+    if (spec.series.length > 1) return { ...spec, look: "bars" };
     return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) };
   }
   if (spec.component !== "table") throw new Error("Only a line chart or a table can become bars.");
@@ -107,14 +115,24 @@ function asBars(spec: AnySpec, names: string[]): AnySpec {
   return { component: "bar_chart", title: `${spec.title}: ${spec.columns[wanted].label}`, unit: units[0] ?? null, bars: spec.rows.map((r) => ({ label: r[0], value: cellNumber(r[wanted])! })) };
 }
 
+function asPie(spec: AnySpec, names: string[]): AnySpec {
+  const bars = spec.component === "bar_chart" ? spec : asBars(spec, names);
+  if (bars.component !== "bar_chart") throw new Error("It has several series, and a pie shows only one. Keep one first.");
+  if (bars.bars.some((b) => b.value < 0) || !bars.bars.some((b) => b.value > 0)) throw new Error("A pie needs values above zero.");
+  return { component: "pie_chart", title: bars.title, unit: bars.unit, slices: bars.bars };
+}
+
 function asLines(spec: AnySpec, names: string[]): LineChart {
+  if (spec.component === "line_chart") return { ...spec, look: "lines" };
   const bars = spec.component === "table" ? (asBars(spec, names) as BarChart) : spec;
   if (bars.component !== "bar_chart") throw new Error("Only a bar chart or a table can become a line chart.");
   return { component: "line_chart", title: bars.title, unit: bars.unit, series: [{ name: bars.title, points: bars.bars.map((b) => ({ x: b.label, y: b.value })) }] };
 }
 
 function sorted(spec: AnySpec, names: string[], down: boolean): AnySpec {
-  if (spec.component === "bar_chart") return { ...spec, bars: [...spec.bars].sort((a, b) => (down ? b.value - a.value : a.value - b.value)) };
+  const by = (a: { value: number }, b: { value: number }) => (down ? b.value - a.value : a.value - b.value);
+  if (spec.component === "bar_chart") return { ...spec, bars: [...spec.bars].sort(by) };
+  if (spec.component === "box_plot") return { ...spec, groups: [...spec.groups].sort((a, b) => (down ? b.median - a.median : a.median - b.median)) };
   if (spec.component !== "table") throw new Error("Only bars and tables can be sorted.");
   const numeric = (j: number) => spec.rows.every((r) => !r[j] || cellNumber(r[j]) !== null);
   const named = names.length ? spec.columns.findIndex((c) => c.label.toLowerCase() === names[0].trim().toLowerCase()) : -1;
@@ -126,15 +144,23 @@ function sorted(spec: AnySpec, names: string[], down: boolean): AnySpec {
 export function change(spec: AnySpec, kind: Change, names: string[] = [], title = ""): Changed {
   switch (kind) {
     case "as_bars": return { spec: asBars(spec, names), what: "Shown as bars" };
-    case "as_lines": return { spec: asLines(spec, names), what: "Shown as a line" };
+    case "as_lines": { const lines = asLines(spec, names); return { spec: lines, what: lines.series.length > 1 ? "Shown as lines" : "Shown as a line" }; }
+    case "as_area": return { spec: { ...asLines(spec, names), look: "area" }, what: "Shown as an area" };
+    case "as_stacked": {
+      const lines = asLines(spec, names);
+      if (lines.series.length < 2) throw new Error("Stacking needs two or more series.");
+      const bars = spec.component === "line_chart" && (spec.look === "bars" || spec.look === "stacked_bars");
+      return { spec: { ...lines, look: bars ? "stacked_bars" : "stacked_area" }, what: "Stacked" };
+    }
+    case "as_pie": return { spec: asPie(spec, names), what: "Shown as a pie" };
     case "as_table": {
-      if (spec.component !== "bar_chart" && spec.component !== "line_chart") throw new Error("Only a chart can become a table.");
+      if (!isChart(spec)) throw new Error("Only a chart can become a table.");
       return { spec: chartAsTable(spec), what: "Shown as a table" };
     }
     case "only": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, true), what: `Only ${listed(hit.map(written(spec)))}` }; }
     case "leave_out": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, false), what: `Without ${listed(hit.map(written(spec)))}` }; }
     case "highlight": {
-      if (!["bar_chart", "line_chart", "table", "map"].includes(spec.component)) throw new Error("Only charts, tables and maps can highlight a part.");
+      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map") throw new Error("Only charts, tables and maps can highlight a part.");
       const hit = find(spec, names);
       return { spec, marked: hit, what: `${listed(hit.map(written(spec)))} highlighted` };
     }
@@ -150,7 +176,7 @@ export function change(spec: AnySpec, kind: Change, names: string[] = [], title 
 
 /** What the app can work out about two or more picked numbers. */
 export function factsOf(spec: AnySpec, names: string[]): string {
-  if (spec.component !== "bar_chart" && spec.component !== "line_chart") return "";
+  if (!isChart(spec) || !("unit" in spec) || spec.component === "treemap" || spec.component === "radar_chart") return "";
   const chosen = partsOf(spec).filter((p) => p.value !== undefined && names.includes(p.name));
   if (names.length < 2 || chosen.length !== names.length) return "";
   const rate = /^[%°]/.test(spec.unit ?? "");   // rates can't be added up
@@ -169,8 +195,8 @@ export function factsOf(spec: AnySpec, names: string[]): string {
 /** What is different in a later version of a visual, in words: "Dec added. Jul was 120, now 130". */
 export function changesBetween(before: AnySpec, after: AnySpec): string {
   const [was, is] = [partsOf(before), partsOf(after)];
-  const lines = [before, after].some((s) => s.component === "line_chart" && s.series.length > 1);
-  const whole = (s: AnySpec, parts: Part[]) => (lines && s.component === "line_chart" ? [...s.series.map((x) => x.name), ...xsOf(s)] : parts.map((p) => p.name));   // lines and dates, rather than each point
+  const many = [before, after].some((s) => crossed(s));
+  const whole = (s: AnySpec, parts: Part[]) => (many && s.component === "line_chart" ? [...s.series.map((x) => x.name), ...xsOf(s)] : crossed(s)?.flat() ?? parts.map((p) => p.name));   // lines and dates, rather than each point
   const [a, b] = [whole(before, was), whole(after, is)];
   const [neatWas, neat] = [written(before), written(after)];
   const added = b.filter((n) => !a.includes(n)).map(neat);
@@ -194,28 +220,38 @@ export function totalsOf(a: AnySpec, b: AnySpec): string {
 /* ---------- editing the numbers by hand ---------- */
 
 /** What the data editor shows. `unit` is null where a visual has none, and `heads` says which headings can be changed. */
-export interface Grid { title: string; unit: string | null; columns: string[]; rows: string[][]; numeric: boolean[]; heads: boolean[] }
+export interface Grid { title: string; unit: string | null; columns: string[]; rows: string[][]; numeric: boolean[]; heads: boolean[]; blank: boolean[] }
 type Editable = BarChart | LineChart | Table;
-export const canEdit = (spec: AnySpec): spec is Editable => ["bar_chart", "line_chart", "table"].includes(spec.component);
+export const canEdit = (spec: AnySpec) => ["bar_chart", "line_chart", "table"].includes(spec.component) || sheetOf(spec) !== null;
 
-export function toGrid(spec: Editable): Grid {
+export function toGrid(given: AnySpec): Grid {
+  const sheet = sheetOf(given);
+  if (sheet) return { title: (given as { title: string }).title, unit: "unit" in given ? given.unit ?? "" : null, columns: sheet.columns, rows: sheet.rows, numeric: sheet.numeric, heads: sheet.heads, blank: sheet.blank };
+  const spec = given as Editable;
   const t = spec.component === "table" ? spec : chartAsTable(spec, String);
   const table = spec.component === "table";
   return {
     title: spec.title, unit: table ? null : spec.unit ?? "", heads: t.columns.map((_, j) => table || (j > 0 && spec.component === "line_chart" && spec.series.length > 1)),
     columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => t.columns.map((_, j) => r[j] ?? "")), numeric: t.columns.map((_, j) => !table && j > 0),
+    blank: t.columns.map((_, j) => table || (j > 0 && spec.component === "line_chart" && spec.series.length > 1)),
   };
 }
 
 const typedNumber = (cell: string) => { const n = Number(cell.replace(/[,\s]/g, "")); return cell.trim() && Number.isFinite(n) ? n : null; };
-export const badCell = (grid: Pick<Grid, "numeric">, cell: string, column: number, spec: Editable) =>
-  grid.numeric[column] && typedNumber(cell) === null && !(spec.component === "line_chart" && spec.series.length > 1 && !cell.trim());
+export const badCell = (grid: Pick<Grid, "numeric" | "blank">, cell: string, column: number) =>
+  (cell.trim() ? grid.numeric[column] && typedNumber(cell) === null : !grid.blank[column]);
 
 /** Puts an edited grid back. Call it only when no cell is bad. Rows left wholly empty are dropped. */
-export function fromGrid(spec: Editable, grid: Grid): Editable {
+export function fromGrid(given: AnySpec, grid: Grid): AnySpec {
   const rows = grid.rows.filter((r) => r.some((c) => c.trim()));
-  const title = grid.title.trim() || spec.title;
+  const title = grid.title.trim() || (given as { title: string }).title;
   const head = (j: number, was: string) => grid.columns[j].trim() || was;
+  const sheet = sheetOf(given);
+  if (sheet) {
+    const cells = rows.map((r) => r.map((c, j) => (grid.numeric[j] ? typedNumber(c) : c.trim())));
+    return { ...sheet.back(sheet.columns.map((was, j) => head(j, was)), cells), title, ...(grid.unit !== null && { unit: grid.unit.trim() || null }) } as AnySpec;
+  }
+  const spec = given as Editable;
   if (spec.component === "table") return { ...spec, title, columns: spec.columns.map((c, j) => ({ ...c, label: head(j, c.label) })), rows };
   const unit = grid.unit?.trim() || null;
   if (spec.component === "bar_chart") return { ...spec, title, unit, bars: rows.map((r) => ({ label: r[0].trim(), value: typedNumber(r[1])! })) };
@@ -242,7 +278,8 @@ export function partLabel(spec: AnySpec | undefined, names: string[]): string {
 /** How far a half-drawn visual has got, in words. */
 export function progressOf(spec: unknown): string {
   const s = spec as { component?: string; bars?: unknown[]; rows?: unknown[]; markers?: unknown[]; series?: { points?: unknown[] }[] } | undefined;
-  const [n, one] = s?.component === "bar_chart" ? [s.bars?.length, "bar"] : s?.component === "table" ? [s.rows?.length, "row"] : s?.component === "map" ? [s.markers?.length, "place"]
+  const other = countOfOther(s);
+  const [n, one] = other[1] ? other : s?.component === "bar_chart" ? [s.bars?.length, "bar"] : s?.component === "table" ? [s.rows?.length, "row"] : s?.component === "map" ? [s.markers?.length, "place"]
     : s?.component === "line_chart" ? [s.series?.reduce((sum, x) => sum + (x.points?.length ?? 0), 0), "point"] : [0, ""];
   return n ? `, ${formatNumber(n)} ${one}${n === 1 ? "" : "s"} so far` : "";
 }
@@ -258,7 +295,10 @@ function roundOut(n: number): number {
 /** One scale for two charts of the same kind and unit, or null when they can't share one. `same` means they are versions of one chart, whatever its unit was called. */
 export function sharedScale(a: AnySpec, b: AnySpec, same = false): [number, number] | null {
   if (a.component !== b.component || (a.component !== "bar_chart" && a.component !== "line_chart")) return null;
+  const stacked = [a, b].map((s) => s.component === "line_chart" && !!s.look?.startsWith("stacked"));
+  if (stacked[0] !== stacked[1]) return null;
   if (!same && (a.unit ?? "") !== ((b as BarChart).unit ?? "")) return null;
-  const values = [a, b as BarChart | LineChart].flatMap((s) => (s.component === "bar_chart" ? s.bars.map((x) => x.value) : s.series.flatMap((x) => x.points.map((p) => p.y))));
+  const values = [a, b as BarChart | LineChart].flatMap((s) => (s.component === "bar_chart" ? s.bars.map((x) => x.value)
+    : stacked[0] ? xsOf(s).map((x) => s.series.reduce((n, one) => n + (one.points.find((p) => p.x === x)?.y ?? 0), 0)) : s.series.flatMap((x) => x.points.map((p) => p.y))));
   return values.length ? [roundOut(Math.min(0, ...values)), roundOut(Math.max(0, ...values))] : null;
 }

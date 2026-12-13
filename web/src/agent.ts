@@ -22,12 +22,12 @@ export type Draw = (req: DrawRequest, replaces?: string) => Promise<Picked | nul
 export const SYSTEM_PROMPT = `You are Intelligent UI, a chatbot that answers in words, with a visual, or with both. Pick what answers this message best.
 
 Words alone:
-- Why, how and what-does-it-mean questions, opinions, advice, writing, code, small talk, and anything a sentence or two settles.
+- Why, how and what-does-it-mean questions, opinions, advice, writing, code (in a fenced block with its language), small talk, and anything a sentence or two settles.
 - Questions a visual already in the conversation answers.
 - Say as much as the question needs: one line for a simple fact, a full explanation with short paragraphs or a list when that helps. Markdown works, apart from tables: use show_visual for those.
 
 Words and a visual:
-- Figures to compare, change over time, places, steps, structures or a comparison of several things, where you also have something to say about it.
+- Figures to compare, change over time, shares of a whole, routes and places, steps, structures or a comparison of several things, where you also have something to say about it.
 - Write what matters most in a sentence or two, call show_visual, and afterwards add only what is left to say: reasons, a caveat, what to do. Never repeat in words what the visual shows, and never announce it ("here is a chart").
 
 A visual alone:
@@ -61,7 +61,28 @@ export function systemFor(before: Said[]): string {
   return lines.length ? `${SYSTEM_PROMPT}\n\nWhat was said earlier in this conversation:\n${lines.join("\n\n")}` : SYSTEM_PROMPT;
 }
 
-const KINDS: KindHint[] = ["bar_chart", "line_chart", "table", "diagram", "map", "math", "widget", "auto"];
+/** Every kind of visual, with when to use it. The server has the same list for when the app chooses (CLASSIFY_SYSTEM in spec_writer.py). */
+export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
+  bar_chart: "one value for each category",
+  line_chart: "values over time, or several series: as lines, areas, side-by-side bars or stacked bars (say which in intent)",
+  pie_chart: "parts of one whole",
+  scatter_chart: "how two measures of the same things go together; a third can be the size",
+  heatmap: "a value for each pair, such as day and hour",
+  radar_chart: "one to four things scored on three or more qualities",
+  gauge: "one value against a limit or a goal",
+  funnel: "how many are left after each step",
+  sankey: "amounts flowing from some places to others, such as a budget",
+  treemap: "parts within parts, by size",
+  box_plot: "how values are spread within groups",
+  candlestick: "open, high, low and close prices",
+  table: "comparisons and lists",
+  diagram: "steps, flows, structures, states, class and database designs, schedules, mind maps, git branches, 2 by 2 matrices",
+  map: "places, areas, flights, and real road routes between places (name the places in data)",
+  math: "a formula",
+  code: "code, only while talking aloud or to explain single lines; otherwise code belongs in your words",
+  widget: "something to interact with, such as a calculator",
+  auto: "let the app choose",
+};
 
 interface ShowArgs extends Record<string, unknown> { intent: string; kind: KindHint; data: string; origin: Origin; replaces?: string; assumed?: string; use_file?: boolean; alone?: boolean }
 type ShowResult = { shown: true; id: string; visual: string; note: string } | { shown: false; reason: string };
@@ -77,10 +98,8 @@ export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
       properties: {
         intent: { type: "string", description: "What the visual should show, in one sentence, in the user's language." },
         kind: {
-          type: "string", enum: KINDS,
-          description: "bar_chart: values by category. line_chart: values over time. table: comparisons and lists. "
-            + "diagram: steps, flows, structures. map: places. math: formulas. "
-            + "widget: something to interact with, such as a calculator. auto: let the app choose.",
+          type: "string", enum: Object.keys(KINDS),
+          description: Object.entries(KINDS).map(([kind, when]) => `${kind}: ${when}.`).join(" "),
         },
         data: { type: "string", description: "Every fact and number the visual needs, as plain text. Empty only when intent already says it all." },
         origin: {
@@ -98,7 +117,7 @@ export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
     label: (_args, r) => (r.shown ? `Showing a ${named(r.visual)}` : "No visual fits this"),
     run: async ({ intent, kind, data, origin, replaces, assumed, use_file, alone }, { spoken }) => {
       if (!intent.trim()) throw new Error("intent is empty");
-      if (!KINDS.includes(kind)) throw new Error(`kind must be one of ${KINDS.join(", ")}`);
+      if (!(kind in KINDS)) throw new Error(`kind must be one of ${Object.keys(KINDS).join(", ")}`);
       if (!ORIGINS.includes(origin)) throw new Error(`origin must be one of ${ORIGINS.join(", ")}`);
       const picked = await draw({ text: intent, kind, data, origin, ...(assumed?.trim() && { assumed: assumed.trim() }), ...(use_file && { withFile: true }) }, replaces?.trim() || undefined);
       return picked
@@ -124,7 +143,7 @@ export function changeVisualTool(make: MakeChange): AgentTool<ChangeArgs, Change
         id: { type: "string", description: "The visual's id, from page_context." },
         change: {
           type: "string", enum: kinds,
-          description: "as_bars, as_lines, as_table: show the same numbers another way. only: keep just the named parts. leave_out: take the named parts away. "
+          description: "as_bars, as_lines, as_area, as_stacked, as_pie, as_table: show the same numbers another way. only: keep just the named parts. leave_out: take the named parts away. "
             + "highlight: make the named parts stand out. largest_first, smallest_first: sort. rename: new title. no_highlight: take highlights off. undo: go back one version.",
         },
         names: {
@@ -179,7 +198,8 @@ export interface OnScreen {
 
 function contents(spec: unknown): string {
   if (spec === undefined) return "";
-  const { html, ...rest } = spec as { html?: string };
+  const { html, found, ...rest } = spec as { html?: string; found?: { line: unknown } };
+  if (found) Object.assign(rest, { found: { ...found, line: undefined } });   // the road itself is too long to send
   const text = JSON.stringify(rest);
   return text.length > SPEC_CHARS ? `${text.slice(0, SPEC_CHARS)}…(cut)` : text;
 }

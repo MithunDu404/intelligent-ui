@@ -10,6 +10,10 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 
 ## Gotchas
 
+- A field added to an existing component needs a Pydantic default, or chats saved before it won't open. The model must still fill every field (`to_strict(..., for_model=True)`); one marked `SERVER` is left out for the model and filled by `server/app/lookups.py`.
+- A new chart is described once in `web/src/kinds.ts`. Picking, editing, copying, comparing and the table all work from that.
+- Throw `CannotDraw` (with words for the user) when numbers can't be drawn that way. Never draw something wrong.
+- What the model is told about one kind goes in `server/app/guides.py`, not in the shared prompt.
 - `npm run build` rewrites `web/src/visual-spec.gen.ts` with LF endings. With no schema change, `git checkout` it.
 - `voice-agent` is a packed copy in `web/vendor/`. Fix the kit in its own project, then repack (README, "Updating the voice agent").
 - `server/app/voice_api.py` mirrors the kit's Node routes (its `src/server/handler.ts`). Keep them in step when updating the kit.

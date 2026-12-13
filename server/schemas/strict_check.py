@@ -41,8 +41,9 @@ def problems(schema: dict) -> list[str]:
     return sorted(set(out))
 
 
-def to_strict(schema: dict) -> dict:
-    """Rewrite Pydantic's output into the strict subset: oneOf -> anyOf, drop discriminator."""
+def to_strict(schema: dict, for_model: bool = False) -> dict:
+    """Rewrite Pydantic's output into the strict subset: oneOf -> anyOf, drop discriminator and defaults.
+    `for_model` asks for every field, and leaves out those the server fills in."""
     s = json.loads(json.dumps(schema))
 
     def fix(n):
@@ -50,6 +51,11 @@ def to_strict(schema: dict) -> dict:
             if "oneOf" in n:
                 n["anyOf"] = n.pop("oneOf")
             n.pop("discriminator", None)
+            n.pop("default", None)
+            if for_model and isinstance(n.get("properties"), dict):
+                n["properties"] = {k: v for k, v in n["properties"].items() if not v.get("server_only")}
+                n["required"] = list(n["properties"])
+            n.pop("server_only", None)
             for v in n.values():
                 fix(v)
         elif isinstance(n, list):

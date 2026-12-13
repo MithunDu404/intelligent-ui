@@ -4,6 +4,7 @@ import { checkNumbers, doubtful, type Checked } from "./check-numbers.ts";
 import { DataEditor } from "./DataEditor.tsx";
 import { canEdit, progressOf, type Change } from "./edit-spec.ts";
 import { langOf, type Item } from "./entries.ts";
+import { isChart, type Chart } from "./kinds.ts";
 import { COMPONENT_META } from "./icons.tsx";
 import { Menu } from "./Menu.tsx";
 import { keepFocus } from "./keep-focus.ts";
@@ -37,6 +38,10 @@ export function sourceText(origin: Origin, checked: Checked | null, typed = fals
 }
 
 type View = "own" | "other" | "table";
+const LOOKS: Record<string, string> = { lines: "Lines", area: "Area", stacked_area: "Area", bars: "Bars", stacked_bars: "Stacked", bar_chart: "Bars", pie_chart: "Pie", funnel: "Funnel" };
+const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "lines" : c.component];
+/** Bars and lines turn into one another by themselves. Between any other two forms, the names and numbers travel. */
+const familyOf = (s: AnySpec) => (s.component === "line_chart" ? "bar_chart" : s.component);
 const NONE: string[] = [];
 
 export interface FigureActions {
@@ -69,7 +74,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const theme = useTheme();
   const [view, setView] = useState<View>("own");
   const [told, setTold] = useState({ copy: "", save: "" });
-  const [unshown, setUnshown] = useState(false);
+  const [unshown, setUnshown] = useState("");   // why it could not be drawn
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
   const [doubting, setDoubting] = useState(false);
@@ -81,8 +86,9 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const before = useRef<Labels | null>(null);   // set while a chart turns into a table, or back
   function show(v: View) {
     if (v === view) return;
-    if ((v === "table") !== (view === "table")) before.current = labelsIn(body.current!);
+    if (familyOf(formOf(v)) !== familyOf(formOf(view))) before.current = labelsIn(body.current!);
     live.current = "view";
+    setUnshown("");
     setView(v);
   }
   useLayoutEffect(() => {
@@ -90,31 +96,32 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     before.current = null;
     if (was) queueMicrotask(() => { if (body.current) carry(body.current, was); });   // once the new one has been measured and drawn
   }, [view]);
-  const onFail = useCallback(() => setUnshown(true), []);
-  useEffect(() => { setUnshown(false); setView("own"); setEditing(false); setDoubting(false); setSort(null); }, [item.streaming, item.at, item.versions?.length]);
+  const kind = useRef("");
+  const onFail = useCallback((why?: string) => setUnshown(why ?? `the ${kind.current} could not be shown`), []);
+  useEffect(() => { setUnshown(""); setView("own"); setEditing(false); setDoubting(false); setSort(null); }, [item.streaming, item.at, item.versions?.length]);
   useEffect(() => { if (!editing) return; live.current = undefined; onEditing?.(true); return () => onEditing?.(false); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = (COMPONENT_META[item.component ?? ""]?.label ?? "Visual").toLowerCase();
+  kind.current = name;
   const drawing = `Drawing ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
   const { title, unit } = (item.spec ?? {}) as { title?: string; unit?: string | null };
   const valid = useMemo(() => (item.spec === undefined ? null : validateSpec(item.spec)), [item.spec]);
   const spec = valid?.ok ? valid.spec : null;
-  const chart = spec && (spec.component === "bar_chart" || spec.component === "line_chart") ? spec : null;
+  const chart = spec && isChart(spec) ? spec : null;
   const other = useMemo(() => (chart && !item.streaming ? otherChart(chart) : null), [chart, item.streaming]);
   const complete = !!spec || (item.component === "widget" && typeof (item.spec as { html?: unknown } | undefined)?.html === "string");
-  const broken = item.failed ?? (item.streaming ? "" : unshown ? `the ${name} could not be shown` : item.stale || !complete ? "part of it didn't arrive" : "");
+  const broken = item.failed ?? (item.streaming ? "" : unshown || (item.stale || !complete ? "part of it didn't arrive" : ""));
   const usable = !item.streaming && complete && !unshown;
-  const shown = useMemo(() => (view === "table" && chart ? chartAsTable(chart) : view === "other" && other ? other : item.spec), [view, chart, other, item.spec]);
-  const named = (c: { component: string }) => (c.component === "bar_chart" ? "Bars" : "Lines");
-  const views: [View, string][] = !chart ? [] : other
-    ? (chart.component === "bar_chart" ? [["own", "Bars"], ["other", named(other)], ["table", "Table"]] : [["other", named(other)], ["own", "Lines"], ["table", "Table"]])
-    : [["own", "Chart"], ["table", "Table"]];
+  const formOf = (v: View) => (v === "table" && chart ? chartAsTable(chart) : v === "other" && other ? other : item.spec) as AnySpec;
+  const shown = useMemo(() => formOf(view), [view, chart, other, item.spec]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const views: [View, string][] = !chart || chart.component === "gauge" ? [] : !other ? [["own", "Chart"], ["table", "Table"]]
+    : [...([["own", viewName(chart)], ["other", viewName(other)]] as [View, string][]).sort((a, b) => Number(b[1] === "Bars") - Number(a[1] === "Bars")), ["table", "Table"]];
 
   const checked = useMemo(() => {
     if (!spec || !said || item.streaming || item.req.origin === "sample") return null;
     return checkNumbers(spec, new Set([...said, ...(item.typed ?? [])]));
   }, [spec, said, item.streaming, item.req.origin, item.typed]);
-  const source = sourceText(item.req.origin, checked, !!item.typed?.length);
+  const source = spec?.component === "map" && spec.found?.km ? "Places and road from OpenStreetMap" : sourceText(item.req.origin, checked, !!item.typed?.length);
   const someMissing = !!checked && (item.req.origin === "user" || item.req.origin === "both") && checked.missing.size > 0 && checked.missing.size < checked.total;
   const marking = doubting && someMissing;
   const versions = item.versions;
@@ -176,9 +183,9 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   }, [big, titleId]);
 
   const canSave = usable && view !== "table" && (chart || item.component === "diagram");
-  const canCsv = !!spec && ["bar_chart", "line_chart", "table", "map"].includes(spec.component);
+  const canCsv = !!chart || spec?.component === "table" || spec?.component === "map";
   const best = spec?.component === "bar_chart" && spec.bars.some((b, i) => i > 0 && b.value > spec.bars[i - 1].value);
-  const editable = usable && item.changing === undefined && onEdited && spec && canEdit(spec);
+  const editable = usable && item.changing === undefined && onEdited && spec && spec.component !== "math" && canEdit(spec);
 
   return (
     <section ref={box} className={`figure figure-${shown && view !== "own" ? (shown as AnySpec).component : item.component ?? "any"}${big ? " figure-big" : ""}`}

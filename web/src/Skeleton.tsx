@@ -4,7 +4,7 @@ import { Ripple } from "./Ripple.tsx";
 export function Skeleton({ component, label = "Loading the visual" }: { component?: string; label?: string }) {
   const shape = component === "bar_chart" ? "bars"
     : component === "line_chart" ? "line"
-    : component === "table" ? "rows"
+    : component === "table" || component === "code" ? "rows"
     : component === "diagram" ? "diagram"
     : component === "math" ? "math"
     : "block";

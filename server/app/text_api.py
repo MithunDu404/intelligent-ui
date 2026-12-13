@@ -9,32 +9,38 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator, Callable
-from typing import Literal
-
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.api import store_envelope
+from app.lookups import look_up
 from app.router import route
 from app.spec_writer import WIDGET, DocStore, make_writer
 from schemas.components import COMPONENTS
 from schemas.streamer import PatchStreamer, envelope_or_ref
 
 router = APIRouter()
-Kind = Literal["auto", "chart", "bar_chart", "line_chart", "table", "diagram", "map", "math", "code", "widget"]
+KINDS = {"auto", "chart", WIDGET, *COMPONENTS}
 
 
 class VisualizeRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
-    kind_hint: Kind = "auto"
+    kind_hint: str = "auto"
     data: str = Field(default="", max_length=20_000)   # facts for the writer; never used to pick the visual
+
+    @field_validator("kind_hint")
+    @classmethod
+    def known(cls, kind: str) -> str:
+        if kind not in KINDS:
+            raise ValueError(f"kind_hint must be one of {', '.join(sorted(KINDS))}")
+        return kind
 
 
 async def pick_component(text: str, kind_hint: str, classify: Callable) -> str | None:
     """A named visual is used as it is. Otherwise rules first (fast, free, predictable); the LLM
     classifier only when no rule fits."""
-    if kind_hint in ("code", "widget"):
+    if kind_hint == WIDGET:
         return WIDGET
     if kind_hint in COMPONENTS:
         return kind_hint
@@ -74,6 +80,8 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
             buf += chunk
             for env in streamer.feed(buf):
                 yield sse(envelope_or_ref(env, store))
+        if found := await look_up(component, streamer.last):
+            yield sse(envelope_or_ref(streamer.add(found), store))
         yield sse({"type": "done", "visual_id": vid, "seq": streamer.seq}, "meta")
     except Exception as e:  # report, don't hang the stream
         yield sse({"type": "error", "message": str(e)[:300]}, "meta")

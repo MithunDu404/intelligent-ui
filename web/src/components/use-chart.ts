@@ -3,27 +3,37 @@ import { init, type ECharts, type EChartsCoreOption } from "echarts/core";
 import { fadeLine, foldBars } from "./fold.ts";
 import { MS, keep, recall, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
-import type { BarChart, LineChart } from "../visual-spec.gen.ts";
+import type { Chart } from "../kinds.ts";
+import type { Shape } from "./charts/drawing.ts";
 
-interface Drawn { spec: BarChart | LineChart; option: EChartsCoreOption; width: number }
+interface Hit { seriesName: string; dataIndex: number }
+interface Drawn { spec: Chart; option: EChartsCoreOption; width: number }
 
 /** The parts of an option that ECharts would keep from an earlier one if the two were merged. */
-const frameOf = ({ xAxis, yAxis, legend }: EChartsCoreOption) =>
-  JSON.stringify([xAxis, yAxis, legend], (key, value: unknown) => (key === "data" || key === "min" || key === "max" ? undefined : value));
+const frameOf = ({ xAxis, yAxis, legend, radar, visualMap, title }: EChartsCoreOption) =>
+  JSON.stringify([xAxis, yAxis, legend, radar, visualMap, title], (key, value: unknown) => (key === "data" || key === "min" || key === "max" ? undefined : value));
 
-/** One ECharts instance in a box, redrawn when its option or its width changes. `onPress` gets clicks and taps anywhere on it, in pixels. */
-export function useChart(spec: BarChart | LineChart, option: (width: number) => EChartsCoreOption, deps: unknown[], onPress?: (chart: ECharts, x: number, y: number, shift: boolean) => void) {
+/** Charts that can turn into one another have the same family. */
+const familyOf = (spec: Chart) => (spec.component === "line_chart" ? "bar_chart" : spec.component);
+const formOf = (spec: Chart) => (spec.component === "line_chart" ? spec.look ?? "lines" : spec.component);
+
+/** One ECharts instance in a box, redrawn when its option or its width changes. `onPress` gets clicks and taps anywhere on it, in pixels, and `onShape` those on something drawn. */
+export function useChart(spec: Chart, option: (width: number) => EChartsCoreOption, deps: unknown[], onPress?: (chart: ECharts, x: number, y: number, shift: boolean, hit: boolean) => void,
+  onShape?: (shape: Shape, shift: boolean, hit: Hit) => void) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<ECharts | null>(null);
   const [width, setWidth] = useState(0);
   const press = useRef(onPress);
   press.current = onPress;
+  const shape = useRef(onShape);
+  shape.current = onShape;
   const { id, live } = usePicking();
   const last = useRef<Drawn | null>(null);
   useLayoutEffect(() => {
     const box = el.current!;
     chart.current = init(box, undefined, { renderer: "svg" });
-    chart.current.getZr().on("click", (e) => { if (last.current) press.current?.(chart.current!, e.offsetX, e.offsetY, !!(e.event as unknown as MouseEvent).shiftKey); });
+    chart.current.getZr().on("click", (e) => { if (last.current) press.current?.(chart.current!, e.offsetX, e.offsetY, !!(e.event as unknown as MouseEvent).shiftKey, !!e.target); });
+    chart.current.on("click", (e) => shape.current?.((e.data ?? {}) as Shape, !!(e.event?.event as unknown as MouseEvent | undefined)?.shiftKey, { seriesName: e.seriesName ?? "", dataIndex: e.dataIndex }));
     setWidth(box.clientWidth);
     const ro = new ResizeObserver(() => {
       const now = chart.current;
@@ -40,14 +50,15 @@ export function useChart(spec: BarChart | LineChart, option: (width: number) => 
     const full = option(width);
     // A tap picks the part and the bar below names its value, so on a touch screen the bubble would only cover things.
     const touch = matchMedia("(pointer: coarse)").matches && { tooltip: { show: false } };
-    const moved = last.current || live ? undefined : recall<Drawn>(`chart-${id}`);
+    const kept = last.current || live ? undefined : recall<Drawn>(`chart-${id}`);
+    const moved = kept && familyOf(kept.spec) === familyOf(spec) ? kept : undefined;
     if (moved) { chart.current!.setOption({ ...moved.option, animation: false }); chart.current!.getZr().flush(); }
     const was = last.current ?? moved;
-    const turned = !!was && was.spec.component !== spec.component;
+    const turned = !!was && formOf(was.spec) !== formOf(spec);
     const time = !was ? (live ? MS.data : 0) : turned ? MS.morph : was.spec !== spec || moved ? MS.data : was.width !== width ? 0 : MS.quick;
     // ECharts would turn one into the other by itself, but it tilts the bars on the way.
-    const unfold = turned && was.spec.component === "bar_chart" ? foldBars(chart.current!, el.current!, was.spec, was.option) : null;
-    if (turned && !unfold) fadeLine(el.current!, was.option);
+    const unfold = turned && was.spec.component === "bar_chart" && formOf(spec) === "lines" ? foldBars(chart.current!, el.current!, was.spec, was.option) : null;
+    if (turned && formOf(was.spec) === "lines") fadeLine(el.current!, was.option);
     if (was && was.spec !== spec) chart.current!.dispatchAction({ type: "hideTip" });   // what it names may be gone
     const series = (full.series as object[]).map((s) => ({ ...s, universalTransition: !turned }));
     const easing = turned ? "cubicInOut" : "cubicOut";

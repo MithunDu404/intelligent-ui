@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { usePicking } from "./pick.ts";
-import { Visual } from "./registry.tsx";
+import { Visual, type OnFail } from "./registry.tsx";
 import { SandboxFrame } from "./SandboxFrame.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 
@@ -10,7 +10,7 @@ const isWidget = (s: unknown): s is WidgetSpec =>
 
 /** Tier 1 specs go through the schema-checked registry; Tier 2 widgets only ever run in the sandbox. */
 export function VisualCard({ spec, streaming, onFail, onWidgetEvent }: {
-  spec: unknown; streaming: boolean; onFail?: () => void; onWidgetEvent?: (name: string, payload: unknown) => void;
+  spec: unknown; streaming: boolean; onFail?: OnFail; onWidgetEvent?: (name: string, payload: unknown) => void;
 }) {
   const { live } = usePicking();
   const onEvent = useCallback((name: string, payload: unknown) => onWidgetEvent?.(name, payload), [onWidgetEvent]);

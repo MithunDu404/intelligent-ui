@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "voice-agent/react";
 import { sizeOf } from "./attach.ts";
+import { CodeBlock, splitCode } from "./CodeBlock.tsx";
 import { changesBetween, sharedScale, totalsOf, type Change } from "./edit-spec.ts";
 import { adviceFor, langOf, pieces, type Entry, type Item } from "./entries.ts";
 import { Figure } from "./Figure.tsx";
@@ -14,7 +15,7 @@ const SLOW_MS = 10_000;
 
 /** Closes bold text that is still arriving, so its marks never show. */
 export function closed(text: string): string {
-  const open = (t: string) => t.split("**").length % 2 === 0;
+  const open = (t: string) => t.replace(/```[^]*?(```|$)/g, "").split("**").length % 2 === 0;   // not the stars in code
   if (!open(text)) return text;
   const trimmed = text.replace(/\*+$/, "");
   return open(trimmed) ? `${trimmed}**` : trimmed;
@@ -29,7 +30,9 @@ function Waiting({ status }: { status: string }) {
 function Words({ text, arriving, stay, inert }: { text: string; arriving: boolean; stay: string; inert: boolean }) {
   const shown = arriving ? closed(text) : text;
   const el = useInk<HTMLDivElement>(shown, arriving);
-  return <div ref={el} data-stay={stay} className="words" inert={inert} lang={langOf(text)}><Markdown text={shown} /></div>;
+  return <div ref={el} data-stay={stay} className="words" inert={inert} lang={langOf(text)}>
+    {splitCode(shown).map((p, i) => (typeof p === "string" ? <Markdown key={i} text={p} /> : <CodeBlock key={i} code={p.code} mark={p.mark} />))}
+  </div>;
 }
 
 /** A second visual next to the first, and the words saying what it is. `same` is an earlier version of the first. */

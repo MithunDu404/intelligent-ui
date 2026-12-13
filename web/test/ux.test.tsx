@@ -36,7 +36,7 @@ test("parts can be kept, left out and highlighted, however they are spelled", ()
 test("a change that can't be made says why, and lists what there is", () => {
   assert.throws(() => change(bars({ Jul: 1, Aug: 2 }), "only", ["December"]), /"December" is not in it\. Choose from: Jul; Aug/);
   assert.throws(() => change(bars({ Jul: 1, Aug: 2 }), "leave_out", ["Jul", "Aug"]), /nothing to show/);
-  assert.throws(() => change(lines, "as_bars"), /several lines/);
+  assert.throws(() => change(lines, "as_pie"), /several series/);
   assert.throws(() => change({ component: "math", latex: "x" }, "highlight", ["x"]), /Only charts/);
 });
 
@@ -99,8 +99,8 @@ test("numbers the user never gave are found, whatever the model claims", () => {
 test("data edited by hand goes back exactly, and bad numbers are caught", () => {
   for (const spec of [bars({ a: 1.5, b: -2 }), lines, table]) assert.deepEqual(fromGrid(spec, toGrid(spec)), spec);
   const grid = toGrid(bars({ a: 1 }));
-  assert.equal(badCell(grid, "1,200", 1, bars({})), false);
-  assert.equal(badCell(grid, "lots", 1, bars({})), true);
+  assert.equal(badCell(grid, "1,200", 1), false);
+  assert.equal(badCell(grid, "lots", 1), true);
   assert.deepEqual(fromGrid(bars({ a: 1 }), { ...grid, rows: [["a", "1,200"], ["", ""]] }), bars({ a: 1200 }));
   assert.deepEqual(pasteInto([["a", "1"]], 2, [0, 0], "x\t5\ny\t6\n"), [["x", "5"], ["y", "6"]]);
 });

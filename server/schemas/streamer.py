@@ -38,6 +38,11 @@ class PatchStreamer:
         self.last = json.loads(json.dumps(cur))
         return envs
 
+    def add(self, fields: dict) -> dict:
+        """Puts in what the server found itself, once the model is done."""
+        self.last = {**(self.last or {}), **fields}
+        return self._env("ui.patch", {"ops": [{"op": "add", "path": f"/{k}", "value": v} for k, v in fields.items()]})
+
     def snapshot(self) -> dict | None:
         """A full ui.render of the current spec, for a client that lost a patch."""
         if self.last is None:

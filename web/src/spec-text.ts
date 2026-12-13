@@ -1,3 +1,4 @@
+import { isChart, sheetOf, tableOfOther, type Chart } from "./kinds.ts";
 import type { BarChart, LineChart, Table, VisualSpec } from "./visual-spec.gen.ts";
 
 export type AnySpec = VisualSpec | { component: "widget"; title: string; html: string };
@@ -22,17 +23,29 @@ export function readableLabels(labels: string[]): string[] {
   return labels.map((l) => { const d = new Date(l); return Number.isNaN(d.getTime()) ? l : format.format(d); });
 }
 
-/** The same numbers as the other kind of chart, where that reads well: one line as bars, bars over time as a line. */
-export function otherChart(spec: BarChart | LineChart): BarChart | LineChart | null {
+const MOST_SIDE_BY_SIDE = 24;   // bars
+/** The same numbers as another kind of chart, where that reads well: one line as bars, bars over time as a line, a pie as bars. */
+export function otherChart(spec: Chart): Chart | null {
+  if (spec.component === "pie_chart" || spec.component === "funnel") {
+    return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.component === "funnel" ? spec.stages : spec.slices };
+  }
+  if (spec.component !== "bar_chart" && spec.component !== "line_chart") return null;
   if (spec.component === "bar_chart") {
     if (spec.bars.length < 3 || !spec.bars.every((b) => DAY.test(b.label) || MONTH.test(b.label) || TIME.test(b.label.trim()))) return null;
     return { component: "line_chart", title: spec.title, unit: spec.unit, series: [{ name: spec.title, points: spec.bars.map((b) => ({ x: b.label, y: b.value })) }] };
   }
-  if (spec.series.length !== 1 || spec.series[0].points.length > 24) return null;
+  const look = spec.look ?? "lines";
+  const count = spec.series.reduce((n, s) => n + s.points.length, 0);
+  if (look === "stacked_bars") return { ...spec, look: "bars" };
+  if (look === "bars") return spec.series.length > 1 ? { ...spec, look: "stacked_bars" } : null;
+  if (look !== "lines") return { ...spec, look: "lines" };
+  if (count > MOST_SIDE_BY_SIDE) return null;
+  if (spec.series.length > 1) return spec.series.length < 5 ? { ...spec, look: "bars" } : null;
   return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) };
 }
 
-export function chartAsTable(spec: BarChart | LineChart, format: (n: number) => string = formatNumber): Table {
+export function chartAsTable(spec: Chart, format: (n: number) => string = formatNumber): Table {
+  if (spec.component !== "bar_chart" && spec.component !== "line_chart") return tableOfOther(spec, format);
   if (spec.component === "bar_chart") {
     return {
       component: "table", title: spec.title,
@@ -94,12 +107,16 @@ const tsv = (t: Table) => [t.columns.map((c) => c.label), ...t.rows]
 
 /** What Copy puts on the clipboard: something to paste into a sheet, a document or an editor. */
 export function copyText(spec: AnySpec): string {
+  if (isChart(spec)) {
+    const sheet = sheetOf(spec);
+    return sheet ? tsv({ component: "table", title: spec.title, columns: sheet.columns.map((label) => ({ key: label, label })), rows: sheet.rows }) : tsv(chartAsTable(spec, String));
+  }
   switch (spec.component) {
-    case "bar_chart": case "line_chart": return tsv(chartAsTable(spec, String));
     case "table": return tsv(spec);
     case "diagram": return spec.mermaid;
     case "math": return spec.latex;
     case "map": return ["Name\tLatitude\tLongitude", ...spec.markers.map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
+    case "code": return spec.lines.join("\n");
     case "widget": return spec.html;
   }
 }

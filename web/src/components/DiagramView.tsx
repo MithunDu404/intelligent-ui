@@ -21,11 +21,20 @@ const look = (c: ChartColors) => ({
     [`cScale${i}`, c.grid], [`cScaleLabel${i}`, c.text], [`cScalePeer${i}`, c.border], [`cScaleInv${i}`, c.border],
   ]).flat()),
   ...Object.fromEntries([...c.palette, c.muted, c.border].map((hue, i) => [`pie${i + 1}`, hue])),
-  pieStrokeColor: c.page, pieOuterStrokeColor: c.page, pieOpacity: "1", pieSectionTextColor: c.page, pieSectionTextSize: "18px", git0: c.text,
+  pieStrokeColor: c.page, pieOuterStrokeColor: c.page, pieOpacity: "1", pieSectionTextColor: c.page, pieSectionTextSize: "18px",
+  ...Object.fromEntries([c.text, ...c.palette, c.muted, c.soft].slice(0, 8).flatMap((hue, i) => [[`git${i}`, hue], [`gitInv${i}`, c.page], [`gitBranchLabel${i}`, c.page]])),
+  commitLabelColor: c.text, commitLabelBackground: c.page, commitLabelFontSize: "14px",
+  ...Object.fromEntries([...c.palette, c.muted, c.border, c.text].slice(0, 6).map((hue, i) => [`actor${i}`, hue])),
+  faceColor: c.surface, sectionBkgColor: c.grid, sectionBkgColor2: c.grid, altSectionBkgColor: c.page, gridColor: c.border, taskBkgColor: c.soft, taskBorderColor: c.soft, taskTextColor: c.text, taskTextDarkColor: c.text,
+  taskTextOutsideColor: c.text, activeTaskBkgColor: c.palette[0], activeTaskBorderColor: c.palette[0], doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: c.palette[1], critBorderColor: c.palette[1], todayLineColor: c.palette[1],
+  packet: { startByteColor: c.muted, endByteColor: c.muted, labelColor: c.text, blockStrokeColor: c.border, blockFillColor: c.surface, startByteFontSize: "13px", endByteFontSize: "13px", labelFontSize: "15px", titleColor: c.text },
 });
 
 /** Boxes of a flowchart, branches of a mind map, people in a sequence. */
 const BOX = "g.node, g.mindmap-node, g:has(> rect.actor)";
+/** Lines that would change our look. */
+const SETTINGS = /^\s*%%\{[^]*?\}%%\s*$/gm;
+const MIN_PLAN = 760;   // px: a narrower plan scrolls sideways
 const nameOf = (box: Element) => (box.textContent ?? "").replace(/\s+/g, " ").trim();
 
 const EDGE = "path.flowchart-link, path.edge, path.relation, path.transition, line[class*='messageLine'], path[class*='messageLine']";
@@ -66,6 +75,7 @@ function arrange(svg: SVGSVGElement, was: Spots | undefined, move: boolean): Spo
 }
 
 export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram; streaming: boolean; onFail?: () => void }) {
+  const source = spec.mermaid.replace(SETTINGS, "");
   const id = "m" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const theme = useTheme();
   const [svg, setSvg] = useState<string>("");
@@ -74,7 +84,7 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
     let live = true;
     (async () => {
       const mermaid = (await import("mermaid")).default;
-      await document.fonts.load(`16px ${FONT}`, spec.mermaid);   // node sizes are measured with the real font
+      await document.fonts.load(`16px ${FONT}`, source);   // node sizes are measured with the real font
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict",                     // strict: Mermaid sanitizes its SVG with DOMPurify
@@ -82,16 +92,19 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
         themeVariables: look(CHART_COLORS[theme]),
         flowchart: { curve: "linear", padding: 14, nodeSpacing: 36, rankSpacing: 52 },
         sequence: { height: 44, mirrorActors: false },
+        gantt: { useWidth: Math.max(MIN_PLAN, box.current?.clientWidth ?? 0), barHeight: 34, barGap: 8, topPadding: 50, gridLineStartPadding: 20, leftPadding: 110, rightPadding: 16, fontSize: 14, sectionFontSize: 14 },
+        packet: { bitWidth: 22, rowHeight: 44 },
+        gitGraph: { rotateCommitLabel: false },
       });
       try {
-        await mermaid.parse(spec.mermaid);           // throws on bad syntax: keep the last good picture
-        const { svg } = await mermaid.render(`${id}-${theme}`, spec.mermaid);
+        await mermaid.parse(source);           // throws on bad syntax: keep the last good picture
+        const { svg } = await mermaid.render(`${id}-${theme}`, source);
         if (live) { setSvg(svg); setBad(""); }
-      } catch { if (live) setBad(spec.mermaid); }
+      } catch { if (live) setBad(source); }
     })();
     return () => { live = false; };
-  }, [spec.mermaid, id, theme]);
-  useEffect(() => { if (bad && bad === spec.mermaid && !streaming) onFail?.(); }, [bad, spec.mermaid, streaming, onFail]);
+  }, [source, id, theme]);
+  useEffect(() => { if (bad && bad === source && !streaming) onFail?.(); }, [bad, source, streaming, onFail]);
   const box = useRef<HTMLDivElement>(null);
   const { id: visual, live, picked, toggle } = usePicking();
   const spots = useRef<Spots | undefined>(undefined);

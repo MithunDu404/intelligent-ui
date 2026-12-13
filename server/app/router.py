@@ -3,22 +3,35 @@ Cheap, fast and predictable; an LLM classifier is only the fallback."""
 import re
 
 RULES: list[tuple[str, re.Pattern, str]] = [
-    ("map",   re.compile(r"\b(map|where is|route|directions|near(by)?|location)\b", re.I), "map"),
+    ("heatmap", re.compile(r"\b(heat ?map|by (day|hour|weekday) and (day|hour|weekday))\b", re.I), "heatmap"),
+    ("pie",   re.compile(r"\b(pie|donut|doughnut|share of|proportions?|parts of a whole)\b", re.I), "pie_chart"),
+    ("scatter", re.compile(r"\b(scatter|bubble chart|correlat\w*)\b", re.I), "scatter_chart"),
+    ("radar", re.compile(r"\b(radar|spider (chart|graph))\b", re.I), "radar_chart"),
+    ("gauge", re.compile(r"\b(gauge|progress (to|towards?) (the|a|my|our) (goal|target))\b", re.I), "gauge"),
+    ("funnel", re.compile(r"\b(funnel|drop.?offs?)\b", re.I), "funnel"),
+    ("sankey", re.compile(r"\b(sankey|where .+ (money|budget|salary|energy) goes)\b", re.I), "sankey"),
+    ("treemap", re.compile(r"\b(tree ?map)\b", re.I), "treemap"),
+    ("box",   re.compile(r"\b(box ?plot|quartiles?|spread of)\b", re.I), "box_plot"),
+    ("candle", re.compile(r"\b(candle ?sticks?|ohlc)\b", re.I), "candlestick"),
+    ("code",  re.compile(r"\b(code|snippet|script)\b", re.I), "code"),
+    ("map",   re.compile(r"\b(map|where is|route|directions|how (do i|to) get (to|from)|near(by)?|location)\b", re.I), "map"),
     ("math",  re.compile(r"\b(equation|formula|integral|derivative|prove|latex)\b", re.I), "math"),
-    ("diagram", re.compile(r"\b(flow|steps|process|architecture|diagram|sequence|pipeline)\b", re.I), "diagram"),
+    ("diagram", re.compile(r"\b(flow|steps|process|architecture|diagram|sequence|pipeline|mind ?map|gantt|kanban|state machine|life ?cycle|database schema|user journey)\b", re.I), "diagram"),
     ("table", re.compile(r"\b(compare|comparison|table|list of|vs\.?|versus)\b", re.I), "table"),
     ("line",  re.compile(r"\b(trend|over time|per (day|week|month|year)|growth|history)\b", re.I), "line_chart"),
-    ("bar",   re.compile(r"\b(by|per|breakdown|top \d+|ranking|share)\b", re.I), "bar_chart"),
+    ("bar",   re.compile(r"\b(breakdown|top \d+|ranking)\b", re.I), "bar_chart"),
 ]
-HINTS = {"chart": "bar_chart", "table": "table", "diagram": "diagram", "map": "map", "math": "math"}
+CHARTS = {"bar_chart", "line_chart", "pie_chart", "scatter_chart", "heatmap", "radar_chart", "gauge", "funnel", "sankey",
+          "treemap", "box_plot", "candlestick"}
+HINTS = {"chart": "bar_chart", "table": "table", "diagram": "diagram", "map": "map", "math": "math", "code": "code"}
 
 
 def route(intent: str, kind_hint: str) -> str | None:
-    if kind_hint in ("code", "widget"):
+    if kind_hint == "widget":
         return None                      # Tier 2: handled by the sandboxed widget writer, not the registry
     for _name, pattern, component in RULES:
         if pattern.search(intent):
-            if kind_hint == "chart" and component not in ("bar_chart", "line_chart"):
+            if kind_hint == "chart" and component not in CHARTS:
                 continue                 # the model said chart: only accept chart rules
             return component
     return HINTS.get(kind_hint)          # fall back to the model's hint; "auto" with no rule -> None

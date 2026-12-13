@@ -22,7 +22,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
   useEffect(() => { if (changed) unsaved.set(id, { of, grid }); else unsaved.delete(id); }, [id, of, grid, changed]);
 
   const kept = rows.map((r) => r.some((c) => c.trim()));
-  const wrong = (i: number, j: number) => kept[i] && (badCell(grid, rows[i][j], j, spec) || (j === 0 && spec.component !== "table" && !rows[i][0].trim()));
+  const wrong = (i: number, j: number) => kept[i] && (badCell(grid, rows[i][j], j));
   const bad = rows.some((r, i) => r.some((_, j) => wrong(i, j)));
   const set = (i: number, j: number, value: string) => setRows((all) => all.map((r, k) => (k === i ? r.map((c, n) => (n === j ? value : c)) : r)));
   const addRow = () => setRows((all) => [...all, Array<string>(columns.length).fill("")]);
@@ -40,7 +40,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
     if (!kept.some(Boolean)) return;
     if (!changed) return leave();
     unsaved.delete(id);
-    onSave(fromGrid(spec as never, grid));
+    onSave(fromGrid(spec, grid));
   }
 
   // Enter and the arrows go up and down, as in a sheet. Enter on the last row starts a new one.
@@ -95,7 +95,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
       <button type="button" className="link" onClick={addRow}>Add a row</button>
       <div className="data-foot">
         <p className={tried && bad ? "problem small" : "quiet small"} role="status">
-          {tried && bad ? "Every row needs a name and a number." : tried && !kept.some(Boolean) ? "Keep at least one row."
+          {tried && bad ? "The marked boxes need a name or a number." : tried && !kept.some(Boolean) ? "Keep at least one row."
             : back && changed ? "Your unsaved changes are back." : "You can paste cells from a sheet. Enter goes down, Ctrl+Enter saves."}</p>
         <button type="button" className="btn" onClick={leave}>Cancel</button>
         <button type="submit" className="btn btn-primary">Save</button>

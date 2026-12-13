@@ -1,10 +1,17 @@
 import { Component, Suspense, lazy, useRef, type ComponentType, type ReactNode } from "react";
+import { CannotDraw } from "./kinds.ts";
 import { validateSpec } from "./validate.ts";
 import { Skeleton } from "./Skeleton.tsx";
 import type { VisualSpec } from "./visual-spec.gen.ts";
 
+export type OnFail = (why?: string) => void;
 type Loader = () => Promise<{ default: ComponentType<{ spec: any; streaming: boolean; onFail?: () => void }> }>;
 
+/** A chart with its own drawing. */
+const drawn = (load: () => Promise<{ default: unknown }>) => lazy(async () => {
+  const [{ chartOf }, drawing] = await Promise.all([import("./components/MoreChart.tsx"), load()]);
+  return { default: chartOf(drawing.default as never) as ComponentType<any> };
+});
 const chart = lazy((() => import("./components/ChartView.tsx")) as Loader);
 type View = (typeof registry)[VisualSpec["component"]] | Awaited<ReturnType<Loader>>["default"];
 const ready: Partial<Record<VisualSpec["component"], View>> = {};
@@ -19,16 +26,27 @@ export async function getReady() {
 const registry: Record<VisualSpec["component"], ReturnType<typeof lazy>> = {
   bar_chart: chart,
   line_chart: chart,
+  pie_chart: drawn(() => import("./components/charts/pie.ts")),
+  scatter_chart: drawn(() => import("./components/charts/scatter.ts")),
+  heatmap: drawn(() => import("./components/charts/heatmap.ts")),
+  radar_chart: drawn(() => import("./components/charts/radar.ts")),
+  gauge: drawn(() => import("./components/charts/gauge.ts")),
+  funnel: drawn(() => import("./components/charts/funnel.ts")),
+  sankey: drawn(() => import("./components/charts/sankey.ts")),
+  treemap: drawn(() => import("./components/charts/treemap.ts")),
+  box_plot: drawn(() => import("./components/charts/box.ts")),
+  candlestick: drawn(() => import("./components/charts/candles.ts")),
+  code: lazy((() => import("./components/CodeView.tsx")) as Loader),     // Shiki
   table: lazy((() => import("./components/TableView.tsx")) as Loader),
   diagram: lazy((() => import("./components/DiagramView.tsx")) as Loader),
   map: lazy((() => import("./components/MapView.tsx")) as Loader),       // Leaflet + OpenStreetMap tiles
   math: lazy((() => import("./components/MathView.tsx")) as Loader),     // KaTeX
 };
 
-class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFail?: () => void; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFail?: OnFail; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { if (!this.props.streaming) this.props.onFail?.(); }
+  componentDidCatch(e: Error) { if (!this.props.streaming) this.props.onFail?.(e instanceof CannotDraw ? e.message : undefined); }
   componentDidUpdate(before: { spec: unknown; streaming: boolean }) {
     // More of the visual arrived, so it may work now.
     if (this.state.failed && (before.spec !== this.props.spec || before.streaming !== this.props.streaming)) this.setState({ failed: false });
@@ -39,7 +57,7 @@ class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFai
 const component = (s: unknown) => (s && typeof s === "object" ? (s as { component?: string }).component : undefined);
 const Failed = () => <p role="status" className="visual-error">This visual could not be shown.</p>;
 
-export function Visual({ spec, streaming, onFail }: { spec: unknown; streaming: boolean; onFail?: () => void }) {
+export function Visual({ spec, streaming, onFail }: { spec: unknown; streaming: boolean; onFail?: OnFail }) {
   const v = validateSpec(spec);
   const chosen = useRef(new Map<unknown, View>());   // one that is on the page is never swapped for its other form
   if (!v.ok) {

@@ -1,5 +1,6 @@
 import { readSSE } from "./sse.ts";
 import { VisualStore, type Envelope } from "./store.ts";
+import type { VisualSpec } from "./visual-spec.gen.ts";
 
 export type Meta =
   | { type: "session"; token: string; mode: "openrouter" | "demo" }
@@ -11,7 +12,7 @@ export type Meta =
 /** The most text the server takes in one go. */
 export const MAX_TEXT = 20000;
 
-export type KindHint = "auto" | "chart" | "bar_chart" | "line_chart" | "table" | "diagram" | "map" | "math" | "widget";
+export type KindHint = "auto" | "chart" | "widget" | VisualSpec["component"];
 
 /** Ask the server for a visual for any text. Envelopes go into the store exactly as they
  *  would from the voice bot; meta events (which component, done, errors) go to onMeta. */
