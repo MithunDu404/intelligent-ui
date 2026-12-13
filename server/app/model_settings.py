@@ -37,13 +37,13 @@ RECOMMENDED: list[dict] = [
      "why": "Best balance: reliable tool calls and valid specs at a low price. Use with thinking off."},
     {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash", "badge": "Cheapest",
      "roles": ["visuals", "voice"], "price_in": 0.036, "price_out": 0.082,
-     "why": "About a quarter of Haiku's cost; results depend on which provider serves it."},
+     "why": "Low price; results depend on which provider serves it."},
     {"id": "openai/gpt-6-luna", "name": "GPT-6 Luna", "badge": "Fastest for voice",
      "roles": ["voice"], "price_in": 0.10, "price_out": 0.50,
      "why": "Quickest first word on a call, but weaker at deciding when to show a visual."},
     {"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5", "badge": "Best quality",
      "roles": ["visuals"], "price_in": 2.00, "price_out": 10.00,
-     "why": "The richest visuals and widgets, at about 20 times Haiku's cost."},
+     "why": "The richest visuals and widgets, at the highest price here."},
 ]
 RECOMMENDED_IDS = {m["id"] for m in RECOMMENDED}
 DEFAULT_MODEL = RECOMMENDED[0]["id"]

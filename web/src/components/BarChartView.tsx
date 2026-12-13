@@ -1,24 +1,32 @@
-import { useEffect, useRef } from "react";
 import { CHART_COLORS, useTheme } from "../theme.ts";
 import * as echarts from "echarts/core";
 import { BarChart } from "echarts/charts";
-import { GridComponent, TooltipComponent, TitleComponent, AriaComponent } from "echarts/components";
+import { GridComponent, TooltipComponent, AriaComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
+import { partsOf } from "../edit-spec.ts";
+import { usePicking } from "../pick.ts";
+import { PickList } from "../PickList.tsx";
 import type { BarChart as Spec } from "../visual-spec.gen.ts";
-import { toOption } from "./bar-chart-option.ts";
+import { isSideways, toOption } from "./bar-chart-option.ts";
+import { useChart } from "./use-chart.ts";
 
-echarts.use([BarChart, GridComponent, TooltipComponent, TitleComponent, AriaComponent, SVGRenderer]);
+echarts.use([BarChart, GridComponent, TooltipComponent, AriaComponent, SVGRenderer]);
 
-export default function BarChartView({ spec }: { spec: Spec }) {
-  const el = useRef<HTMLDivElement>(null);
-  const chart = useRef<echarts.ECharts | null>(null);
-  useEffect(() => {
-    chart.current = echarts.init(el.current!, undefined, { renderer: "svg" });
-    const ro = new ResizeObserver(() => chart.current?.resize());
-    ro.observe(el.current!);
-    return () => { ro.disconnect(); chart.current?.dispose(); };
-  }, []);
+export default function BarChartView({ spec, streaming }: { spec: Spec; streaming: boolean }) {
   const theme = useTheme();
-  useEffect(() => { chart.current?.setOption(toOption(spec, CHART_COLORS[theme]), { notMerge: false }); }, [spec, theme]);
-  return <div ref={el} className="chart" />;
+  const { picked, marked, scale, toggle, doubtful } = usePicking();
+  const parts = partsOf(spec);
+  const { el, width } = useChart(
+    (w) => toOption(spec, CHART_COLORS[theme], { sideways: isSideways(spec, w), width: w, done: !streaming, picked, marked, scale, doubtful }),
+    [spec, theme, streaming, picked, marked, scale, doubtful],
+    (chart, x, y, shift) => {
+      const at = chart.convertFromPixel({ gridIndex: 0 }, [x, y]);
+      const bar = parts[Math.round(at[isSideways(spec, chart.getWidth()) ? 1 : 0])];
+      if (bar) toggle?.(bar.name, shift);
+    });
+  const height = isSideways(spec, width) ? Math.max(200, spec.bars.length * 46 + 30) : undefined;
+  return <>
+    <div ref={el} className={toggle ? "chart can-pick" : "chart"} style={{ height }} />
+    {!streaming && <PickList parts={parts} label={spec.title} spec={spec} />}
+  </>;
 }

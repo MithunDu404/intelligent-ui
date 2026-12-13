@@ -1,24 +1,32 @@
-import { useEffect, useRef } from "react";
 import { CHART_COLORS, useTheme } from "../theme.ts";
 import * as echarts from "echarts/core";
 import { LineChart } from "echarts/charts";
-import { GridComponent, TooltipComponent, TitleComponent, LegendComponent, AriaComponent } from "echarts/components";
+import { GridComponent, TooltipComponent, LegendComponent, AriaComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
+import { partsOf } from "../edit-spec.ts";
+import { usePicking } from "../pick.ts";
+import { PickList } from "../PickList.tsx";
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
 import { toLineOption } from "./line-chart-option.ts";
+import { pressed } from "./line-press.ts";
+import { useChart } from "./use-chart.ts";
 
-echarts.use([LineChart, GridComponent, TooltipComponent, TitleComponent, LegendComponent, AriaComponent, SVGRenderer]);
+echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, AriaComponent, SVGRenderer]);
 
-export default function LineChartView({ spec }: { spec: Spec }) {
-  const el = useRef<HTMLDivElement>(null);
-  const chart = useRef<echarts.ECharts | null>(null);
-  useEffect(() => {
-    chart.current = echarts.init(el.current!, undefined, { renderer: "svg" });
-    const ro = new ResizeObserver(() => chart.current?.resize());
-    ro.observe(el.current!);
-    return () => { ro.disconnect(); chart.current?.dispose(); };
-  }, []);
+const BELOW_AXIS = 30;   // px: the labels along the bottom, above the legend
+
+export default function LineChartView({ spec, streaming }: { spec: Spec; streaming: boolean }) {
   const theme = useTheme();
-  useEffect(() => { chart.current?.setOption(toLineOption(spec, CHART_COLORS[theme]), { notMerge: true }); }, [spec, theme]);
-  return <div ref={el} className="chart" />;
+  const { picked, marked, scale, toggle, doubtful } = usePicking();
+  const { el } = useChart((width) => toLineOption(spec, CHART_COLORS[theme], { width, picked, marked, scale, doubtful }), [spec, theme, picked, marked, scale, doubtful],
+    (chart, x, y, shift) => {
+      const onLegend = spec.series.length > 1 && y > chart.getHeight() - BELOW_AXIS && !chart.containPixel({ gridIndex: 0 }, [x, y]);
+      if (!spec.series.length || onLegend) return;
+      const name = pressed(spec, (p) => chart.convertToPixel({ gridIndex: 0 }, p), chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0], x, y);
+      if (name !== undefined) toggle?.(name, shift);
+    });
+  return <>
+    <div ref={el} className={toggle ? "chart can-pick" : "chart"} />
+    {!streaming && <PickList parts={partsOf(spec)} label={spec.title} spec={spec} />}
+  </>;
 }

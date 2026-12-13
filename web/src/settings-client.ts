@@ -26,9 +26,9 @@ export interface ModelInfo {
 export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
 
 export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
-  visuals: { title: "Visuals", does: "Writes every chart, table, diagram, map, formula and widget, for typed text and on calls.",
+  visuals: { title: "Visuals", does: "Writes every chart, table, diagram, map, formula and widget, for typed and spoken questions.",
     needs: "structured", needsText: "structured outputs" },
-  voice: { title: "Voice conversation", does: "The model you talk to on a call. It answers you and decides when to show a visual.",
+  voice: { title: "Conversation", does: "The model you type and talk to. It answers you and decides when to show a visual.",
     needs: "tools", needsText: "tool calling" },
 };
 

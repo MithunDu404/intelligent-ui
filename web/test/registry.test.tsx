@@ -11,7 +11,7 @@ async function html(el: React.ReactElement) {
 test("registry renders a valid table spec through the lazy component", async () => {
   const out = await html(<Visual streaming={false} spec={{ component: "table", title: "Plans",
     columns: [{ key: "n", label: "Name" }], rows: [["Pro"]] }} />);
-  assert.match(out, /<caption class="visual-title">Plans<\/caption>/);
+  assert.match(out, /<caption class="sr-only">Plans<\/caption>/);
   assert.match(out, /<th scope="row">Pro<\/th>/);            // first column labels the row
 });
 

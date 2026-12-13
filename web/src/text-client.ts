@@ -8,13 +8,16 @@ export type Meta =
   | { type: "none"; reason: string }
   | { type: "error"; message: string };
 
-export type KindHint = "auto" | "chart" | "table" | "diagram" | "map" | "math" | "widget";
+/** The most text the server takes in one go. */
+export const MAX_TEXT = 20000;
+
+export type KindHint = "auto" | "chart" | "bar_chart" | "line_chart" | "table" | "diagram" | "map" | "math" | "widget";
 
 /** Ask the server for a visual for any text. Envelopes go into the store exactly as they
  *  would from the voice bot; meta events (which component, done, errors) go to onMeta. */
 export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m: Meta) => void,
                                     onStore: (s: VisualStore) => void = () => {},
-                                    fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<VisualStore> {
+                                    fetchImpl: typeof fetch = fetch, signal?: AbortSignal, data = ""): Promise<VisualStore> {
   let token = "";
   const store = new VisualStore(
     () => {},   // the text path has no back channel; a gap just leaves the visual stale
@@ -24,7 +27,7 @@ export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m
   const res = await fetchImpl("/api/visualize", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, kind_hint: kindHint }),
+    body: JSON.stringify({ text, kind_hint: kindHint, data }),
     signal,
   });
   if (!res.ok || !res.body) {

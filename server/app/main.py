@@ -1,4 +1,4 @@
-"""The HTTP app: by-reference envelopes (app.api), the text path (app.text_api),
+"""The HTTP app: by-reference envelopes (app.api), the text path (app.text_api), the agent's routes (app.voice_api),
 and, after `npm run build` in web/, the built browser app itself."""
 import pathlib
 
@@ -11,9 +11,11 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from app.api import app  # noqa: E402
 from app.settings_api import router as settings_router  # noqa: E402
 from app.text_api import router  # noqa: E402
+from app.voice_api import router as voice_router  # noqa: E402
 
 app.include_router(router)
 app.include_router(settings_router)
+app.include_router(voice_router)
 
 DIST = pathlib.Path(__file__).resolve().parents[2] / "web" / "dist"
 if DIST.is_dir():

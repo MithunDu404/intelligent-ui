@@ -4,8 +4,8 @@ import { prerenderToNodeStream } from "react-dom/static";
 import { Visual } from "../src/registry.tsx";
 import { Skeleton } from "../src/Skeleton.tsx";
 import { ThemeContext, CHART_COLORS } from "../src/theme.ts";
-import { toOption } from "../src/components/bar-chart-option.ts";
-import { toLineOption } from "../src/components/line-chart-option.ts";
+import { isSideways, toOption } from "../src/components/bar-chart-option.ts";
+import { fitsData, namedAtEnds, toLineOption } from "../src/components/line-chart-option.ts";
 import { nextPhase, type VoicePhase, type VoiceSignal } from "../src/voice-state.ts";
 import { buildSrcDoc } from "../src/sandbox-doc.ts";
 
@@ -18,12 +18,12 @@ test("number and amount columns are right-aligned, text columns are not", async 
   const out = await html(<Visual streaming={false} spec={{ component: "table", title: "Plans",
     columns: [{ key: "p", label: "Plan" }, { key: "d", label: "Data" }, { key: "r", label: "Price" }],
     rows: [["Basic", "2 GB/day", "Rs 299"], ["Max", "Unlimited", "Rs 699"]] }} />);
-  assert.match(out, /<th scope="col" class="num">Price<\/th>/);
+  assert.match(out, /<th scope="col" class="num">(<button[^>]*>)?Price</);
   assert.match(out, /<td class="num">Rs 699<\/td>/);
   assert.match(out, /<td>Unlimited<\/td>/);                       // mixed column stays left-aligned
 });
 
-test("skeletons take the shape of the visual on its way and are announced as busy", async () => {
+test("the space held for a visual has its shape and is announced as busy", async () => {
   const bars = await html(<Skeleton component="bar_chart" />);
   assert.match(bars, /skeleton-bars/);
   assert.match(bars, /aria-busy="true"/);
@@ -41,8 +41,35 @@ test("charts take the theme's colours and still work without them", () => {
   assert.deepEqual(plain.series[0].data, [1]);
   const line = toLineOption({ component: "line_chart", title: "S", unit: null,
     series: [{ name: "a", points: [{ x: "Jan", y: 1 }] }] }, CHART_COLORS.light) as any;
-  assert.equal(line.title.textStyle.color, CHART_COLORS.light.text);
-  assert.ok(line.series[0].areaStyle, "a single series gets a soft area fill");
+  assert.equal(line.xAxis.axisLine.lineStyle.color, CHART_COLORS.light.text);
+  assert.ok(!line.series[0].smooth, "no curve the data does not contain");
+});
+
+test("a finished bar chart highlights its largest bar, an unfinished one highlights none", () => {
+  const spec = { component: "bar_chart" as const, title: "T", unit: null, bars: [{ label: "a", value: 1 }, { label: "b", value: 3 }] };
+  const colors = CHART_COLORS.light;
+  const done = toOption(spec, colors, { done: true }) as any;
+  assert.deepEqual(done.series[0].data.map((d: any) => d.itemStyle.color), [colors.soft, colors.palette[0]]);
+  assert.deepEqual((toOption(spec, colors) as any).series[0].data, [1, 3]);
+  const equal = { ...spec, bars: [{ label: "a", value: 2 }, { label: "b", value: 2 }] };
+  assert.deepEqual((toOption(equal, colors, { done: true }) as any).series[0].data, [2, 2]);
+});
+
+test("bars run sideways only when their labels would not fit", () => {
+  const spec = (labels: string[]) => ({ component: "bar_chart" as const, title: "T", unit: null, bars: labels.map((label) => ({ label, value: 1 })) });
+  const long = spec(["Uttar Pradesh", "Maharashtra", "West Bengal", "Madhya Pradesh"]);
+  assert.equal(isSideways(long, 860), false);
+  assert.equal(isSideways(long, 350), true);
+  assert.equal(isSideways(spec(["Jul", "Aug"]), 350), false);
+});
+
+test("lines are named at their ends only with room and ends that sit apart", () => {
+  const spec = (a: number, b: number) => ({ component: "line_chart" as const, title: "T", unit: null, series: [
+    { name: "a", points: [{ x: "1", y: 0 }, { x: "2", y: a }] }, { name: "b", points: [{ x: "1", y: 0 }, { x: "2", y: b }] }] });
+  assert.equal(namedAtEnds(spec(10, 4), 860), true);
+  assert.equal(namedAtEnds(spec(10, 4), 340), false);
+  assert.equal(namedAtEnds(spec(10, 9.9), 860), false);
+  assert.equal((toLineOption(spec(10, 9.9), CHART_COLORS.light, { width: 860 }) as any).legend.show, true);
 });
 
 test("views render inside either theme", async () => {
@@ -71,6 +98,7 @@ test("widgets report their height so the frame can fit them", () => {
   const doc = buildSrcDoc("<p>hi</p>");
   assert.match(doc, /__widget_height/);
   assert.match(doc, /connect-src 'none'/);                         // the sandbox policy is unchanged
+  assert.match(buildSrcDoc("<p>hi</p>", "dark"), /<html data-theme="dark">/);
 });
 
 test("the model picker shows our picks with badges, the current choice and where it came from", async () => {
@@ -96,4 +124,26 @@ test("the model picker shows our picks with badges, the current choice and where
   assert.match(voice, /Fastest for voice/);
   assert.match(voice, /Will use/);
   assert.match(voice, /Not saved yet/);
+});
+
+test("losses get their own colour and their value at the bar's far end", () => {
+  const spec = { component: "bar_chart" as const, title: "T", unit: null, bars: [{ label: "a", value: 12 }, { label: "b", value: -8 }] };
+  const colors = CHART_COLORS.light;
+  const up = (toOption(spec, colors, { done: true }) as any).series[0].data;
+  assert.deepEqual(up.map((d: any) => [d.itemStyle.color, d.label.position]), [[colors.palette[0], "top"], [colors.palette[1], "bottom"]]);
+  const side = (toOption(spec, colors, { sideways: true }) as any).series[0].data;
+  assert.deepEqual(side.map((d: any) => d.label.position), ["right", "left"]);
+});
+
+test("sideways bars leave room for the longest value, and many short labels stay upright", () => {
+  const spec = (value: number) => ({ component: "bar_chart" as const, title: "T", unit: null, bars: [{ label: "a", value }, { label: "b", value: 1 }] });
+  const room = (value: number) => (toOption(spec(value), CHART_COLORS.light, { sideways: true }) as any).grid.right;
+  assert.ok(room(987654) > room(9));
+  const days = { component: "bar_chart" as const, title: "T", unit: null, bars: Array.from({ length: 30 }, (_, i) => ({ label: `Day ${i + 1}`, value: i })) };
+  assert.equal(isSideways(days, 350), false);
+});
+
+test("a line's axis fits small changes far from zero, and keeps zero otherwise", () => {
+  const spec = (ys: number[]) => ({ component: "line_chart" as const, title: "T", unit: null, series: [{ name: "a", points: ys.map((y, i) => ({ x: String(i), y })) }] });
+  assert.deepEqual([[36.6, 38.1], [10, 90], [-5, 5], [4, 4]].map((y) => fitsData(spec(y))), [true, false, false, false]);
 });

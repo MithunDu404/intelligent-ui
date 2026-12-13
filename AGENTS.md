@@ -1,0 +1,22 @@
+# AGENTS.md
+
+Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, React in `web/`. See README.md.
+
+## Commands
+
+- Server (from `server/`, Python 3.12 or newer, venv in `.venv`): `python -m pytest -q`, `uvicorn app.main:app --reload --port 8000`
+- Web (from `web/`): `npm run dev`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:sandbox` (needs Playwright's Chromium)
+- After changing `server/schemas/components.py`: `python -m schemas.export ../schemas` (from `server/`), then `npm run gen-types` (from `web/`)
+
+## Gotchas
+
+- `npm run build` rewrites `web/src/visual-spec.gen.ts` with LF endings. With no schema change, `git checkout` it.
+- `voice-agent` is a packed copy in `web/vendor/`. Fix the kit in its own project, then repack (README, "Updating the voice agent").
+- `server/app/voice_api.py` mirrors the kit's Node routes (its `src/server/handler.ts`). Keep them in step when updating the kit.
+- The server picks the conversation's model from the Settings page, whatever the page sends.
+- To test without keys or cost, point `OPENROUTER_BASE_URL` at a local stand-in, or set `INTELLIGENT_UI_DEMO=1`.
+- `server/bot.py`, `server/app/ui_bridge.py`, `web/src/voice.ts`, `connect.ts` and `voice-state.ts` are the old Pipecat voice. The page does not use them.
+- A visual (`Item`) holds versions. A question that only changed a visual has no page of its own: it folds into the answer it changed (`foldsOf` in `web/src/entries.ts`).
+- Agent tools run between React renders, so read and change visuals through `itemsNow`/`setItems` in `App.tsx`, never the `items` state.
+- History lives in the browser: one `localStorage` key per conversation (`iui-talk-<time>`). Saved answers get orders below zero, new ones start at 1 (`web/src/saved.ts`). Anything on an entry or visual that points at a question's order must be shifted in `renumber`.
+- A part of a visual is known by its name from `partsOf`, not its label: two rows called Delhi are "Delhi (1)" and "Delhi (2)".

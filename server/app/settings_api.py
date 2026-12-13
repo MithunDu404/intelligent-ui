@@ -90,8 +90,6 @@ async def models(refresh: bool = False):
 
 
 def state() -> dict:
-    tts = (os.getenv("TTS_PROVIDER") or "cartesia").strip().lower()
-    tts_key = "SARVAM_API_KEY" if tts == "sarvam" else "CARTESIA_API_KEY"
     return {
         "mode": "openrouter" if llm_available() else "demo",
         "openrouter_key": bool(os.getenv("OPENROUTER_API_KEY")),
@@ -99,7 +97,7 @@ def state() -> dict:
         "recommended": ms.RECOMMENDED,
         "default_model": ms.DEFAULT_MODEL,
         "speech": {"stt": "deepgram", "stt_key": bool(os.getenv("DEEPGRAM_API_KEY")),
-                   "tts": tts, "tts_key": bool(os.getenv(tts_key))},
+                   "tts": "sarvam", "tts_key": bool(os.getenv("SARVAM_API_KEY"))},
         "editable": True,
     }
 

@@ -1,20 +1,23 @@
-import type { ChartColors } from "../theme.ts";
+import { FONT, type ChartColors } from "../theme.ts";
+import { formatNumber, withUnit } from "../spec-text.ts";
 
-/** Shared ECharts look: palette, fonts, axes and tooltip in the app's colours. */
-export function themed(c: ChartColors | undefined) {
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+export const tick = (n: number) => (Math.abs(n) >= 10000 ? compact.format(n) : formatNumber(n));
+
+/** Shared ECharts look: font, axes and tooltip in the app's colours. */
+export function themed(c: ChartColors | undefined, unit: string | null = null) {
   if (!c) return {};
-  const axis = {
-    axisLine: { lineStyle: { color: c.axis } },
-    axisTick: { show: false },
-    axisLabel: { color: c.muted, fontSize: 12 },
-    splitLine: { lineStyle: { color: c.grid } },
-    nameTextStyle: { color: c.muted },
-  };
+  const label = { color: c.muted, fontSize: 13, fontWeight: 500, fontFamily: FONT };
   return {
     color: c.palette,
-    textStyle: { fontFamily: "inherit", color: c.text },
-    grid: { left: 8, right: 16, top: 56, bottom: 8, containLabel: true },
-    tooltip: { backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
-    axis,
+    textStyle: { fontFamily: FONT, color: c.text },
+    tooltip: {
+      backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: 6, padding: [8, 12],
+      extraCssText: "box-shadow:none", textStyle: { color: c.text, fontSize: 14, fontFamily: FONT }, valueFormatter: (v: unknown) => (typeof v === "number" ? withUnit(v, unit) : ""),
+    },
+    label,
+    /** The line the visual stands on. */
+    category: { axisLine: { show: true, lineStyle: { color: c.text, width: 1.5 } }, axisTick: { show: false }, axisLabel: label, splitLine: { show: false } },
+    value: { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...label, formatter: tick }, splitLine: { lineStyle: { color: c.grid, width: 1 } } },
   };
 }

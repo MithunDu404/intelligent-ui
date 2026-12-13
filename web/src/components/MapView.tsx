@@ -1,37 +1,81 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
+import { usePicking } from "../pick.ts";
+import { uniqueNames } from "../spec-text.ts";
 import type { MapView as Spec } from "../visual-spec.gen.ts";
+
+type Leaflet = typeof import("leaflet");
+const MAX_NAMED = 4;
 
 /** Leaflet with OpenStreetMap tiles. Markers come from the spec; names are set as text, never HTML. */
 export default function MapView({ spec }: { spec: Spec }) {
   const el = useRef<HTMLDivElement>(null);
+  const [made, setMade] = useState<{ L: Leaflet; map: LeafletMap; pins: LayerGroup } | null>(null);
+  const [noTiles, setNoTiles] = useState(false);
+  const drawn = useRef<CircleMarker[]>([]);
+  const { picked, marked, toggle } = usePicking();
+  const press = useRef(toggle);
+  press.current = toggle;
+
   useEffect(() => {
-    let map: import("leaflet").Map | undefined;
+    let map: LeafletMap | undefined;
     let live = true;
+    const ro = new ResizeObserver(() => map?.invalidateSize());
     (async () => {
-      const L = (await import("leaflet")).default;
+      const L = (await import("leaflet")).default as unknown as Leaflet;
       if (!live || !el.current) return;
-      map = L.map(el.current, { scrollWheelZoom: false });   // the page scrolls; ctrl/pinch or the buttons zoom
+      // The page scrolls, not the map: on a touch screen it takes two fingers, with a mouse the buttons zoom.
+      map = L.map(el.current, { scrollWheelZoom: false, dragging: !matchMedia("(pointer: coarse)").matches }).setView([20, 0], 2);
+      map.attributionControl.setPrefix(false);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
-      }).addTo(map);
-      const pts = spec.markers.map((m) => {
-        const accent = getComputedStyle(el.current!).getPropertyValue("--accent").trim() || "#5b5bd6";
-        const c = L.circleMarker([m.lat, m.lon], { radius: 9, color: "#fff", weight: 2, fillColor: accent, fillOpacity: 1 }).addTo(map!);
-        const label = document.createElement("span");
-        label.textContent = m.name;
-        c.bindTooltip(label, { permanent: spec.markers.length <= 4, direction: "top", offset: [0, -8] });
-        return [m.lat, m.lon] as [number, number];
-      });
-      if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 14 });
-      else map.setView([0, 0], 1);
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      }).on("tileerror", () => setNoTiles(true)).on("tileload", () => setNoTiles(false)).addTo(map);
+      ro.observe(el.current);
+      setMade({ L, map, pins: L.layerGroup().addTo(map) });
     })();
-    return () => { live = false; map?.remove(); };
-  }, [spec]);
+    return () => { live = false; ro.disconnect(); map?.remove(); setMade(null); };
+  }, []);
+
+  const names = uniqueNames(spec.markers.map((m) => m.name));
+  const places = JSON.stringify(spec.markers);
+  const listed = spec.markers.length > MAX_NAMED;
+  useEffect(() => {
+    if (!made) return;
+    const { L, map, pins } = made;
+    const markers = JSON.parse(places) as Spec["markers"];
+    pins.clearLayers();
+    const told = uniqueNames(markers.map((m) => m.name));
+    drawn.current = markers.map((m, i) => {
+      const label = document.createElement("span");
+      label.textContent = m.name;
+      return L.circleMarker([m.lat, m.lon], { radius: 8, weight: 2.5, className: "pin" })
+        .bindTooltip(label, { permanent: markers.length <= MAX_NAMED, direction: "top", offset: [0, -8] }).on("click", () => press.current?.(told[i])).addTo(pins);
+    });
+    if (markers.length) map.fitBounds(L.latLngBounds(markers.map((m) => [m.lat, m.lon])), { padding: [48, 48], maxZoom: 14, animate: false });
+  }, [made, places]);
+  useEffect(() => {
+    const on = picked.length ? picked : marked;
+    drawn.current.forEach((pin, i) => {
+      const name = names[i];
+      pin.getElement()?.classList.toggle("pin-quiet", on.length > 0 && !on.includes(name));
+      pin.getElement()?.classList.toggle("pin-on", picked.includes(name));
+    });
+  }, [made, places, picked, marked]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  function find(i: number) {
+    drawn.current.forEach((p, j) => { if (j !== i) p.closeTooltip(); });
+    made?.map.panTo(drawn.current[i].getLatLng());
+    drawn.current[i].openTooltip();
+    toggle?.(names[i]);
+  }
+
   return (
-    <figure aria-label={spec.title} className="map">
-      <figcaption className="visual-title">{spec.title}</figcaption>
+    <div className="map" role="group" aria-label={spec.title}>
       <div ref={el} className="map-canvas" />
-      <ul className="sr-only">{spec.markers.map((m, i) => <li key={i}>{m.name}</li>)}</ul>
-    </figure>
+      {noTiles && <p className="quiet small" role="status">The map's background couldn't load. The places are still in the right spots.</p>}
+      <ul className={listed ? "places" : "places places-few"}>
+        {spec.markers.map((m, i) => <li key={i}><button type="button" className="link" aria-pressed={picked.includes(names[i])} onClick={() => find(i)}>{m.name}</button></li>)}
+      </ul>
+    </div>
   );
 }

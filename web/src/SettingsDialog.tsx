@@ -1,5 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Icon } from "./icons.tsx";
+import type { ThemePref } from "./theme.ts";
+import { useDialog } from "./use-dialog.ts";
 import {
   ROLE_TEXT, SOURCE_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatContext, formatPrice,
   getModels, getSettings, isModelId, resetSettings, saveSettings,
@@ -10,6 +12,7 @@ type Choice = { model: string; thinking: Thinking };
 type Draft = Record<Role, Choice>;
 const ROLES: Role[] = ["visuals", "voice"];
 const SHOW_MAX = 150;
+const THEMES: [ThemePref, string][] = [["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]];
 
 const fromState = (s: SettingsState): Draft => ({
   visuals: { model: s.roles.visuals.model, thinking: s.roles.visuals.thinking },
@@ -18,8 +21,9 @@ const fromState = (s: SettingsState): Draft => ({
 const same = (a: Choice, b: Choice) => a.model === b.model && a.thinking === b.thinking;
 
 /** The settings page, as a modal dialog. Loads its own data each time it opens. */
-export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
+export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref }: {
+  open: boolean; onClose: () => void; onSaved: () => void; themePref: ThemePref; onThemePref: (p: ThemePref) => void;
+}) {
   const [state, setState] = useState<SettingsState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [models, setModels] = useState<ModelList | null>(null);
@@ -28,14 +32,8 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
   const [tab, setTab] = useState<Role>("visuals");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [asking, setAsking] = useState<"discard" | "reset" | null>(null);
   const titleId = useId();
-
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
 
   async function loadModels(refresh = false) {
     setModelsLoading(true);
@@ -46,7 +44,7 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
 
   useEffect(() => {
     if (!open) return;
-    setMessage(null); setLoadError(null);
+    setMessage(null); setLoadError(null); setAsking(null);
     getSettings().then((s) => { setState(s); setDraft(fromState(s)); })
       .catch((e) => setLoadError(`Couldn't read the settings from the server (${(e as Error).message}).`));
     if (!models) void loadModels();
@@ -58,8 +56,19 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
   const dirty = !!changed && changed.length > 0;
 
   function close() {
-    if (dirty && !window.confirm("Discard the model changes you haven't saved?")) return;
-    onClose();
+    if (dirty) setAsking("discard");
+    else onClose();
+  }
+  const dialog = useDialog(open, close);
+
+  function moveTab(e: KeyboardEvent) {
+    const at = ROLES.indexOf(tab);
+    const to = ({ ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: ROLES.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = ROLES[(to + ROLES.length) % ROLES.length];
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
   }
 
   async function save() {
@@ -72,7 +81,7 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
       setState(s); setDraft(fromState(s)); onSaved();
       const parts = changed.map((r) => r === "visuals"
         ? `visuals use ${s.roles.visuals.model} from your next request`
-        : `voice uses ${s.roles.voice.model} from your next call`);
+        : `answers use ${s.roles.voice.model} from your next question`);
       setMessage({ tone: "ok", text: `Saved. ${cap(parts.join(", and "))}.` });
     } catch (e) {
       setMessage({ tone: "error", text: `Not saved: ${(e as Error).message}` });
@@ -80,8 +89,7 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
   }
 
   async function reset() {
-    if (!window.confirm("Forget the models chosen here? The app goes back to server/.env, or to our recommended default.")) return;
-    setSaving(true); setMessage(null);
+    setAsking(null); setSaving(true); setMessage(null);
     try {
       const s = await resetSettings();
       setState(s); setDraft(fromState(s)); onSaved();
@@ -91,33 +99,37 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
   }
 
   return (
-    <dialog ref={ref} className="settings" aria-labelledby={titleId}
-      onCancel={(e) => { e.preventDefault(); close(); }}
-      onClick={(e) => { if (e.target === ref.current) close(); }}>
+    <dialog {...dialog} className="settings" aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); close(); }}>
       <div className="settings-inner">
         <header className="settings-head">
-          <div>
-            <h2 id={titleId}>Settings</h2>
-            <p className="muted">Pick the OpenRouter model for each part of the app. Our picks are marked; the choice is yours.</p>
-          </div>
+          <h2 id={titleId}>Settings</h2>
           <button type="button" className="icon-btn" aria-label="Close settings" onClick={close}><Icon name="close" /></button>
         </header>
 
+        <section>
+          <h3 id="theme-h">Appearance</h3>
+          <div className="switch" role="radiogroup" aria-labelledby="theme-h">
+            {THEMES.map(([value, label]) => (
+              <label key={value}><input type="radio" name="theme" checked={themePref === value} onChange={() => onThemePref(value)} />{label}</label>
+            ))}
+          </div>
+        </section>
+
         {loadError ? <div className="notice notice-error" role="alert"><Icon name="alert" /><span>{loadError}</span></div>
-          : !state || !draft ? <div className="settings-loading" aria-busy="true"><span className="spinner" />Loading settings…</div>
+          : !state || !draft ? <div className="settings-loading" aria-busy="true">Loading settings…</div>
           : <>
-            <KeyStatus state={state} />
+            <section className="settings-section"><h3>Models</h3><KeyStatus state={state} /></section>
             {!state.editable && (
               <div className="notice notice-warn" role="status"><Icon name="alert" />
                 <span>You can look, but only the computer running the server can change models, since they spend your OpenRouter credit.</span></div>
             )}
 
-            <div className="seg settings-tabs" role="tablist" aria-label="Which part of the app">
+            <div className="switch settings-tabs" role="tablist" aria-label="Which part of the app" onKeyDown={moveTab}>
               {ROLES.map((r) => (
-                <button key={r} type="button" role="tab" id={`tab-${r}`} aria-selected={tab === r} aria-controls={`panel-${r}`}
-                  className={`seg-btn${tab === r ? " on" : ""}`} onClick={() => setTab(r)}>
+                <button key={r} type="button" role="tab" id={`tab-${r}`} aria-selected={tab === r} aria-controls={`panel-${r}`} tabIndex={tab === r ? 0 : -1}
+                  onClick={() => setTab(r)}>
                   {ROLE_TEXT[r].title}
-                  {changed && changed.includes(r) && <span className="dirty-dot" aria-label="unsaved" />}
+                  {changed && changed.includes(r) && " (unsaved)"}
                 </button>
               ))}
             </div>
@@ -133,20 +145,28 @@ export function SettingsDialog({ open, onClose, onSaved }: { open: boolean; onCl
 
             <Speech state={state} />
           </>}
+        <Shortcuts />
 
         <footer className="settings-foot">
+          {asking ? <>
+            <div className="settings-status" role="alert">{asking === "discard" ? "Leave without saving the model change?" : "Forget the models chosen here and use the defaults?"}</div>
+            <button type="button" className="btn btn-sm" autoFocus onClick={() => setAsking(null)}>{asking === "discard" ? "Keep editing" : "Keep them"}</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { if (asking === "reset") void reset(); else { setDraft(saved); onClose(); } }}>
+              {asking === "discard" ? "Leave" : "Reset"}</button>
+          </> : <>
           <div className="settings-status" role="status" aria-live="polite">
             {message ? <span className={message.tone === "ok" ? "ok-text" : "danger-text"}>{message.text}</span>
               : dirty ? <span className="muted">Unsaved changes</span> : null}
           </div>
           {state?.editable && (state.roles.visuals.source === "settings" || state.roles.voice.source === "settings") &&
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void reset()} disabled={saving}>Reset to defaults</button>}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsking("reset")} disabled={saving}>Reset to defaults</button>}
           <button type="button" className="btn btn-secondary btn-sm" onClick={close}>{dirty ? "Cancel" : "Close"}</button>
           {state?.editable && (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()} disabled={!dirty || saving}>
               {saving ? "Saving…" : "Save"}
             </button>
           )}
+          </>}
         </footer>
       </div>
     </dialog>
@@ -172,12 +192,25 @@ function Speech({ state }: { state: SettingsState }) {
   const s = state.speech;
   return (
     <section className="settings-section" aria-labelledby="speech-h">
-      <h3 id="speech-h">Speech on calls</h3>
+      <h3 id="speech-h">Speech</h3>
       <dl className="facts">
         <div><dt>Hearing you</dt><dd>Deepgram <KeyBadge set={s.stt_key} name="DEEPGRAM_API_KEY" /></dd></div>
-        <div><dt>Speaking</dt><dd>{s.tts === "sarvam" ? "Sarvam" : "Cartesia"} <KeyBadge set={s.tts_key} name={s.tts === "sarvam" ? "SARVAM_API_KEY" : "CARTESIA_API_KEY"} /></dd></div>
+        <div><dt>Speaking</dt><dd>Sarvam <KeyBadge set={s.tts_key} name="SARVAM_API_KEY" /></dd></div>
       </dl>
-      <p className="muted small">Change these with TTS_PROVIDER and the keys in server/.env.</p>
+      <p className="muted small">The keys are in server/.env. Restart the server after changing them.</p>
+    </section>
+  );
+}
+
+const KEYS: [string, string][] = [
+  ["Enter", "Send"], ["Shift + Enter", "New line"], ["Up arrow, in an empty box", "Your last question"],
+  ["/", "Go to the text box"], ["Esc", "Stop the answer, or close what is open"], ["Drop a file on the page", "Ask about a .csv or .txt"],
+];
+function Shortcuts() {
+  return (
+    <section className="settings-section" aria-labelledby="keys-h">
+      <h3 id="keys-h">Shortcuts</h3>
+      <dl className="facts">{KEYS.map(([key, does]) => <div key={key}><dt>{key}</dt><dd>{does}</dd></div>)}</dl>
     </section>
   );
 }
@@ -225,7 +258,7 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
         <div className="now-meta">
           {pick && <span className="tag tag-accent">{pick.badge}</span>}
           <span className="tag">{changed ? "Not saved yet" : SOURCE_TEXT[current.source]}</span>
-          {selected && <span className="price">{formatPrice(selected.price_in)} in · {formatPrice(selected.price_out)} out <span className="muted">per 1M tokens</span></span>}
+          {selected && <span className="price">{formatPrice(selected.price_in)} in, {formatPrice(selected.price_out)} out <span className="muted">per 1M tokens</span></span>}
         </div>
         {unsupported && <p className="warn-text small"><Icon name="alert" size={14} /> OpenRouter doesn't list {info.needsText} for this model, which this part of the app needs.</p>}
         {unknown && <p className="warn-text small"><Icon name="alert" size={14} /> This id isn't in OpenRouter's list right now. Check the spelling.</p>}
@@ -244,7 +277,7 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
                   <span className="pick-name">{p.name}</span>
                   <code className="pick-id">{p.id}</code>
                   <span className="pick-why">{p.why}</span>
-                  <span className="price">{formatPrice(live?.price_in ?? p.price_in)} in · {formatPrice(live?.price_out ?? p.price_out)} out</span>
+                  <span className="price">{formatPrice(live?.price_in ?? p.price_in)} in, {formatPrice(live?.price_out ?? p.price_out)} out</span>
                 </button>
               </li>
             );
@@ -256,7 +289,7 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
       <section className="settings-section" aria-labelledby={`all-${role}`}>
         <div className="section-head">
           <h3 id={`all-${role}`}>All OpenRouter models</h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onRefresh} disabled={modelsLoading}>
+          <button type="button" className="link" onClick={onRefresh} disabled={modelsLoading}>
             {modelsLoading ? "Loading…" : "Refresh"}</button>
         </div>
         {models?.error && <div className="notice notice-warn small" role="status"><Icon name="alert" /><span>{models.error}</span></div>}
@@ -304,9 +337,9 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
 
       <section className="settings-section" aria-labelledby={`think-${role}`}>
         <h3 id={`think-${role}`}>Thinking</h3>
-        <div className="chips" role="radiogroup" aria-labelledby={`think-${role}`}>
+        <div className="switch" role="radiogroup" aria-labelledby={`think-${role}`}>
           {(Object.keys(THINKING_TEXT) as Thinking[]).map((t) => (
-            <label key={t} className={`chip${choice.thinking === t ? " on" : ""}`}>
+            <label key={t}>
               <input type="radio" name={`thinking-${role}`} value={t} checked={choice.thinking === t} disabled={disabled}
                 onChange={() => onChange({ ...choice, thinking: t })} />
               {THINKING_TEXT[t]}

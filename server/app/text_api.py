@@ -18,21 +18,26 @@ from pydantic import BaseModel, Field
 from app.api import store_envelope
 from app.router import route
 from app.spec_writer import WIDGET, DocStore, make_writer
+from schemas.components import COMPONENTS
 from schemas.streamer import PatchStreamer, envelope_or_ref
 
 router = APIRouter()
-Kind = Literal["auto", "chart", "table", "diagram", "map", "math", "code", "widget"]
+Kind = Literal["auto", "chart", "bar_chart", "line_chart", "table", "diagram", "map", "math", "code", "widget"]
 
 
 class VisualizeRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     kind_hint: Kind = "auto"
+    data: str = Field(default="", max_length=20_000)   # facts for the writer; never used to pick the visual
 
 
 async def pick_component(text: str, kind_hint: str, classify: Callable) -> str | None:
-    """Rules first (fast, free, predictable); the LLM classifier only when no rule fits."""
+    """A named visual is used as it is. Otherwise rules first (fast, free, predictable); the LLM
+    classifier only when no rule fits."""
     if kind_hint in ("code", "widget"):
         return WIDGET
+    if kind_hint in COMPONENTS:
+        return kind_hint
     component = route(text, kind_hint)
     if component is None and kind_hint == "auto":
         component = await classify(text)
@@ -60,10 +65,12 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
             return
         vid = uuid.uuid4().hex[:12]
         yield sse({"type": "picked", "visual_id": vid, "component": component}, "meta")
-        ref = docs.put("input", req.text)
+        refs = [docs.put("input", req.text)]
+        if req.data:
+            refs.append(docs.put("data", req.data))
         streamer, buf = PatchStreamer(vid), ""
         store = lambda v, seq, raw: store_envelope(session, v, seq, raw)  # noqa: E731
-        async for chunk in writer(component, req.text, [ref]):
+        async for chunk in writer(component, req.text, refs):
             buf += chunk
             for env in streamer.feed(buf):
                 yield sse(envelope_or_ref(env, store))

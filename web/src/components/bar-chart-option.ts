@@ -1,19 +1,78 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { BarChart as Spec } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
+import { readableLabels, shortNumber, uniqueNames } from "../spec-text.ts";
 import { themed } from "./chart-theme.ts";
 
-export function toOption(spec: Spec, colors?: ChartColors): EChartsCoreOption {
-  const t = themed(colors);
+const CHAR = 7.5;         // average width of a label character
+const MAX_LABELLED = 12;
+const SHORT_LABEL = 10;
+
+/** Bars run sideways when their labels would not fit side by side. Many short labels stay upright, and some are skipped. */
+export function isSideways(spec: Spec, width: number): boolean {
+  if (!width || spec.bars.length < 2) return false;
+  const labels = readableLabels(spec.bars.map((b) => b.label));
+  if (labels.length > MAX_LABELLED && labels.every((l) => l.length <= SHORT_LABEL)) return false;
+  const slot = (width - 48) / labels.length;
+  return labels.some((l) => l.length * CHAR + 10 > slot);
+}
+
+export interface Layout {
+  sideways?: boolean; width?: number; done?: boolean;
+  /** Labels the user picked, or that were highlighted. */
+  picked?: string[]; marked?: string[];
+  /** Labels whose numbers the user never gave, while those are being shown. */
+  doubtful?: string[];
+  /** Fixed ends for the axis, when two charts share one. */
+  scale?: [number, number] | null;
+}
+
+export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, width = 0, done = false, picked = [], marked = [], doubtful = [], scale }: Layout = {}): EChartsCoreOption {
+  const t = themed(colors, spec.unit);
+  const values = spec.bars.map((b) => b.value);
+  const labelled = values.length <= MAX_LABELLED;
+  const most = Math.max(...values);
+  const least = Math.min(...values);
+  const losses = least < 0;
+  const on = picked.length ? picked : marked;
+  const highlight = !on.length && done && labelled && !losses && values.length > 1 && most > least;
+  const room = Math.max(40, ...(labelled ? values.map((v) => shortNumber(v).length * 8 + 14) : []));
+  const category = {
+    type: "category", data: readableLabels(spec.bars.map((b) => b.label)), ...t.category, inverse: sideways,
+    ...(sideways && t.label && { axisLabel: { ...t.label, width: Math.max(90, width * 0.36), overflow: "break", interval: 0 } }),
+  };
+  const value = {
+    type: "value", ...t.value, ...(losses && !scale && { boundaryGap: ["10%", "10%"] }), ...(scale && { min: scale[0], max: scale[1] }),
+    ...(sideways && labelled && { axisLabel: { show: false }, splitLine: { show: false } }),
+  };
+  const names = uniqueNames(spec.bars.map((b) => b.label));
+  const styled = (v: number, i: number) => {
+    if (!colors || (!losses && !highlight && !on.length && !doubtful.length)) return v;
+    const name = names[i];
+    const strong = on.length ? on.includes(name) : losses || v === most;
+    const doubted = doubtful.includes(name);
+    const color = doubted ? colors.page : strong ? colors.palette[v < 0 ? 1 : 0] : colors.soft;
+    const radius = sideways ? (v < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0]) : v < 0 ? [0, 0, 3, 3] : [3, 3, 0, 0];
+    return { value: v, itemStyle: { color, borderRadius: radius, ...((picked.includes(name) || doubted) && { borderColor: colors.text, borderWidth: 2, borderType: doubted ? "dashed" : "solid" }) }, label: { position: sideways ? (v < 0 ? "left" : "right") : v < 0 ? "bottom" : "top" } };
+  };
   return {
-    ...(colors && { color: t.color, textStyle: t.textStyle, grid: t.grid }),
+    ...(colors && { color: t.color, textStyle: t.textStyle, grid: { left: 0, right: sideways ? room : 0, top: 26, bottom: 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" } }),
     aria: { enabled: true },                       // ECharts writes a text description for screen readers
-    title: { text: spec.title, textStyle: { fontSize: 15, fontWeight: 600, color: colors?.text } },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, ...t.tooltip },
-    xAxis: { type: "category", data: spec.bars.map((b) => b.label), ...t.axis, splitLine: { show: false } },
-    yAxis: { type: "value", name: spec.unit ?? undefined, ...t.axis },
-    series: [{ type: "bar", data: spec.bars.map((b) => b.value), barMaxWidth: 48,
-               itemStyle: { borderRadius: [6, 6, 0, 0] } }],
-    animationDurationUpdate: 200,                  // smooth growth while patches stream in
+    tooltip: { trigger: "axis", axisPointer: { type: "none" }, ...t.tooltip },
+    xAxis: sideways ? value : category,
+    yAxis: sideways ? category : value,
+    series: [{
+      type: "bar", barMaxWidth: sideways ? 26 : 72, barCategoryGap: sideways ? "34%" : labelled ? "45%" : "25%",
+      itemStyle: { borderRadius: sideways ? [0, 3, 3, 0] : [3, 3, 0, 0] },
+      data: values.map(styled),
+      label: {
+        show: labelled, position: sideways ? "right" : "top", ...t.label, fontSize: 14,
+        ...(colors && { color: colors.text, textBorderColor: colors.page, textBorderWidth: 4 }),
+        formatter: (p: { value: number }) => shortNumber(p.value),
+      },
+    }],
+    animationDuration: 260,
+    animationDurationUpdate: 260,
+    animationEasingUpdate: "cubicOut",
   };
 }

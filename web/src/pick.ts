@@ -1,0 +1,18 @@
+import { createContext, useContext } from "react";
+
+export interface Sort { column: number; down: boolean }
+/** What a visual needs to know to let its parts be picked, and how to show them. */
+export interface Picking {
+  picked: string[]; marked: string[];
+  /** Picks or drops a part. With `range`, also everything between it and the last one picked. */
+  toggle?: (name: string, range?: boolean) => void;
+  scale?: [number, number] | null;
+  /** Cells of a table whose numbers did not come from the user. See check-numbers.ts. */
+  doubt?: ReadonlySet<string>;
+  /** The same, as parts of a chart. */
+  doubtful?: string[];
+  /** The order a table is sorted in, kept here so Copy and the other views know it. */
+  sort?: Sort | null; onSort?: (sort: Sort | null) => void;
+}
+export const PickContext = createContext<Picking>({ picked: [], marked: [] });
+export const usePicking = () => useContext(PickContext);

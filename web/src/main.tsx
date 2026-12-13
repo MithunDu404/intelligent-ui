@@ -1,8 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/anek-devanagari/standard.css";
 import "katex/dist/katex.min.css";
 import "leaflet/dist/leaflet.css";
+import "voice-agent/styles.css";
 import "./styles.css";
+import { configureVoiceAgent } from "voice-agent";
 import { App } from "./App.tsx";
+
+configureVoiceAgent({ appName: "Intelligent UI", storageKey: "iui-voice" });
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

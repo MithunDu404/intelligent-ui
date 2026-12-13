@@ -28,6 +28,7 @@ export function useThemePref(): [ThemePref, (p: ThemePref) => void, Theme] {
   const theme: Theme = pref === "system" ? (systemDark ? "dark" : "light") : pref;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    for (const m of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) m.content = CHART_COLORS[theme].page;
     try { pref === "system" ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, pref); } catch { /* private mode */ }
   }, [pref, theme]);
   return [pref, setPref, theme];
@@ -36,16 +37,21 @@ export function useThemePref(): [ThemePref, (p: ThemePref) => void, Theme] {
 export const ThemeContext = createContext<Theme>("light");
 export const useTheme = () => useContext(ThemeContext);
 
-/** Colours for charts, kept in step with the CSS variables in styles.css. */
-export interface ChartColors { text: string; muted: string; grid: string; axis: string; palette: string[]; tooltipBg: string }
+export const FONT = '"Anek Devanagari Variable", system-ui, sans-serif';
+
+/** Colours for the drawing libraries, kept in step with the CSS variables in styles.css. */
+export interface ChartColors {
+  text: string; muted: string; grid: string; border: string; page: string; surface: string;
+  palette: string[]; soft: string;
+}
 
 export const CHART_COLORS: Record<Theme, ChartColors> = {
   light: {
-    text: "#1c1d22", muted: "#6b6f7b", grid: "#ececf1", axis: "#d6d7de", tooltipBg: "#ffffff",
-    palette: ["#5b5bd6", "#12a594", "#e5484d", "#f5a524", "#8e4ec6", "#0090ff"],
+    text: "#101e24", muted: "#4b5e66", grid: "#dbe4e8", border: "#7a9099", page: "#f7f9fa", surface: "#ffffff",
+    palette: ["#0e8f93", "#df7140", "#303fba", "#9e2b4c"], soft: "#a6c0c7",
   },
   dark: {
-    text: "#ececf1", muted: "#9b9ead", grid: "#2a2b33", axis: "#3a3c47", tooltipBg: "#1b1c22",
-    palette: ["#8b8dfc", "#3dd6bd", "#ff6b70", "#ffc53d", "#bf7af0", "#52a9ff"],
+    text: "#eaf2f5", muted: "#92a8b2", grid: "#1f3038", border: "#5a7582", page: "#0b1317", surface: "#132026",
+    palette: ["#35b8bc", "#f89f7e", "#6064e2", "#ca4068"], soft: "#3d5c67",
   },
 };

@@ -4,7 +4,7 @@ import jsonpatch
 import pytest
 from fastapi.testclient import TestClient
 
-from app.spec_writer import demo_classify, demo_write_spec
+from app.spec_writer import DocStore, demo_classify, demo_write_spec
 from app.text_api import VisualizeRequest, visualize_events
 from schemas.components import visual_adapter
 
@@ -41,6 +41,28 @@ async def test_text_task_streams_patches_that_rebuild_a_valid_spec():
 async def test_widget_hint_goes_to_the_sandbox_tier():
     evs = await run("a calculator for loan EMIs", "widget")
     assert evs[1][1]["component"] == "widget"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["line_chart", "bar_chart", "table", "diagram", "map", "math"])
+async def test_a_named_visual_is_used_whatever_the_words_suggest(kind):
+    evs = await run("compare sales by region on a map", kind)
+    assert evs[1][1]["component"] == kind
+
+
+@pytest.mark.asyncio
+async def test_data_reaches_the_writer_but_does_not_pick_the_visual():
+    seen = []
+
+    async def writer(component, intent, refs):
+        seen.append((component, intent, writer.docs.resolve(refs)))
+        yield json.dumps({"component": component})
+
+    writer.docs = DocStore()
+    req = VisualizeRequest(text="the plans side by side, as a table", data="trend over time: Jan 1, Feb 2")
+    parse([e async for e in visualize_events(req, writer, demo_classify, "demo")])
+    component, intent, data = seen[0]
+    assert component == "table" and "trend" not in intent and "Jan 1, Feb 2" in data
 
 
 @pytest.mark.asyncio

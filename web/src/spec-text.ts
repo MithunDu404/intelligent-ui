@@ -1,0 +1,109 @@
+import type { BarChart, LineChart, Table, VisualSpec } from "./visual-spec.gen.ts";
+
+export type AnySpec = VisualSpec | { component: "widget"; title: string; html: string };
+
+export const formatNumber = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 6 });
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
+/** For printing on a chart: whole up to a million, then "1.14B". */
+export const shortNumber = (n: number) => (Math.abs(n) >= 1e6 ? compact.format(n) : formatNumber(n));
+export const withUnit = (n: number, unit: string | null) =>
+  !unit ? formatNumber(n) : /^[₹$€£]$/.test(unit) ? `${unit}${formatNumber(n)}` : /^[%°]/.test(unit) ? `${formatNumber(n)}${unit}` : `${formatNumber(n)} ${unit}`;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH = /^\d{4}-\d{2}$/;
+const TIME = /^(\d{4}|q[1-4]( \d{4})?|(mon|tue|wed|thu|fri|sat|sun)[a-z]*|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?( \d{2,4})?|(day|week|month|year) \d+)$/i;
+
+/** Dates as people write them: "1 Jan", with the year only when there is more than one. Anything else is left alone. */
+export function readableLabels(labels: string[]): string[] {
+  const days = labels.length > 0 && labels.every((l) => DAY.test(l));
+  if (!days && !(labels.length > 0 && labels.every((l) => MONTH.test(l)))) return labels;
+  const year = new Set(labels.map((l) => l.slice(0, 4))).size > 1 || !days ? ({ year: "numeric" } as const) : {};
+  const format = new Intl.DateTimeFormat("en-GB", { ...(days && { day: "numeric" }), month: "short", ...year, timeZone: "UTC" });
+  return labels.map((l) => { const d = new Date(l); return Number.isNaN(d.getTime()) ? l : format.format(d); });
+}
+
+/** The same numbers as the other kind of chart, where that reads well: one line as bars, bars over time as a line. */
+export function otherChart(spec: BarChart | LineChart): BarChart | LineChart | null {
+  if (spec.component === "bar_chart") {
+    if (spec.bars.length < 3 || !spec.bars.every((b) => DAY.test(b.label) || MONTH.test(b.label) || TIME.test(b.label.trim()))) return null;
+    return { component: "line_chart", title: spec.title, unit: spec.unit, series: [{ name: spec.title, points: spec.bars.map((b) => ({ x: b.label, y: b.value })) }] };
+  }
+  if (spec.series.length !== 1 || spec.series[0].points.length > 24) return null;
+  return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) };
+}
+
+export function chartAsTable(spec: BarChart | LineChart, format: (n: number) => string = formatNumber): Table {
+  if (spec.component === "bar_chart") {
+    return {
+      component: "table", title: spec.title,
+      columns: [{ key: "label", label: "Name" }, { key: "value", label: spec.unit ?? "Value" }],
+      rows: spec.bars.map((b) => [b.label, format(b.value)]),
+    };
+  }
+  const xs = [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
+  return {
+    component: "table", title: spec.title,
+    columns: [{ key: "x", label: xs.every((x) => DAY.test(x) || MONTH.test(x)) ? "Date" : "Name" }, ...spec.series.map((s, i) => ({ key: `s${i}`, label: s.name }))],
+    rows: xs.map((x) => [x, ...spec.series.map((s) => {
+      const p = s.points.find((q) => q.x === x);
+      return p ? format(p.y) : "";
+    })]),
+  };
+}
+
+const SIZES: Record<string, number> = { k: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, lakh: 1e5, l: 1e5, cr: 1e7, crore: 1e7 };
+const CELL = /([-−(]?)\s*(rs\.?|[₹$€£])?\s*([-−]?)([\d,]*\.?\d+)\s*([a-z]*)/i;
+/** The number in a table cell such as "₹1,299", "(4.5%)" or "2 lakh", for sorting. */
+export function cellNumber(cell: string): number | null {
+  const m = CELL.exec(cell);
+  if (!m) return null;
+  const n = Number(m[4].replace(/,/g, "")) * (SIZES[m[5].toLowerCase()] ?? 1);
+  return m[1] || m[3] ? -n : n;
+}
+/** What a table cell counts: "₹" for "Rs 299", "GB a day" for "2 GB a day", "" for a bare number. */
+export function cellUnit(cell: string): string {
+  const m = CELL.exec(cell);
+  if (!m) return "";
+  if (m[2]) return /^rs/i.test(m[2]) ? "₹" : m[2];
+  return `${SIZES[m[5].toLowerCase()] ? "" : m[5]}${cell.slice(m.index + m[0].length)}`.replace(/\)/g, "").trim();
+}
+
+/** Names that tell same-named things apart: "Delhi (1)" and "Delhi (2)". */
+export function uniqueNames(names: string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((n, i) => {
+    if (names.indexOf(n) === i && names.lastIndexOf(n) === i) return n;
+    seen.set(n, (seen.get(n) ?? 0) + 1);
+    return `${n} (${seen.get(n)})`;
+  });
+}
+
+/** Row numbers in the order a column puts them. Blank cells go last either way. */
+export function sortRows(rows: string[][], column: number, numeric: boolean, down: boolean): number[] {
+  const of = (i: number) => rows[i][column]?.trim() ?? "";
+  return rows.map((_, i) => i).sort((a, b) => {
+    const [x, y] = [of(a), of(b)];
+    if (!x || !y) return x ? -1 : y ? 1 : a - b;
+    const by = numeric ? (cellNumber(x) ?? 0) - (cellNumber(y) ?? 0) : x.localeCompare(y, undefined, { numeric: true });
+    return (down ? -by : by) || a - b;
+  });
+}
+
+const tsv = (t: Table) => [t.columns.map((c) => c.label), ...t.rows]
+  .map((r) => r.map((cell) => cell.replace(/\s+/g, " ")).join("\t")).join("\n");
+
+/** What Copy puts on the clipboard: something to paste into a sheet, a document or an editor. */
+export function copyText(spec: AnySpec): string {
+  switch (spec.component) {
+    case "bar_chart": case "line_chart": return tsv(chartAsTable(spec, String));
+    case "table": return tsv(spec);
+    case "diagram": return spec.mermaid;
+    case "math": return spec.latex;
+    case "map": return ["Name\tLatitude\tLongitude", ...spec.markers.map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
+    case "widget": return spec.html;
+  }
+}
+
+/** The same cells as a .csv file, with the mark Excel needs to read Hindi. */
+export const csvText = (spec: AnySpec) => "\ufeff" + copyText(spec).split("\n")
+  .map((line) => line.split("\t").map((c) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\r\n");

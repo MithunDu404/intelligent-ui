@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { LONG_PASTE, sizeOf, type Attached } from "./attach.ts";
+import { appendSpoken, type VoicePhase } from "voice-agent";
+import { VoiceNotice, useDictation, useServerAbilities, type UseVoiceAgent } from "voice-agent/react";
+import { langOf } from "./entries.ts";
+import { Icon } from "./icons.tsx";
+import { MAX_TEXT } from "./text-client.ts";
+import { VoiceLine } from "./VoiceLine.tsx";
+
+const PHASE_TEXT: Record<VoicePhase, string> = {
+  off: "",
+  starting: "Starting the microphone",
+  listening: "Listening",
+  hearing: "Hearing you",
+  thinking: "Thinking",
+  speaking: "Speaking. Talk to interrupt",
+  muted: "Microphone off",
+  error: "Voice stopped",
+};
+
+/** The text box, dictation and the live conversation, in one place. */
+export function Composer({ agent, text, onText, onSend, onStop, working, input, start, note, last, hint, file, onFiles, onPaste, onDropFile }: {
+  agent: UseVoiceAgent; text: string; onText: (t: string) => void; onSend: (text: string) => void; onStop: () => void;
+  working: boolean; input: RefObject<HTMLTextAreaElement | null>; start: boolean; note: string; last?: string; hint: string;
+  file: Attached | null; onFiles: (files: FileList) => void; onPaste: (text: string) => void; onDropFile: () => void;
+}) {
+  const { phase, on, heard, muted } = agent;
+  const server = useServerAbilities();
+  const chooser = useRef<HTMLInputElement>(null);
+  const [needs, setNeeds] = useState("");
+  const [quietForTyping, setQuietForTyping] = useState(false);
+  const dictation = useDictation((words) => onText(appendSpoken(text, words)));
+  const dictating = dictation.state !== "off";
+
+  useEffect(() => {
+    const el = input.current; if (!el) return;
+    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [text, start, on, input]);
+  useEffect(() => setNeeds(""), [text, working]);
+
+  // Keys are loud, so the microphone is off while you type in a live conversation, and on again once you send.
+  const { setMuted, paused } = agent;
+  useEffect(() => {
+    if (!quietForTyping || text.trim()) return;
+    setQuietForTyping(false);
+    if (on && !paused) setMuted(false);
+  }, [quietForTyping, text, on, paused, setMuted]);
+  function type(t: string) {
+    if (on && !muted && t.trim()) { setMuted(true); setQuietForTyping(true); }
+    onText(t);
+  }
+
+  function withKeys(names: string[], what: string, go: () => void) {
+    const missing = server ? names.filter((n) => !(n === "OPENROUTER_API_KEY" ? server.chat : server.stt)) : [];
+    setNeeds(missing.length ? `To ${what}, add ${missing.join(" and ")} to server/.env and restart the server.` : "");
+    if (!missing.length) go();
+  }
+  const talk = () => withKeys(["OPENROUTER_API_KEY", "DEEPGRAM_API_KEY"], "talk", () => { dictation.stop(); void agent.startVoice(); });
+  const dictate = () => (dictating ? dictation.stop() : withKeys(["DEEPGRAM_API_KEY"], "dictate", () => { void dictation.start(); input.current?.focus({ preventScroll: true }); }));
+
+  function send() {
+    const all = appendSpoken(text, dictation.interim);
+    if (dictating) dictation.stop();
+    onSend(all);
+  }
+
+  const busy = working || phase === "speaking";
+  const filled = !!(text.trim() || dictation.interim || file);
+  const over = text.trim().length - MAX_TEXT;
+  const problem = agent.error || dictation.error;
+  const notice = problem || needs || note || (agent.pausedForQuiet ? "The microphone paused itself after a long quiet." : "");
+  const hearing = on ? heard : dictation.interim;
+
+  return (
+    <form className={`composer voice-${dictating ? "hearing" : phase}${start ? " composer-start" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }}>
+      {(on || dictating) && (
+        <p className="say">
+          <span className="say-phase" role="status">
+            {on ? (quietForTyping && phase === "muted" ? "Microphone off while you type" : PHASE_TEXT[phase])
+              : dictation.state === "starting" ? PHASE_TEXT.starting : "Writing down what you say. Nothing is sent until you send it"}</span>
+          {hearing && <span className="say-heard" lang={langOf(hearing)}><span>{hearing}</span></span>}
+        </p>
+      )}
+      {on && server && !server.tts && <p className="quiet small">Answers are shown, not spoken. Add SARVAM_API_KEY to server/.env to hear them.</p>}
+      {on && (
+        <VoiceNotice reconnecting={agent.reconnecting} pauseSoon={agent.pauseSoon} onKeepListening={agent.keepListening}
+          paused={agent.paused} deviceChanged={agent.deviceChanged} onResume={() => agent.pause(false)} />
+      )}
+      {notice && (
+        <p className={problem ? "problem" : "quiet"} role={problem ? "alert" : "status"}>
+          {notice}{agent.voiceOff && <> <button type="button" className="link" onClick={agent.agent.session.retryVoice}>Try again</button></>}
+        </p>
+      )}
+      {file && (
+        <p className="attached"><Icon name="clip" size={16} /><b>{file.name}</b><span className="quiet">{sizeOf(file)}</span>
+          <button type="button" className="icon-btn" aria-label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }}><Icon name="close" size={16} /></button></p>
+      )}
+      <VoiceLine agent={agent} />
+      <div className="entry">
+        <label htmlFor="prompt" className="sr-only">Your question</label>
+        <textarea id="prompt" ref={input} value={text} rows={1} enterKeyHint="send" lang={langOf(text)}
+          placeholder={file ? "What do you want to know about it?" : on ? "Or type" : hint}
+          onChange={(e) => type(e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData("text/plain");
+            if (e.clipboardData.files.length) { e.preventDefault(); onFiles(e.clipboardData.files); }
+            else if (pasted.length > LONG_PASTE) { e.preventDefault(); onPaste(pasted); }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+            if (e.key === "ArrowUp" && !text && last) { e.preventDefault(); onText(last); }
+          }} />
+        {on && <button type="button" className="btn" onClick={() => agent.setMuted(!muted)}>{muted ? "Unmute" : "Mute"}</button>}
+        {on && <button type="button" className="btn" onClick={agent.stopVoice}>End<span className="sr-only"> the voice conversation</span></button>}
+        {!dictating && (
+          <button type="button" className="round round-plain" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={20} /></button>
+        )}
+        <input ref={chooser} type="file" hidden accept=".csv,.tsv,.txt,.md,.json,.log,text/*" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+        {!on && (
+          <button type="button" className={dictating ? "round round-live" : "round round-plain"} onClick={dictate} aria-pressed={dictating}
+            aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
+        )}
+        {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation">Talk</button>}
+        {busy && !filled
+          ? <button type="button" className="round round-solid" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>
+          : <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}
+      </div>
+      {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}
+    </form>
+  );
+}

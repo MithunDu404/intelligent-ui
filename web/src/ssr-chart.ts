@@ -9,7 +9,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 export function barChartSVG(spec: BarChart, width = 600, height = 320): string {
   const chart = echarts.init(null, null, { renderer: "svg", ssr: true, width, height });
   try {
-    chart.setOption({ ...toOption(spec), animation: false });
+    chart.setOption({ ...toOption(spec), title: { text: spec.title }, animation: false });
     const label = `${spec.title}: ` + spec.bars.map((b) => `${b.label} ${b.value}${spec.unit ? " " + spec.unit : ""}`).join(", ");
     return chart.renderToSVGString().replace("<svg ", `<svg role="img" aria-label="${esc(label)}" `);
   } finally {

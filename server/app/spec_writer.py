@@ -77,16 +77,17 @@ DEMO_SPECS: dict[str, dict] = {
                         {"name": "IIEST Shibpur", "lat": 22.5550, "lon": 88.3070}]},
     "math": {"component": "math", "latex": r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"},
     WIDGET: {"component": WIDGET, "title": "Loan EMI calculator", "html": (
-        "<style>body{font:14px system-ui;margin:12px}label{display:block;margin:6px 0}"
-        "input{width:120px}</style>"
-        "<label>Principal <input id=p type=number value=500000></label>"
-        "<label>Rate % per year <input id=r type=number value=9></label>"
-        "<label>Months <input id=n type=number value=60></label>"
-        "<p>EMI: <b id=out></b></p>"
+        "<style>.in{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}"
+        ".in label{display:grid;gap:4px}.in input{width:100%;box-sizing:border-box}"
+        "#out{font-size:32px;line-height:1.3}.pay{margin:20px 0 0}</style>"
+        "<div class=in><label>Loan amount, ₹<input id=p type=number value=500000></label>"
+        "<label>Interest, % a year<input id=r type=number value=9></label>"
+        "<label>Months<input id=n type=number value=60></label></div>"
+        "<p class=pay>Monthly payment<br><b id=out></b></p>"
         "<script>function calc(){var p=+document.getElementById('p').value,"
         "r=+document.getElementById('r').value/1200,n=+document.getElementById('n').value;"
         "var e=r?p*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1):p/n;"
-        "document.getElementById('out').textContent=e.toFixed(2);host.emit('emi',{emi:e});}"
+        "document.getElementById('out').textContent='₹'+Math.round(e).toLocaleString('en-IN');host.emit('emi',{emi:e});}"
         "document.querySelectorAll('input').forEach(function(i){i.oninput=calc});calc();</script>")},
 }
 
@@ -113,12 +114,17 @@ SPEC_SYSTEM = (
     "Fill the JSON schema you are given with real content drawn from the request and the data. "
     "Keep labels short. Use only facts present in the request or data; if a number is not given, "
     "do not invent it, and prefer a table or diagram that needs no numbers. "
+    "When the data holds a current version, keep its labels, numbers and order except where a change was asked for. "
     "For a diagram, write valid Mermaid source. For math, write LaTeX without $ delimiters."
 )
 WIDGET_SYSTEM = (
     "You write a small self-contained interactive HTML widget (inline <style> and <script>, no external "
     "requests, no forms that submit). It runs in a sandboxed iframe with no network. To report what the "
-    "user did, call host.emit(name, payload). Keep it under 150 lines."
+    "user did, call host.emit(name, payload). Keep it under 150 lines. "
+    "The page already styles text, headings, labels, inputs, sliders, buttons and tables, in light and dark, so "
+    "write plain elements and only the layout CSS you need. Do not set fonts, a page background, shadows or "
+    "gradients, and do not add a title. For any colour use only these CSS variables: --ink, --muted, --rule, "
+    "--border, --surface, --mark (the one highlight) and --soft (its quiet version)."
 )
 CLASSIFY_SYSTEM = (
     "Pick the single best visual for the request, or none if a visual would not help. "

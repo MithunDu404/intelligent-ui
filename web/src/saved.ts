@@ -1,0 +1,82 @@
+import { ownerOf, type Entry, type Item } from "./entries.ts";
+
+/** Each conversation is kept under its own key, so two open tabs never overwrite each other. */
+const PREFIX = "iui-talk-";
+
+interface Talk { entries: Entry[]; items: Item[] }
+export interface Saved { entries: Entry[]; items: Item[] }
+
+/** Gives every loaded entry an order below zero, oldest lowest, so new questions (1 and up) always come after. */
+export function renumber(talks: Talk[]): Saved {
+  const out: Saved = { entries: [], items: [] };
+  let next = 0;
+  for (const t of [...talks].sort((a, b) => b.entries[0].talk - a.entries[0].talk)) {
+    const orders = [...t.entries, ...t.items].map((x) => x.order);
+    const shift = next - 1 - Math.max(...orders);
+    out.entries.unshift(...t.entries.map((e) => ({ ...e, order: e.order + shift })));
+    out.items.unshift(...t.items.map((i) => ({
+      ...i, order: i.order + shift, ...(i.versions && { versions: i.versions.map((v) => ({ ...v, ...(v.by !== undefined && { by: v.by + shift }), ...(v.words !== undefined && { words: v.words + shift }) })) }),
+      ...(i.touched && { touched: i.touched.map((o) => o + shift) }),
+    })));
+    next = Math.min(...orders) + shift;
+  }
+  return out;
+}
+
+/** What is in storage now, as far as this tab knows, and what this tab would write for it. */
+export interface Store { seen: Map<number, string>; written: Map<number, string> }
+
+function pack(entries: Entry[], items: Item[], owner: (item: Item) => Entry | undefined): Map<number, string> {
+  const talks = new Map<number, Talk>();
+  for (const { gone: _, ...e } of entries) {
+    if (!talks.has(e.talk)) talks.set(e.talk, { entries: [], items: [] });
+    talks.get(e.talk)!.entries.push(e);
+  }
+  for (const it of items) { const e = owner(it); if (e) talks.get(e.talk)?.items.push(it); }
+  return new Map([...talks].map(([talk, t]) => [talk, JSON.stringify(t)]));
+}
+
+/** Reads every conversation. One that can't be read is left where it is and counted in `damaged`. */
+export function loadTalks(): Saved & Store & { damaged: number } {
+  const seen = new Map<number, string>();
+  const talks: Talk[] = [];
+  let damaged = 0;
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))) {
+    const raw = localStorage.getItem(key)!;
+    try {
+      const t = JSON.parse(raw) as Talk;
+      if (!t.entries.length) continue;
+      talks.push(t);
+      seen.set(t.entries[0].talk, raw);
+    } catch { damaged++; }
+  }
+  const saved = renumber(talks);
+  return { ...saved, damaged, seen, written: pack(saved.entries, saved.items, (it) => ownerOf(it, saved.entries)) };
+}
+
+/** Writes the conversations that changed and drops the ones that are gone. One that another tab changed meanwhile is left
+ *  alone and this tab's copy gets a new place: the result says from where to where. */
+export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entry | undefined, { seen, written }: Store): Map<number, number> {
+  const talks = pack(entries, items, owner);
+  const changedElsewhere = (talk: number) => { const now = localStorage.getItem(PREFIX + talk); return now !== null && now !== seen.get(talk); };
+  for (const talk of [...written.keys()]) if (!talks.has(talk)) {
+    if (!changedElsewhere(talk)) localStorage.removeItem(PREFIX + talk);
+    written.delete(talk); seen.delete(talk);
+  }
+  const moved = new Map<number, number>();
+  for (const [talk, json] of talks) {
+    if (written.get(talk) === json) continue;
+    let to = talk;
+    let text = json;
+    if (changedElsewhere(talk)) {
+      to = Math.max(Date.now(), ...talks.keys(), ...moved.values()) + 1;
+      const t = JSON.parse(json) as Talk;
+      text = JSON.stringify({ ...t, entries: t.entries.map((e) => ({ ...e, talk: to })) });
+      moved.set(talk, to);
+      written.delete(talk); seen.delete(talk);
+    }
+    localStorage.setItem(PREFIX + to, text);
+    written.set(to, text); seen.set(to, text);
+  }
+  return moved;
+}
