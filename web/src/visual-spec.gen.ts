@@ -27,7 +27,10 @@ export type VisualSpec =
   | Video
   | Sound
   | Network
-  | Scene3D;
+  | Scene3D
+  | Globe
+  | Molecule
+  | Score;
 
 export interface BarChart {
   component: "bar_chart";
@@ -506,4 +509,76 @@ export interface Point3 {
   x: number;
   y: number;
   z: number;
+}
+export interface Globe {
+  component: "globe";
+  title: string;
+  unit: string | null;
+  places: GlobePlace[];
+  arcs: GlobeArc[];
+  countries: GlobeCountry[];
+  view: LatLon | null;
+}
+export interface GlobePlace {
+  name: string;
+  lat: number;
+  lon: number;
+  value: number | null;
+  note: string | null;
+}
+export interface GlobeArc {
+  source: string;
+  target: string;
+  label: string | null;
+}
+export interface GlobeCountry {
+  code: string;
+  name: string;
+  value: number | null;
+  note: string | null;
+}
+export interface Molecule {
+  component: "molecule";
+  title: string;
+  name: string;
+  large: boolean;
+  pdb_id: string | null;
+  look: "flat" | "3d";
+  caption: string | null;
+  found?: FoundMolecule | null;
+}
+/**
+ * A molecule from PubChem, or a large structure from the protein bank, found by server/app/chem.py.
+ */
+export interface FoundMolecule {
+  name: string | null;
+  formula: string | null;
+  weight: number | null;
+  systematic: string | null;
+  page: string | null;
+  flat: Atoms | null;
+  solid: Atoms | null;
+  structure: string | null;
+  parts: FoundPart[];
+  problem: string | null;
+}
+export interface Atoms {
+  symbols: string[];
+  x: number[];
+  y: number[];
+  z: number[];
+  charges: number[];
+  bonds: number[][];
+}
+export interface FoundPart {
+  key: string;
+  name: string;
+  note: string;
+}
+export interface Score {
+  component: "score";
+  title: string;
+  abc: string;
+  tempo: number | null;
+  caption: string | null;
 }

@@ -74,6 +74,19 @@ GUIDES: dict[str, str] = {
                 "color: mark, soft, muted, ink, c2, c3 or c4, which follow the theme, or a hex colour where the real thing has one. opacity below 1 to see inside. "
                 "name only what is worth pointing at. around: the name of the solid it circles, with around_seconds for one round (4 to 30), and the app draws the path; spin_seconds turns it on the spot. "
                 "axes true for maths and vectors. view: from where it is best seen, or null. 1 to 60 solids."),
+    "globe": ("places: name, lat and lon, within about a city's size; value only when places differ in an amount (it sets the size of the dot), otherwise null. "
+              "arcs join two places by their exact names: flights, trade, a voyage leg by leg in order, each way once. label is 1 to 3 words, or null. "
+              "countries: code is the three-letter ISO 3166 code (IND, USA, BRA), name is in the user's language. value colours them by an amount; null only picks them out. "
+              "Give every country the data has. Leave a list empty when it isn't needed. unit is what the values count, or null. note: one short sentence, or null. "
+              "view: the spot to face first, or null to face the data. At most 80 places, 60 arcs."),
+    "molecule": ("The app finds the atoms by name, so never write a formula or structure. name: the common English name of one molecule (\"caffeine\", \"sodium chloride\", \"alpha-D-glucose\"), "
+                 "or of a protein or nucleic acid (\"hemoglobin\", \"DNA double helix\"), then large is true. pdb_id: the four characters of a well known, small entry in the Protein Data Bank that shows it "
+                 "(hemoglobin 4HHB, B-DNA 1BNA, insulin 4INS, myoglobin 1MBN, lysozyme 1LYZ, GFP 1EMA), or null when you aren't sure. "
+                 "look: flat for the structural formula that chemistry books print, 3d for the shape in space; large ones are always 3d. caption: one sentence on what to notice, or null."),
+    "score": ("abc is ABC notation. Start with X:1, then M: (such as 4/4), L: (such as 1/4) and K: last, such as K:C or K:Am. No T: line; the app shows the title. "
+              "C D E F G A B is the octave from middle C, c d e the one above, C, the one below. ^ sharp, _ flat, = natural. C2 is twice as long, C/2 half, z a rest, [CEG] a chord, \"Am\" a chord name. "
+              "Every bar must add up to the meter, and end in |, the last in |]. Four bars on a line. Two hands: V:1 and V:2 clef=bass, each on its own lines after K:. Words under the notes: a line starting with w:, one syllable for each note, joined by -. "
+              "Only tunes that are traditional or old enough to be free, or made up for this; for a newer song, show its chords or scale instead. tempo is quarter notes a minute, or null. At most 32 bars. caption: one sentence, or null."),
     "code": ("Complete, working code with no placeholders. One string in lines for each line of code, with its indentation, "
              "and an empty string for an empty line. notes only for lines that need explaining, otherwise null. Keep comments few."),
 }

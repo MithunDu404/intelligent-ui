@@ -13,6 +13,10 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("treemap", re.compile(r"\b(tree ?map)\b", re.I), "treemap"),
     ("box",   re.compile(r"\b(box ?plot|quartiles?|spread of)\b", re.I), "box_plot"),
     ("candle", re.compile(r"\b(candle ?sticks?|ohlc)\b", re.I), "candlestick"),
+    ("globe", re.compile(r"\b(globe|around the world|across (the )?continents|(flights?|flying) from .+ to)\b", re.I), "globe"),
+    ("score", re.compile(r"\b(sheet music|(musical|staff) notation|music(al)? score|on (a|the) sta(ff|ve)|time signature|key signature|(melody|tune) (of|to|for) \S+|how (does|do) .{2,40} go (on|in) (the )?(piano|notes|music)"
+              r"|[a-g]( |-)?(sharp|flat)? (major|minor) (scale|arpeggio)|chord progression)\b", re.I), "score"),
+    ("molecule", re.compile(r"\b(molecul\w+|(chemical|protein|molecular|skeletal) (structure|formula)|structure of \w+(ine|ol|ide|ene|ane|yne|ose|globin|sulin)\b|pdb|double helix)\b", re.I), "molecule"),
     ("3d",    re.compile(r"\b(3 ?-?d|three.dimension\w*)\b(?! (bar|pie|column|line|area))", re.I), "scene3d"),
     ("sound", re.compile(r"\b(what .{0,40}sounds? like|(the )?sound of (a|an|the)|play (me )?(a|an|the) \S+( \S+)? ?(note|tone|chord|scale|sound)|song of (a|an|the))\b", re.I), "sound"),
     ("video", re.compile(r"\b(videos? (of|on|about|showing)|footage of|(show|find|watch|play|see)\b.{0,30}\bvideos?)\b", re.I), "video"),

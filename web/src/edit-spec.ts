@@ -1,4 +1,4 @@
-import { columnsOf, countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, isGridded, isOther, keepOther, nodesOf, partsOfOther, sheetOf, solidNames } from "./kinds.ts";
+import { columnsOf, countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, nodesOf, partsOfOther, sheetOf, solidNames } from "./kinds.ts";
 import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
@@ -42,7 +42,13 @@ export function partsOf(spec: AnySpec): Part[] {
     case "sound": { const names = uniqueNames((spec.tones ?? []).map((t) => t.note ?? (t.hz ? `${t.hz} Hz` : "Noise"))); return (spec.tones ?? []).map((t, i) => ({ name: names[i], detail: `at ${formatNumber(t.start)} s` })); }
     case "network": return nodesOf(spec).map((n) => ({ name: n.name, detail: n.note ?? n.group ?? undefined }));
     case "scene3d": return solidNames(spec).flatMap((name, i) => (name ? [{ name, detail: spec.solids[i].note ?? undefined }] : []));
-    case "video": return [];
+    case "globe": {
+      const names = globeNames(spec);
+      const say = (x: { value: number | null; note: string | null }) => [x.value === null ? "" : withUnit(x.value, spec.unit), x.note].filter(Boolean).join(". ") || undefined;
+      return [...spec.places.map((p, i) => ({ name: names.places[i], detail: say(p) })), ...spec.arcs.map((a, i) => ({ name: names.arcs[i], detail: a.label ?? undefined })), ...spec.countries.map((c, i) => ({ name: names.countries[i], detail: say(c) }))];
+    }
+    case "molecule": return (spec.found?.parts ?? []).map((p) => ({ name: p.name, detail: p.note }));
+    case "video": case "score": return [];
     default: return partsOfOther(spec);
   }
 }
@@ -62,7 +68,7 @@ function crossed(spec: AnySpec): [string[], string[]] | null {
 export function canNarrow(spec: AnySpec, names: string[]): boolean {
   const pair = crossed(spec);
   if (pair) return pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length);
-  return (isChart(spec) || spec.component === "table" || spec.component === "map" || spec.component === "network") && names.length < partsOf(spec).length;
+  return (isChart(spec) || spec.component === "table" || spec.component === "map" || spec.component === "network" || spec.component === "globe") && names.length < partsOf(spec).length;
 }
 
 /** The parts a person or the model named, however they wrote them. */
@@ -93,6 +99,15 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
     const stay = new Set(nodes.map((n) => n.name));
     left = nodes.length;
     out = { ...spec, nodes, links: spec.links.filter((l) => stay.has(l.source) && stay.has(l.target) && (!keep || names.includes(l.source) || names.includes(l.target))) };
+  } else if (spec.component === "globe") {
+    const own = globeNames(spec);
+    const hit = spec.arcs.filter((_, i) => names.includes(own.arcs[i]));
+    const ends = new Set(keep ? hit.flatMap((a) => [a.source, a.target]) : []);   // a flight stays with the cities it joins
+    const places = spec.places.filter((p, i) => has(own.places[i]) || ends.has(p.name));
+    const there = new Set(places.map((p) => p.name));
+    const countries = spec.countries.filter((_, i) => has(own.countries[i]));
+    left = places.length + countries.length;
+    out = { ...spec, places, countries, arcs: spec.arcs.filter((a, i) => there.has(a.source) && there.has(a.target) && (keep ? !hit.length || hit.includes(a) : has(own.arcs[i]))) };
   } else if (spec.component === "line_chart") {
     const series = spec.series.some((s) => names.includes(s.name))
       ? spec.series.filter((s) => has(s.name))
@@ -107,7 +122,7 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
       out = { ...spec, columns: spec.columns.filter((_, i) => stay[i]), rows: spec.rows.map((r) => r.filter((_, i) => stay[i])) };
     } else { const rows = spec.rows.filter((_, i) => has(parts[i])); left = rows.length; out = { ...spec, rows }; }
   } else if (isOther(spec)) ({ spec: out, left } = keepOther(spec, names, has));
-  else throw new Error("Only charts, tables, maps and networks can do that. Use show_visual with replaces instead.");
+  else throw new Error("Only charts, tables, maps, globes and networks can do that. Use show_visual with replaces instead.");
   if (!left) throw new Error("That would leave nothing to show.");
   return out;
 }
@@ -174,7 +189,7 @@ export function change(spec: AnySpec, kind: Change, names: string[] = [], title 
     case "only": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, true), what: `Only ${listed(hit.map(written(spec)))}` }; }
     case "leave_out": { const hit = find(spec, names); return { spec: keepWhere(spec, hit, false), what: `Without ${listed(hit.map(written(spec)))}` }; }
     case "highlight": {
-      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map" && spec.component !== "network") throw new Error("Only charts, tables, maps and networks can highlight a part.");
+      if (!isChart(spec) && spec.component !== "table" && spec.component !== "map" && spec.component !== "network" && spec.component !== "globe") throw new Error("Only charts, tables, maps, globes and networks can highlight a part.");
       const hit = find(spec, names);
       return { spec, marked: hit, what: `${listed(hit.map(written(spec)))} highlighted` };
     }

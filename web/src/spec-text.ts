@@ -128,6 +128,10 @@ export function copyText(spec: AnySpec): string {
     case "sound": return [spec.title, spec.caption, spec.found?.files[0]?.page, ...(spec.tones ?? []).map((t) => `${t.note ?? (t.hz ? `${t.hz} Hz` : "Noise")}, from ${t.start} s for ${t.seconds} s`)].filter(Boolean).join("\n");
     case "network": return ["From\tTo\tLink", ...spec.links.map((l) => [l.source, l.target, l.label ?? ""].join("\t"))].join("\n");
     case "scene3d": return [spec.title, spec.alt, ...named(spec.solids)].join("\n");
+    case "globe": return [["Name", "Latitude", "Longitude", spec.unit ?? "Value", "Note"], ...spec.places.map((p) => [p.name, p.lat, p.lon, p.value, p.note]), ...spec.countries.map((c) => [c.name, "", "", c.value, c.note]),
+      ...spec.arcs.map((a) => [`${a.source} → ${a.target}`, "", "", "", a.label])].map((r) => r.map((cell) => cell ?? "").join("\t")).join("\n");
+    case "molecule": return [spec.title, spec.caption, spec.found?.name, spec.found?.formula, spec.found?.systematic, spec.found?.page].filter(Boolean).join("\n");
+    case "score": return spec.abc;
     case "widget": return spec.html;
   }
 }

@@ -38,7 +38,7 @@ export function sourceText(origin: Origin, checked: Checked | null, typed = fals
 }
 
 /** Photos, videos and recordings are found by name, so nobody has looked whether they fit. */
-const foundText = (spec: AnySpec | null) => (!spec || !("found" in spec) || !spec.found || !("files" in spec.found) ? null
+const foundText = (spec: AnySpec | null) => (spec?.component === "molecule" && spec.found?.page ? `The structure is from ${spec.found.structure ? "the Protein Data Bank" : "PubChem"}, found by name` : !spec || !("found" in spec) || !spec.found || !("files" in spec.found) ? null
   : spec.component === "photos" ? "Free photos, found by name. The captions are the AI's" : `Found ${spec.found.files[0]?.youtube ? "on YouTube " : ""}by name. The words are the AI's`);
 
 type View = "own" | "other" | "table";
@@ -48,7 +48,7 @@ const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "l
 const familyOf = (s: AnySpec) => (s.component === "line_chart" ? "bar_chart" : s.component);
 const NONE: string[] = [];
 /** Besides charts, what can be saved as an image. */
-const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation", "network", "scene3d"]);
+const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation", "network", "scene3d", "globe", "molecule", "score"]);
 
 export interface FigureActions {
   onRemove: () => void; onRedraw: () => void; onBig?: (big: boolean) => void;
@@ -189,7 +189,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   }, [big, titleId]);
 
   const canSave = usable && view !== "table" && (chart || PICTURES.has(item.component ?? ""));
-  const canCsv = !!chart || spec?.component === "table" || spec?.component === "map" || spec?.component === "network";
+  const canCsv = !!chart || spec?.component === "table" || spec?.component === "map" || spec?.component === "network" || spec?.component === "globe";
   const best = spec?.component === "bar_chart" && spec.bars.some((b, i) => i > 0 && b.value > spec.bars[i - 1].value);
   const editable = usable && item.changing === undefined && onEdited && spec && spec.component !== "math" && canEdit(spec);
 

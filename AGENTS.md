@@ -16,6 +16,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - A visual the app lays out itself draws into an `<svg className="picture">`; saving as an image looks for that class.
 - The model never writes the address of a file. It writes search words; `server/app/media.py` finds the file and the page opens it through `/api/media` (`ours()` in `Credit.tsx`).
 - Anything that plays calls `startsPlaying`/`stopsPlaying` (`web/src/playing.ts`), so the microphone is off meanwhile.
+- Atoms and proteins come from `server/app/chem.py`, never from the model. Country shapes are in `web/src/world.json`, made by `web/scripts/make-world.mjs`.
 - 3D goes through the one `WebGLRenderer` in `components/engine.ts`. A browser allows only about 16.
 - SVG from the model goes through `cleanPart` and into an `<image>`, never into the page. Formulas go through `readFormula`.
 - A kind that takes long to write belongs in `GROWS` (`web/src/validate.ts`), so its finished pieces show at once.

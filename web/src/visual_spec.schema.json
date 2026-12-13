@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "Atoms": {
+      "additionalProperties": false,
+      "properties": {
+        "symbols": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Symbols",
+          "type": "array"
+        },
+        "x": {
+          "items": {
+            "type": "number"
+          },
+          "title": "X",
+          "type": "array"
+        },
+        "y": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Y",
+          "type": "array"
+        },
+        "z": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Z",
+          "type": "array"
+        },
+        "charges": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Charges",
+          "type": "array"
+        },
+        "bonds": {
+          "items": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": "Bonds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "symbols",
+        "x",
+        "y",
+        "z",
+        "charges",
+        "bonds"
+      ],
+      "title": "Atoms",
+      "type": "object"
+    },
     "Bar": {
       "additionalProperties": false,
       "properties": {
@@ -627,6 +687,154 @@
       "title": "FoundFile",
       "type": "object"
     },
+    "FoundMolecule": {
+      "additionalProperties": false,
+      "description": "A molecule from PubChem, or a large structure from the protein bank, found by server/app/chem.py.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Formula"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weight"
+        },
+        "systematic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Systematic"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Page"
+        },
+        "flat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Atoms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "solid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Atoms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Structure"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/FoundPart"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Problem"
+        }
+      },
+      "required": [
+        "name",
+        "formula",
+        "weight",
+        "systematic",
+        "page",
+        "flat",
+        "solid",
+        "structure",
+        "parts",
+        "problem"
+      ],
+      "title": "FoundMolecule",
+      "type": "object"
+    },
+    "FoundPart": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "note"
+      ],
+      "title": "FoundPart",
+      "type": "object"
+    },
     "FoundRoute": {
       "additionalProperties": false,
       "description": "The road between the stops, from a routing service.",
@@ -934,6 +1142,195 @@
         "note"
       ],
       "title": "Geometry",
+      "type": "object"
+    },
+    "Globe": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "globe",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "places": {
+          "items": {
+            "$ref": "#/$defs/GlobePlace"
+          },
+          "title": "Places",
+          "type": "array"
+        },
+        "arcs": {
+          "items": {
+            "$ref": "#/$defs/GlobeArc"
+          },
+          "title": "Arcs",
+          "type": "array"
+        },
+        "countries": {
+          "items": {
+            "$ref": "#/$defs/GlobeCountry"
+          },
+          "title": "Countries",
+          "type": "array"
+        },
+        "view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LatLon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "unit",
+        "places",
+        "arcs",
+        "countries",
+        "view"
+      ],
+      "title": "Globe",
+      "type": "object"
+    },
+    "GlobeArc": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "label"
+      ],
+      "title": "GlobeArc",
+      "type": "object"
+    },
+    "GlobeCountry": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "value",
+        "note"
+      ],
+      "title": "GlobeCountry",
+      "type": "object"
+    },
+    "GlobePlace": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "lat": {
+          "title": "Lat",
+          "type": "number"
+        },
+        "lon": {
+          "title": "Lon",
+          "type": "number"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "name",
+        "lat",
+        "lon",
+        "value",
+        "note"
+      ],
+      "title": "GlobePlace",
       "type": "object"
     },
     "GridRow": {
@@ -1339,6 +1736,79 @@
         "latex"
       ],
       "title": "Math",
+      "type": "object"
+    },
+    "Molecule": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "molecule",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "large": {
+          "title": "Large",
+          "type": "boolean"
+        },
+        "pdb_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pdb Id"
+        },
+        "look": {
+          "enum": [
+            "flat",
+            "3d"
+          ],
+          "title": "Look",
+          "type": "string"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Caption"
+        },
+        "found": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FoundMolecule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "name",
+        "large",
+        "pdb_id",
+        "look",
+        "caption"
+      ],
+      "title": "Molecule",
       "type": "object"
     },
     "Move": {
@@ -2349,6 +2819,55 @@
       "title": "SceneStep",
       "type": "object"
     },
+    "Score": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "score",
+          "title": "Component",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "abc": {
+          "title": "Abc",
+          "type": "string"
+        },
+        "tempo": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tempo"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Caption"
+        }
+      },
+      "required": [
+        "component",
+        "title",
+        "abc",
+        "tempo",
+        "caption"
+      ],
+      "title": "Score",
+      "type": "object"
+    },
     "Series": {
       "additionalProperties": false,
       "properties": {
@@ -3068,6 +3587,15 @@
     },
     {
       "$ref": "#/$defs/Scene3D"
+    },
+    {
+      "$ref": "#/$defs/Globe"
+    },
+    {
+      "$ref": "#/$defs/Molecule"
+    },
+    {
+      "$ref": "#/$defs/Score"
     }
   ]
 }

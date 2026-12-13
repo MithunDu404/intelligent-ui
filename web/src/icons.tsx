@@ -54,5 +54,8 @@ export const COMPONENT_META: Record<string, { label: string }> = {
   sound: { label: "Sound" },
   network: { label: "Network" },
   scene3d: { label: "3D view" },
+  globe: { label: "Globe" },
+  molecule: { label: "Molecule" },
+  score: { label: "Sheet music" },
   widget: { label: "Interactive widget" },
 };

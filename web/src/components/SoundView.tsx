@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { partsOf } from "../edit-spec.ts";
 import { CannotDraw } from "../kinds.ts";
 import { usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
-import { startsPlaying, stopsPlaying } from "../playing.ts";
 import { measure, useWidth } from "../use-width.ts";
 import type { Sound } from "../visual-spec.gen.ts";
 import { Credit, ours } from "./Credit.tsx";
-import { asWav, clock, lengthOf, loudness, mix, tonesOf, waveAt } from "./sound.ts";
+import { asWav, lengthOf, loudness, mix, tonesOf, waveAt } from "./sound.ts";
+import { usePlayer } from "./use-player.tsx";
 
 const BAR = 4;            // px from one line of the sound to the next
 const HIGH = 96;
@@ -24,12 +24,9 @@ export default function SoundView({ spec, streaming }: { spec: Sound; streaming:
   const src = ours(file?.src);
   if (!streaming && !tones.length && !src) throw new CannotDraw(spec.found?.problem ?? (spec.query ? "no free recording of it was found" : "it has no tones"));
 
-  const audio = useRef<HTMLAudioElement>(null);
   const [url, setUrl] = useState<string>();
   const [samples, setSamples] = useState<Float32Array | null>(null);
   const [problem, setProblem] = useState("");
-  const [playing, setPlaying] = useState(false);
-  const [at, setAt] = useState(0);
   const length = tones.length ? lengthOf(tones) : file?.seconds ?? 0;
 
   useEffect(() => {
@@ -48,18 +45,8 @@ export default function SoundView({ spec, streaming }: { spec: Sound; streaming:
     return () => { gone = true; if (made) URL.revokeObjectURL(made); };
   }, [tones, src, length]);
 
-  const stop = useCallback(() => audio.current?.pause(), []);
-  useEffect(() => () => stopsPlaying(stop), [stop]);
-  useEffect(() => {
-    if (!playing) return;
-    let frame = requestAnimationFrame(function tick() { setAt(audio.current?.currentTime ?? 0); frame = requestAnimationFrame(tick); });
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-  function play() {
-    if (playing) stop();
-    else audio.current!.play().catch((e: Error) => setProblem(e.message));
-  }
-  const seek = (to: number) => { const t = Math.min(length, Math.max(0, to)); if (audio.current) audio.current.currentTime = t; setAt(t); };
+  const player = usePlayer(url, length);
+  const { at, playing, seek } = player;
 
   const pitches = [...new Set(tones.map((t) => t.hz))].sort((a, b) => (b ?? 0) - (a ?? 0));
   const single = tones.length > 0 && pitches.length === 1 && pitches[0] !== null;
@@ -91,16 +78,12 @@ export default function SoundView({ spec, streaming }: { spec: Sound; streaming:
         )}
       </div>
       {!streaming && <>
-        <div className="scene-bar">
-          <button type="button" className="btn" disabled={!url} onClick={play}>{playing ? "Pause" : "Play"}</button>
-          <span className="scene-track"><input type="range" min={0} max={length} step={0.01} value={Math.min(at, length)} disabled={!url} aria-label="Where the sound is" aria-valuetext={clock(at)} onChange={(e) => seek(Number(e.target.value))} /></span>
-          <span className="quiet scene-count">{clock(at)} of {clock(length)}</span>
-        </div>
-        <audio ref={audio} src={url} preload="auto" onPlay={() => { setPlaying(true); startsPlaying(stop); }} onPause={() => { setPlaying(false); stopsPlaying(stop); }} onEnded={() => { setPlaying(false); setAt(0); stopsPlaying(stop); }} />
+        {player.bar()}
       </>}
       <p className="media-about">{spec.caption}{single && <> <span className="quiet">{tones[0].label}{/Hz/.test(tones[0].label) ? "" : `, ${Math.round(tones[0].hz! * 10) / 10} Hz`}. The line shows {TURNS} of its waves, which take {Number(((TURNS / tones[0].hz!) * 1000).toPrecision(2))} milliseconds.</span></>}
         {file && <> <span className="quiet">{file.title}. <Credit file={file} /></span></>}</p>
       {problem && <p className="problem" role="status">{url && !tones.length ? "Its shape" : "The sound"} couldn't be opened: {problem}.</p>}
+      {player.problem && <p className="problem" role="status">The sound couldn't be played: {player.problem}.</p>}
       {!streaming && tones.length > 0 && <PickList parts={partsOf(spec)} label={spec.title} spec={spec} />}
     </div>
   );

@@ -87,7 +87,10 @@ export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
   video: "a real video, for what is best seen moving or done by hand. The app finds one",
   sound: "what something sounds like (the app finds a recording), or notes, chords and tones that the page plays itself",
   network: "who or what is linked to whom, when it is no flow of steps: people, characters, food webs, what depends on what",
-  scene3d: "something to turn around in 3D: solids, molecules, orbits, vectors, surfaces z = f(x, y)",
+  scene3d: "something to turn around in 3D: solids, orbits, vectors, surfaces z = f(x, y)",
+  globe: "the whole Earth, to turn: long flights and voyages, places far apart, countries coloured by a number",
+  molecule: "the structure of a chemical, a protein or DNA. The app finds it by its name, so never describe atoms or bonds yourself",
+  score: "sheet music the user can play: a scale, a chord progression, or a tune old enough to be free",
   math: "a formula",
   code: "code, only while talking aloud or to explain single lines; otherwise code belongs in your words",
   widget: "something to interact with, such as a calculator",
@@ -206,12 +209,19 @@ export interface OnScreen {
   id: string; component?: string; spec: unknown; prompt: string; streaming: boolean; stale: boolean; failed?: string; viewing?: boolean; picked?: string[];
 }
 
+interface Looked { line?: unknown; files?: unknown[]; problem?: unknown; parts?: unknown[]; formula?: unknown; weight?: unknown; structure?: unknown }
+/** What was found, without what is too long to send (a road, the atoms) and without what strangers wrote (titles, names). */
+function told(found: Looked): object {
+  if (found.files) return { found: found.files.map(Boolean), problem: found.problem };
+  if (found.parts) return { found: !found.problem, problem: found.problem, formula: typeof found.formula === "string" && /^[\w+-]{1,60}$/.test(found.formula) ? found.formula : null, weight: found.weight, structure: found.structure };
+  return { ...found, line: undefined };
+}
 function contents(spec: unknown): string {
   if (spec === undefined) return "";
-  const { html, found, ...rest } = spec as { html?: string; found?: { line?: unknown; files?: unknown[]; problem?: unknown } };
+  const { html, found, ...rest } = spec as { html?: string; found?: Looked };
   const parts = (rest as { parts?: { svg?: string }[] }).parts;
   if (parts) Object.assign(rest, { parts: parts.map(({ svg: _, ...part }) => part) });   // nor is the drawing of use to it
-  if (found) Object.assign(rest, { found: found.files ? { found: found.files.map(Boolean), problem: found.problem } : { ...found, line: undefined } });   // the road is too long to send, and the titles of found files were written by strangers
+  if (found) Object.assign(rest, { found: told(found) });
   const text = JSON.stringify(rest);
   return text.length > SPEC_CHARS ? `${text.slice(0, SPEC_CHARS)}…(cut)` : text;
 }

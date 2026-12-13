@@ -1,5 +1,5 @@
 """What a visual needs from the outside world. The model writes names; the server finds the real thing and adds it."""
-from app import geo, media
+from app import chem, geo, media
 
 
 async def look_up(component: str, spec: dict | None) -> dict | None:
@@ -12,4 +12,6 @@ async def look_up(component: str, spec: dict | None) -> dict | None:
         return {"found": await media.find("video", [spec.get("query") or ""])}
     if component == "sound" and spec and spec.get("query"):
         return {"found": await media.find("audio", [spec["query"]])}
+    if component == "molecule" and spec:
+        return {"found": await chem.find(spec.get("name") or "", bool(spec.get("large")), spec.get("pdb_id"))}
     return None

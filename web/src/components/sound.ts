@@ -9,17 +9,19 @@ const RATE = 44_100;
 const LOUDEST = 0.5;       // of what the speaker can do, however many tones sound together
 const SOFTLY = 0.012;      // seconds to come in and go out, so nothing clicks
 
+/** The pitch of a key of the piano, as MIDI counts them: 69 is A4. */
+export const hertzOf = (note: number) => 440 * 2 ** ((note - 69) / 12);
 /** "A4" is 440. Null when it isn't a note. */
 export function hertz(note: string): number | null {
   const m = /^([A-G])([#♯b♭]?)(-?\d)$/.exec(note.trim().replace(/^[a-g]/, (c) => c.toUpperCase()));
   if (!m) return null;
   const key = STEPS[m[1]] + (m[2] === "#" || m[2] === "♯" ? 1 : m[2] ? -1 : 0) + (Number(m[3]) + 1) * 12;
-  return 440 * 2 ** ((key - 69) / 12);
+  return hertzOf(key);
 }
 /** The note a pitch is, when it is one. */
 export function noteOf(hz: number): string | null {
   const key = Math.round(69 + 12 * Math.log2(hz / 440));
-  return Math.abs(440 * 2 ** ((key - 69) / 12) / hz - 1) < 0.002 ? `${NAMES[((key % 12) + 12) % 12]}${Math.floor(key / 12) - 1}` : null;
+  return Math.abs(hertzOf(key) / hz - 1) < 0.002 ? `${NAMES[((key % 12) + 12) % 12]}${Math.floor(key / 12) - 1}` : null;
 }
 
 export interface Played { label: string; hz: number | null; wave: Tone["wave"]; start: number; seconds: number; volume: number }

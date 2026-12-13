@@ -502,8 +502,89 @@ class Scene3D(Strict):
     view: Point3 | None           # seen from this side
 
 
+
+class GlobePlace(Strict):
+    name: str
+    lat: float
+    lon: float
+    value: float | None
+    note: str | None
+
+
+class GlobeArc(Strict):
+    source: str                   # names of two places
+    target: str
+    label: str | None
+
+
+class GlobeCountry(Strict):
+    code: str                     # ISO 3166, three letters. The shapes are in web/src/world.json
+    name: str
+    value: float | None
+    note: str | None
+
+
+class Globe(Strict):
+    component: Literal["globe"]
+    title: str
+    unit: str | None
+    places: list[GlobePlace]
+    arcs: list[GlobeArc]
+    countries: list[GlobeCountry]
+    view: LatLon | None           # what faces the user first
+
+
+class Atoms(Strict):
+    symbols: list[str]
+    x: list[float]
+    y: list[float]
+    z: list[float]
+    charges: list[int]
+    bonds: list[list[int]]        # from, to, how many, and 1 towards the reader or 6 away
+
+
+class FoundPart(Strict):
+    key: str                      # an element's symbol, a chain's letter, or the code of a small molecule
+    name: str
+    note: str
+
+
+class FoundMolecule(Strict):
+    """A molecule from PubChem, or a large structure from the protein bank, found by server/app/chem.py."""
+    name: str | None
+    formula: str | None
+    weight: float | None
+    systematic: str | None
+    page: str | None
+    flat: Atoms | None
+    solid: Atoms | None
+    structure: str | None         # its number in the protein bank: the page asks /api/structure for the shape
+    parts: list[FoundPart]
+    problem: str | None
+
+
+class Molecule(Strict):
+    component: Literal["molecule"]
+    title: str
+    name: str                     # what to look up, in English
+    large: bool                   # a protein, DNA or RNA
+    pdb_id: str | None
+    look: Literal["flat", "3d"]
+    caption: str | None
+    found: FoundMolecule | None = Field(default=None, json_schema_extra=SERVER)
+
+
+class Score(Strict):
+    component: Literal["score"]
+    title: str
+    abc: str                      # ABC notation
+    tempo: int | None             # beats a minute
+    caption: str | None
+
+
 MODELS = (BarChart, LineChart, PieChart, ScatterChart, Heatmap, RadarChart, Gauge, Funnel, Sankey, Treemap, BoxPlot,
-          Candlestick, Table, Diagram, MapView, Math, Code, Timeline, Plot, Geometry, Picture, Scene, Photos, Video, Sound, Network, Scene3D)
+          Candlestick, Table, Diagram, MapView, Math, Code, Timeline, Plot, Geometry, Picture, Scene, Photos, Video, Sound, Network, Scene3D,
+          Globe, Molecule, Score)
 # One union, discriminated by `component`.
 VisualSpec = Annotated[Union[MODELS], Field(discriminator="component")]
 visual_adapter = TypeAdapter(VisualSpec)

@@ -200,6 +200,13 @@ DEMO_SPECS: dict[str, dict] = {
                     {"name": "Hydrogen", "note": None, "kind": "sphere", "at": {"x": -2.27, "y": 0, "z": -1.76}, "to": None, "size": None, "radius": 1, "turn": None, "points": None, "formula": None, "color": "#c9d3d8", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None},
                     {"name": None, "note": None, "kind": "cylinder", "at": {"x": 0, "y": 0, "z": 0}, "to": {"x": 2.27, "y": 0, "z": -1.76}, "size": None, "radius": 0.35, "turn": None, "points": None, "formula": None, "color": "muted", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None},
                     {"name": None, "note": None, "kind": "cylinder", "at": {"x": 0, "y": 0, "z": 0}, "to": {"x": -2.27, "y": 0, "z": -1.76}, "size": None, "radius": 0.35, "turn": None, "points": None, "formula": None, "color": "muted", "opacity": None, "around": None, "around_seconds": None, "spin_seconds": None}]},
+    "globe": {"component": "globe", "title": "Flights from Delhi", "unit": None, "countries": [], "view": None,
+              "places": [{"name": n, "lat": a, "lon": o, "value": None, "note": t} for n, a, o, t in (
+                  ("Delhi", 28.61, 77.21, None), ("London", 51.51, -0.13, "About 9 hours away."), ("Tokyo", 35.68, 139.69, "About 8 hours away."), ("Sydney", -33.87, 151.21, "About 12 hours away."), ("Nairobi", -1.29, 36.82, None))],
+              "arcs": [{"source": "Delhi", "target": t, "label": None} for t in ("London", "Tokyo", "Sydney", "Nairobi")]},
+    "molecule": {"component": "molecule", "title": "Caffeine", "name": "caffeine", "large": False, "pdb_id": None, "look": "flat", "caption": "Two rings that share a side, with four nitrogen atoms."},
+    "score": {"component": "score", "title": "Twinkle, twinkle, little star", "tempo": 100, "caption": "It jumps up a fifth between the first two words, then comes down step by step.",
+              "abc": "X:1\nM:4/4\nL:1/4\nK:C\nC C G G | A A G2 | F F E E | D D C2 |]\nw: Twin-kle, twin-kle, lit-tle star, how I won-der what you are"},
     "math": {"component": "math", "latex": r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"},
     WIDGET: {"component": WIDGET, "title": "Loan EMI calculator", "html": (
         "<style>.in{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}"
@@ -260,7 +267,8 @@ CLASSIFY_SYSTEM = (
     "box_plot: how values are spread in each group. candlestick: open, high, low and close prices. table: comparisons or lists. "
     "diagram: steps, flows, structures, states, schedules, mind maps. timeline: what happened when. map: places, routes, areas. math: formulas. "
     "network: who or what is linked to whom, when it is no flow of steps. photos: what a real thing looks like. video: something best seen moving for real. "
-    "sound: what something sounds like, notes and tones. scene3d: solids, molecules, orbits, vectors and surfaces z = f(x, y) in 3D. "
+    "sound: what something sounds like, notes and tones. scene3d: solids, orbits, vectors and surfaces z = f(x, y) in 3D. "
+    "globe: the whole Earth to turn: long flights, voyages, countries coloured by a number. molecule: the structure of a chemical, protein or DNA. score: sheet music, scales and tunes in notes. "
     "plot: the graph of a function. geometry: points, lines, triangles and circles. drawing: what a thing looks like, with its parts named. "
     "animation: how something moves, step by step. code: code to read. "
     "widget: something the user should interact with, such as a calculator or simulator."

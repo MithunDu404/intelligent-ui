@@ -1,6 +1,7 @@
 import type { FoundFile } from "../visual-spec.gen.ts";
 
-const web = (url: string | null) => (url && /^https?:\/\//.test(url) ? url : undefined);
+/** An address that is safe to put in a link. */
+export const web = (url: string | null) => (url && /^https?:\/\//.test(url) ? url : undefined);
 /** The app's own copy of a found file. Anything else is refused: an address must never come from the model. */
 export const ours = (src: string | null | undefined) => (src?.startsWith("/api/media?u=") ? src : undefined);
 

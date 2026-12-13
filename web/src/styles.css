@@ -489,7 +489,7 @@ button.photo { cursor: zoom-in; }
 .photos-one .photo-none { aspect-ratio: 3; }
 .photos > :is(.problem, .pick-list) { grid-column: 1 / -1; margin: 0; }
 .credit { display: block; margin-top: 2px; color: var(--quiet); font-size: 13px; overflow-wrap: anywhere; }
-.credit a { color: inherit; }
+:is(.credit, .molecule-about) a { color: inherit; }
 .media-about .credit { display: inline; font-size: inherit; }
 .photo-big { max-width: none; max-height: none; width: 100dvw; height: 100dvh; margin: 0; padding: 20px; border: 0; background: var(--page); color: var(--ink); }
 .photo-big[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; }
@@ -536,6 +536,26 @@ button.photo { cursor: zoom-in; }
 .scene3d-over text { pointer-events: none; }
 .picture .scene3d-number { paint-order: stroke; stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; }
 .scene3d-play { margin-right: auto; }
+.picture .globe-name { paint-order: stroke; stroke: var(--page); stroke-width: 3.5px; stroke-linejoin: round; }
+.globe-key { display: grid; grid-template-columns: 1fr 1fr 1fr; width: min(320px, 100%); margin: 10px auto 0; color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+.globe-key span:nth-child(3) { text-align: center; }
+.globe-key span:last-child { text-align: right; }
+.globe-scale { grid-column: 1 / -1; height: 8px; border-radius: 4px; }
+.molecule-look { width: max-content; margin: 0 auto 12px; }
+.molecule-bond { fill: none; stroke: var(--ink); stroke-width: 2px; stroke-linecap: round; }
+.molecule-wedge { fill: var(--ink); stroke: var(--ink); stroke-width: 1px; stroke-linejoin: round; }
+.picture .molecule-atom text { font-size: 17px; font-weight: 600; pointer-events: none; }
+.molecule-halo { fill: color-mix(in srgb, var(--mark) 24%, var(--page)); }
+.molecule-wait { display: grid; place-items: center; min-height: 320px; }
+.molecule-about { max-width: 68ch; margin: 10px 0 0; overflow-wrap: anywhere; }
+.molecule-formula { color: var(--ink); font-weight: 600; }
+.molecule-colors { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.molecule-colors i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 3px; vertical-align: -1px; }
+.score-page { padding-bottom: 12px; color: var(--ink); overflow: hidden; }
+.score-picture text { font-family: var(--font); }
+.score-picture .abcjs-note { cursor: pointer; }
+.score-picture .score-now, .score-picture .score-now path { fill: var(--mark); stroke: var(--mark); }
+.score-speed { margin-left: auto; }
 
 .widget-frame { display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 

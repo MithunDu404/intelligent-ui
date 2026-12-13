@@ -12,14 +12,16 @@ export function validateSpec(spec: unknown): { ok: true; spec: VisualSpec } | { 
 }
 
 /** The lists of the visuals that take long to write, in the order they are written. */
-const GROWS: Record<string, string[]> = { timeline: ["events"], drawing: ["parts"], animation: ["parts", "steps"], photos: ["photos"] };
+const GROWS: Record<string, string[]> = { timeline: ["events"], drawing: ["parts"], animation: ["parts", "steps"], photos: ["photos"], globe: ["places", "arcs", "countries"] };
+/** What such a visual is without the pieces that come last. */
+const REST: Record<string, object> = { animation: { steps: [], loop: false }, globe: { arcs: [], countries: [], view: null } };
 /** A visual that is still being written, without the piece that is only half there. */
 export function finishedSoFar(spec: unknown): unknown {
   const { component } = (spec ?? {}) as { component?: string };
   const lists = component && Object.hasOwn(GROWS, component) ? GROWS[component] : [];
   const now = lists.filter((l) => Array.isArray((spec as Record<string, unknown>)[l])).at(-1);
   if (!now) return spec;
-  const whole: Record<string, unknown> = { ...(component === "animation" && { steps: [], loop: false }), ...(spec as object) };
+  const whole: Record<string, unknown> = { ...REST[component!], ...(spec as object) };
   whole[now] = (whole[now] as unknown[]).slice(0, -1);
-  return (whole[lists[0]] as unknown[]).length ? whole : spec;
+  return lists.some((l) => (whole[l] as unknown[] | undefined)?.length) ? whole : spec;
 }

@@ -36,6 +36,14 @@ from app.router import route
     ("a heatmap of visits by hour", "auto", "heatmap"),
     ("sankey of the household budget", "auto", "sankey"),
     ("something vague", "table", "table"),
+    ("Magellan's voyage around the world", "auto", "globe"),
+    ("flights from London to Tokyo, New York and Sydney", "auto", "globe"),
+    ("structure of caffeine", "auto", "molecule"),
+    ("show the DNA double helix", "auto", "molecule"),
+    ("the structure of the company", "auto", None),
+    ("the C major scale", "auto", "score"),
+    ("sheet music for Ode to Joy", "auto", "score"),
+    ("notes for the meeting in a table", "auto", "table"),
 ])
 def test_route(intent, hint, want):
     assert route(intent, hint) == want

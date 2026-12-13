@@ -51,7 +51,7 @@ test("every kind in the schema can be asked for and named", () => {
     assert.ok(kind in KINDS, `the AI is not told about ${kind}`);
     assert.ok(COMPONENT_META[kind]?.label, `${kind} has no name`);
   }
-  assert.deepEqual(Object.keys(SAMPLES).sort(), ALL.filter((k) => !["bar_chart", "line_chart", "table", "diagram", "map", "math", "code", "timeline", "plot", "geometry", "drawing", "animation", "photos", "video", "sound", "network", "scene3d"].includes(k)).sort());
+  assert.deepEqual(Object.keys(SAMPLES).sort(), ALL.filter((k) => !["bar_chart", "line_chart", "table", "diagram", "map", "math", "code", "timeline", "plot", "geometry", "drawing", "animation", "photos", "video", "sound", "network", "scene3d", "globe", "molecule", "score"].includes(k)).sort());
 });
 
 test("each new chart is valid, draws, and becomes a table", () => {
