@@ -9,8 +9,8 @@ const isWidget = (s: unknown): s is WidgetSpec =>
   !!s && typeof s === "object" && (s as WidgetSpec).component === "widget";
 
 /** Tier 1 specs go through the schema-checked registry; Tier 2 widgets only ever run in the sandbox. */
-export function VisualCard({ spec, streaming, onFail, onWidgetEvent }: {
-  spec: unknown; streaming: boolean; onFail?: OnFail; onWidgetEvent?: (name: string, payload: unknown) => void;
+export function VisualCard({ spec, component, streaming, onFail, onWidgetEvent }: {
+  spec: unknown; component?: string; streaming: boolean; onFail?: OnFail; onWidgetEvent?: (name: string, payload: unknown) => void;
 }) {
   const { live } = usePicking();
   const onEvent = useCallback((name: string, payload: unknown) => onWidgetEvent?.(name, payload), [onWidgetEvent]);
@@ -22,5 +22,5 @@ export function VisualCard({ spec, streaming, onFail, onWidgetEvent }: {
       </div>
     );
   }
-  return <Visual spec={spec} streaming={streaming} onFail={onFail} />;
+  return <Visual spec={spec} component={component} streaming={streaming} onFail={onFail} />;
 }

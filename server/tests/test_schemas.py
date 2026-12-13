@@ -1,7 +1,7 @@
 import json, pytest
 from pydantic import ValidationError, TypeAdapter
 from pydantic_core import from_json
-from schemas.components import visual_adapter, BarChart, Bar, COMPONENTS
+from schemas.components import visual_adapter, BarChart, Bar, COMPONENTS, MapView, Molecule, Photos, Widget
 from schemas.strict_check import problems, to_strict
 
 GOOD = {"component": "bar_chart", "title": "Sales", "unit": "INR",
@@ -61,3 +61,12 @@ def test_pydantic_partial_validation():
 
 def test_pydantic_core_from_json_partial():
     assert from_json('{"bars":[{"label":"Q1"', allow_partial=True) == {"bars": [{"label": "Q1"}]}
+
+
+def test_to_strict_prunes_unused_defs_and_widget_is_strict_safe():
+    map_strict = to_strict(MapView.model_json_schema(), for_model=True)
+    assert "FoundRoute" not in map_strict.get("$defs", {})
+    assert "Found" not in to_strict(Photos.model_json_schema(), for_model=True).get("$defs", {})
+    assert "FoundMolecule" not in to_strict(Molecule.model_json_schema(), for_model=True).get("$defs", {})
+    assert "FoundRoute" in to_strict(visual_adapter.json_schema()).get("$defs", {})
+    assert problems(to_strict(Widget.model_json_schema(), for_model=True)) == []

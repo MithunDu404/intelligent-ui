@@ -3,7 +3,7 @@ import { ScatterChart } from "echarts/charts";
 import { GridComponent, LegendComponent } from "echarts/components";
 import { LabelLayout } from "echarts/features";
 import type { ScatterChart as Spec } from "../../visual-spec.gen.ts";
-import { themed } from "../chart-theme.ts";
+import { moreLegend, themed } from "../chart-theme.ts";
 import { anyChosen, label, outline, quiet, strong, type Drawing } from "./drawing.ts";
 
 use([ScatterChart, GridComponent, LegendComponent, LabelLayout]);
@@ -15,7 +15,8 @@ const scatter: Drawing<Spec> = {
   option(spec, look) {
     const { c, parts } = look;
     const t = themed(c);
-    const groups = [...new Set(spec.points.map((p) => p.group ?? ""))];
+    const own = [...new Set(spec.points.flatMap((p) => p.group ?? []))];
+    const groups: (string | null)[] = spec.points.some((p) => p.group === null) ? [...own, null] : own;   // those in no group come last
     const many = groups.length > 1;
     const biggest = Math.max(...spec.points.map((p) => p.size ?? 0), 0);
     const size = (v: number | null) => (biggest && v !== null ? 10 + 34 * Math.sqrt(Math.max(0, v) / biggest) : 12);
@@ -25,16 +26,16 @@ const scatter: Drawing<Spec> = {
     const order = spec.points.map((_, i) => i).sort((a, b) => (spec.points[b].size ?? 0) - (spec.points[a].size ?? 0));   // small ones on top
     const name = { ...quiet(c), color: c.text };
     return {
-      grid: { left: 4, right: named ? 12 + longest * 7 : 12, top: 34, bottom: many ? 62 : 30, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
-      legend: { show: many, bottom: 0, left: 0, itemWidth: 12, itemHeight: 12, itemGap: 20, icon: "circle", data: groups, textStyle: { ...quiet(c), fontSize: 14 } },
-      xAxis: { type: "value", name: spec.x_label, nameLocation: "middle", nameGap: 30, scale: true, ...t.value, nameTextStyle: name, axisLine: { show: true, lineStyle: { color: c.text, width: 1.5 } }, splitLine: { show: false } },
-      yAxis: { type: "value", name: spec.y_label, nameLocation: "end", nameGap: 14, scale: true, ...t.value, nameTextStyle: { ...name, align: "left" } },
+      grid: { left: 4, right: named ? 12 + longest * 7 : 12, top: 34, bottom: many ? 62 + moreLegend(own, look.width, 12) : 30, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
+      legend: { show: many, bottom: 0, left: 0, itemWidth: 12, itemHeight: 12, itemGap: 20, icon: "circle", data: own, textStyle: { ...quiet(c), fontSize: 14 } },
+      xAxis: { type: "value", name: spec.x_label, nameLocation: "middle", nameGap: 30, scale: true, min: look.scale?.[0] ?? null, max: look.scale?.[1] ?? null, ...t.value, nameTextStyle: name, axisLine: { show: true, lineStyle: { color: c.text, width: 1.5 } }, splitLine: { show: false } },
+      yAxis: { type: "value", name: spec.y_label, nameLocation: "end", nameGap: 14, scale: true, min: look.scale?.[2] ?? null, max: look.scale?.[3] ?? null, ...t.value, nameTextStyle: { ...name, align: "left" } },
       series: groups.map((g, k) => ({
-        type: "scatter", id: g || "one", name: g, emphasis: { scale: 1.1 }, labelLayout: { hideOverlap: true }, itemStyle: { color: c.palette[k] ?? c.muted },
+        type: "scatter", id: g === null ? "one" : `group ${g}`, name: g ?? "", emphasis: { scale: 1.1 }, labelLayout: { hideOverlap: true }, itemStyle: { color: (g === null && many ? undefined : c.palette[k]) ?? c.muted },
         label: { ...label(c), textBorderColor: c.page, textBorderWidth: 3, show: named, position: "right", distance: 6, formatter: (p: { data: { told: string } }) => p.data.told },
         data: order.flatMap((i) => {
           const p = spec.points[i];
-          if ((p.group ?? "") !== g) return [];
+          if (p.group !== g) return [];
           const on = strong(look, parts[i].name);
           return [{
             name: parts[i].name, part: parts[i].name, told: p.label ?? "", value: [p.x, p.y], symbolSize: size(p.size),
@@ -49,6 +50,6 @@ const scatter: Drawing<Spec> = {
     const best = away.indexOf(Math.min(...away));
     return away[best] <= REACH ? best : undefined;
   },
-  height: (_spec, width) => (width < 520 ? 340 : 420),
+  height: (spec, width) => (width < 520 ? 340 : 420) + moreLegend([...new Set(spec.points.flatMap((p) => p.group ?? []))], width, 12),
 };
 export default scatter;

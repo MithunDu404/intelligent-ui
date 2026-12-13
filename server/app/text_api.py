@@ -80,6 +80,8 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
             buf += chunk
             for env in streamer.feed(buf):
                 yield sse(envelope_or_ref(env, store))
+        if streamer.last is None:
+            raise RuntimeError("the visual didn't arrive")
         if found := await look_up(component, streamer.last):
             yield sse(envelope_or_ref(streamer.add(found), store))
         yield sse({"type": "done", "visual_id": vid, "seq": streamer.seq}, "meta")

@@ -210,7 +210,7 @@ export function App() {
     const ctrl = new AbortController();
     drawing.current.set(ctrl, id);
     patch(id, { changing: order });
-    const now = `The current version. Change only what was asked and copy the rest exactly:\n${JSON.stringify(item.spec)}`;
+    const now = `The current version. Change only what was asked and copy the rest exactly:\n${JSON.stringify({ ...(item.spec as object), found: undefined })}`;   // the server looks things up again, and a road or a molecule would leave no room
     const full = { ...req, data: dataFor(req, order, now.length < MAX_TEXT ? now : "") };
     let settle!: { resolve: (p: Picked | null) => void; reject: (e: Error) => void };
     const type = new Promise<Picked | null>((resolve, reject) => { settle = { resolve, reject }; });

@@ -105,15 +105,15 @@ const factorial = (n: number): number => {
 };
 
 const splitIdent = (raw: string, allowed: Set<string>): Tok[] => {
-  if (allowed.has(raw)) return [{ type: "var", name: raw }];
   const lower = raw.toLowerCase();
   if (FUNCTIONS.has(lower)) return [{ type: "fn", name: lower }];
   const exactConst = CONSTANTS.get(lower);
   if (exactConst) return [{ type: "const", name: lower, ...exactConst }];
+  if (allowed.has(raw)) return [{ type: "var", name: raw }];
 
   const candidates: Array<{ key: string; ci: boolean; tok: Tok }> = [];
-  for (const name of allowed) candidates.push({ key: name, ci: false, tok: { type: "var", name } });
   for (const [name, c] of CONSTANTS) candidates.push({ key: name, ci: true, tok: { type: "const", name, ...c } });
+  for (const name of allowed) candidates.push({ key: name, ci: false, tok: { type: "var", name } });
   for (const name of FUNCTIONS.keys()) candidates.push({ key: name, ci: true, tok: { type: "fn", name } });
   candidates.sort((a, b) => b.key.length - a.key.length);
 
@@ -196,6 +196,27 @@ const parseTokens = (tokens: Tok[]): { ast: Node; uses: string[] } => {
   };
   const leave = () => { depth--; };
   const peek = (): Tok | undefined => tokens[pos];
+  const closesBar = (start: number, barDepth: number): boolean => {
+    let d = barDepth - 1;
+    let p = 0;
+    let canClose = true;
+    for (let k = start + 1; k < tokens.length; k++) {
+      const tk = tokens[k];
+      if (tk.type === "lparen") { p++; canClose = false; continue; }
+      if (tk.type === "rparen") { if (p === 0) break; p--; canClose = true; continue; }
+      if (p > 0) continue;
+      if (tk.type === "comma") break;
+      if (tk.type === "bar") {
+        const nx = tokens[k + 1];
+        const cantStart = !nx || nx.type === "bar" || nx.type === "rparen" || nx.type === "comma" || (nx.type === "op" && nx.value !== "+" && nx.value !== "-");
+        if (canClose && d > 0 && cantStart) { d--; canClose = true; continue; }
+        if (cantStart) return false;
+        d++; canClose = false; continue;
+      }
+      canClose = tk.type === "num" || tk.type === "var" || tk.type === "const" || (tk.type === "op" && tk.value === "!");
+    }
+    return d === 0;
+  };
   const canStartImplicit = (t: Tok | undefined): boolean =>
     t !== undefined && (
       t.type === "num" ||
@@ -203,7 +224,7 @@ const parseTokens = (tokens: Tok[]): { ast: Node; uses: string[] } => {
       t.type === "const" ||
       t.type === "fn" ||
       t.type === "lparen" ||
-      (t.type === "bar" && absDepth === 0)
+      (t.type === "bar" && (absDepth === 0 || !closesBar(pos, absDepth)))
     );
 
   const parseAdd = (): Node => {
@@ -507,7 +528,7 @@ const toTex = (node: Node, values?: Record<string, number>): TexRes => {
 export function readFormula(source: string, names: string[]): Formula {
   if (typeof source !== "string") throw new BadFormula("formula must be text");
   if (source.length > MAX_LENGTH) throw new BadFormula("formula is too long");
-  const stripped = source.replace(/^\s*(?:y|r|f\s*\(\s*x\s*\)|r\s*\(\s*t\s*\))\s*=/, "").trim();
+  const stripped = source.replace(/^\s*(?:x|y|r|(?:f|x|y|r)\s*\(\s*(?:x|t)\s*\))\s*=/, "").trim();
   if (!stripped) throw new BadFormula("formula is empty");
 
   const allowed = new Set(names.filter((n) => n.length > 0));

@@ -1,29 +1,18 @@
 import { use } from "echarts/core";
 import { PieChart } from "echarts/charts";
 import { TitleComponent } from "echarts/components";
-import { CannotDraw } from "../../kinds.ts";
 import { formatNumber, shortNumber, withUnit } from "../../spec-text.ts";
 import type { PieChart as Spec } from "../../visual-spec.gen.ts";
-import { label, outline, quiet, strong, type Drawing } from "./drawing.ts";
+import { folded, label, outline, quiet, strong, type Drawing } from "./drawing.ts";
 
 use([PieChart, TitleComponent]);
 
 const NARROW = 520;     // px
 const MOST = [8, 6];    // slices, and on a phone; after that the small ones go together
 
-const LINE = 11;        // letters in a line on a phone
-/** A long name on two lines at most, so it stays beside its slice. */
-function folded(name: string): string {
-  if (name.length <= LINE) return name;
-  const cut = name.lastIndexOf(" ", LINE);
-  const [first, rest] = cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name.slice(0, LINE), name.slice(LINE)];
-  return `${first}\n${rest.length > LINE ? `${rest.slice(0, LINE - 1)}…` : rest}`;
-}
-
 const pie: Drawing<Spec> = {
   option(spec, look) {
     const { c, parts, width, done } = look;
-    if (spec.slices.some((s) => s.value < 0)) throw new CannotDraw("a pie can't show values below zero");
     const all = spec.slices.reduce((n, s) => n + s.value, 0);
     const sorted = spec.slices.map((s, i) => ({ label: s.label, value: s.value, part: parts[i].name as string | undefined })).sort((a, b) => b.value - a.value);
     const narrow = width < NARROW;
@@ -45,10 +34,10 @@ const pie: Drawing<Spec> = {
           ...label(c), lineHeight: 19, formatter: (p: { data: { name: string; told: string } }) => `${p.data.name.split("\n").map((l) => `{n|${l}}`).join("\n")}\n{v|${p.data.told}}`,
           rich: { n: { ...label(c), fontWeight: 600 }, v: quiet(c) },
         },
-        data: shown.map((s) => ({
-          name: narrow ? folded(s.label) : s.label, value: s.value, part: s.part,
+        data: shown.map((s) => ({ s, names: s.part === undefined ? rest.map((r) => r.part!) : [s.part] })).map(({ s, names }) => ({
+          name: narrow ? folded(s.label) : s.label, value: s.value, part: s.part, ...(s.part === undefined && { about: [s.label, ...rest.map((r) => `${r.part}: ${withUnit(r.value, spec.unit)}`)] }),
           told: spec.unit === "%" ? withUnit(s.value, "%") : narrow ? share(s.value) : `${withUnit(s.value, spec.unit)}, ${share(s.value)}`,
-          itemStyle: { color: strong(look, s.part ?? "", s.part !== undefined && s.part === top) ? c.palette[0] : c.soft, borderRadius: 3, ...outline(look, s.part ?? "") },
+          itemStyle: { color: names.some((n) => strong(look, n, n === top)) ? c.palette[0] : c.soft, borderRadius: 3, ...names.map((n) => outline(look, n)).find((o) => o.borderColor) },
         })),
       }],
     };

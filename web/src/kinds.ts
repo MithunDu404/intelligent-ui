@@ -49,6 +49,7 @@ const LISTS: Partial<Record<VisualSpec["component"], Listed>> = {
   treemap: {
     list: "items", one: "part", value: "value", name: (r) => r.label as string,
     columns: (s: Of<"treemap">) => [text("label", "Name"), text("parent", "Part of", true), number("value", s.unit ?? "Value", true)],
+    detail: (r, s: Of<"treemap">) => withUnit(sizeOf(s, r.label as string, r.value as number | null), s.unit),
   },
   box_plot: {
     list: "groups", one: "group", name: (r) => r.label as string,
@@ -63,7 +64,7 @@ const LISTS: Partial<Record<VisualSpec["component"], Listed>> = {
   candlestick: {
     list: "candles", one: "day", name: (r) => r.date as string,
     columns: () => [text("date", "Date"), number("open", "Open"), number("high", "High"), number("low", "Low"), number("close", "Close")],
-    detail: (r, s: Of<"candlestick">) => `${withUnit(r.open as number, s.unit)} to ${withUnit(r.close as number, s.unit)}`,
+    detail: (r, s: Of<"candlestick">) => `${withUnit(r.open as number, s.unit)} to ${withUnit(r.close as number, s.unit)}, lowest ${formatNumber(r.low as number)}, highest ${formatNumber(r.high as number)}`,
   },
 };
 
@@ -71,6 +72,8 @@ export type Gridded = Heatmap | RadarChart;
 /** A chart with a number for each pair of a row and a column. */
 export const isGridded = (spec: AnySpec): spec is Gridded => spec.component === "heatmap" || spec.component === "radar_chart";
 export const columnsOf = (spec: Gridded) => (spec.component === "heatmap" ? spec.columns : spec.axes.map((a) => a.label));
+/** The names of its rows and of its columns. Both may have the same one, as in a table of how subjects go together. */
+export const sidesOf = (spec: Gridded): [string[], string[]] => [uniqueNames(spec.rows.map((r) => r.label)), uniqueNames(columnsOf(spec))];
 export const cellName = (row: string, column: string) => `${row}, ${column}`;
 
 const listed = (spec: AnySpec) => LISTS[spec.component as VisualSpec["component"]];
@@ -84,6 +87,44 @@ export const isChart = (spec: AnySpec): spec is Chart => ![...OWN, "widget"].inc
 /** The kinds this file describes: every chart but bars and lines. */
 export const isOther = (spec: AnySpec) => isGridded(spec) || !!listed(spec) || spec.component === "gauge";
 
+const childrenOf = (spec: Of<"treemap">, label: string) => spec.items.filter((x) => x.parent === label && x.label !== label);
+/** How big a part is drawn: all that is in it, or its own value when nothing is. */
+function sizeOf(spec: Of<"treemap">, label: string, own: number | null, above: string[] = []): number {
+  const inside = above.includes(label) ? [] : childrenOf(spec, label);
+  return inside.length ? inside.reduce((n, x) => n + sizeOf(spec, x.label, x.value, [...above, label]), 0) : own ?? 0;
+}
+/** The parts nothing else is in, as bars, so that none counts twice. */
+export const leavesOf = (spec: Of<"treemap">) => spec.items.filter((x) => !childrenOf(spec, x.label).length).map((x) => ({ label: x.label, value: x.value ?? 0 }));
+
+/** Whether following the links can lead back to where it began. */
+export function goesRound(links: { source: string; target: string }[]): boolean {
+  const state = new Map<string, "open" | "done">();
+  const visit = (place: string): boolean => {
+    if (state.has(place)) return state.get(place) === "open";
+    state.set(place, "open");
+    const round = links.some((l) => l.source === place && visit(l.target));
+    state.set(place, "done");
+    return round;
+  };
+  return links.some((l) => visit(l.source));
+}
+
+/** Why these numbers can't be drawn as this chart, in words for the user. Null when they can. */
+export function problemOf(spec: AnySpec): string | null {
+  switch (spec.component) {
+    case "pie_chart": return spec.slices.some((s) => s.value < 0) ? "a pie can't show values below zero" : spec.slices.every((s) => s.value === 0) ? "a pie needs a value above zero" : null;
+    case "funnel": return spec.stages.some((s) => s.value < 0) ? "a funnel can't show values below zero" : null;
+    case "gauge": return spec.max <= spec.min ? "the highest value must be above the lowest" : null;
+    case "sankey": return goesRound(spec.flows) ? "the flows go round in a circle" : spec.flows.some((f) => f.value < 0) ? "a flow can't be below zero" : spec.flows.every((f) => f.value === 0) ? "it needs a flow above zero" : null;
+    case "treemap": return goesRound(spec.items.flatMap((x) => (x.parent && x.parent !== x.label ? [{ source: x.parent, target: x.label }] : []))) ? "the parts go round in a circle" : spec.items.some((x) => (x.value ?? 0) < 0) ? "a part can't be smaller than zero" : spec.items.every((x) => !x.value) ? "it needs a part above zero" : null;
+    case "radar_chart": return spec.axes.length < 3 ? "a radar chart needs three or more qualities" : spec.axes.some((a) => a.max <= 0) ? "the highest mark of a quality must be above zero"
+      : spec.rows.some((r) => r.values.some((v) => v !== null && v < 0)) ? "a radar chart can't show values below zero" : null;
+    case "box_plot": { const bad = spec.groups.find((g) => !(g.min <= g.q1 && g.q1 <= g.median && g.median <= g.q3 && g.q3 <= g.max)); return bad ? `the numbers of ${bad.label} don't go from lowest to highest` : null; }
+    case "candlestick": { const bad = spec.candles.find((x) => x.low > Math.min(x.open, x.close) || x.high < Math.max(x.open, x.close)); return bad ? `on ${bad.date} the price opened or closed outside its lowest and highest` : null; }
+    default: return null;
+  }
+}
+
 /** The places a flow chart joins, in the order they come up. */
 export const placesOf = (spec: Of<"sankey">) => [...new Set(spec.flows.flatMap((f) => [f.source, f.target]))];
 /** How much goes through a place: what comes in, or what leaves when nothing does. */
@@ -95,9 +136,9 @@ export function through(spec: Of<"sankey">, place: string): number {
 export function partsOfOther(spec: AnySpec): Part[] {
   const unit = unitOf(spec);
   if (isGridded(spec)) {
-    const [rows, columns] = [uniqueNames(spec.rows.map((r) => r.label)), columnsOf(spec)];
-    return [...rows.map((name) => ({ name })), ...columns.map((name) => ({ name })),
-      ...spec.rows.flatMap((r, i) => columns.flatMap((c, j) => (r.values[j] === null || r.values[j] === undefined ? [] : [{ name: cellName(rows[i], c), detail: withUnit(r.values[j]!, unit), value: r.values[j]! }])))];
+    const [rows, columns] = sidesOf(spec);
+    return [...new Set([...rows, ...columns])].map((name): Part => ({ name })).concat([
+      ...spec.rows.flatMap((r, i) => columns.flatMap((c, j) => (r.values[j] === null || r.values[j] === undefined ? [] : [{ name: cellName(rows[i], c), detail: withUnit(r.values[j]!, unit), value: r.values[j]! }])))]);
   }
   const kind = listed(spec);
   if (!kind) return [];
@@ -113,14 +154,15 @@ export function partsOfOther(spec: AnySpec): Part[] {
 /** Only the parts that `has` says yes to. `names` are the ones that were asked for. */
 export function keepOther(spec: AnySpec, names: string[], has: (name: string) => boolean): { spec: AnySpec; left: number } {
   if (isGridded(spec)) {
-    const columns = columnsOf(spec);
-    const rows = uniqueNames(spec.rows.map((r) => r.label));
-    if (names.every((n) => rows.includes(n))) { const next = spec.rows.filter((_, i) => has(rows[i])); return { spec: { ...spec, rows: next }, left: next.length }; }
-    if (!names.every((n) => columns.includes(n))) throw new Error("Name whole rows or whole columns.");
-    const stay = columns.map(has);
+    const [rows, columns] = sidesOf(spec);
+    const [down, across] = [rows, columns].map((side) => names.every((n) => side.includes(n)));
+    if (!down && !across) throw new Error("Name whole rows or whole columns.");
+    const kept = down ? spec.rows.filter((_, i) => has(rows[i])) : spec.rows;
+    if (down && (!across || names.some(has))) return { spec: { ...spec, rows: kept }, left: kept.length };
+    const stay = columns.map(has);   // without one that is both a row and a column, both go
     const only = <T,>(list: T[]) => list.filter((_, j) => stay[j]);
-    const next: GridRow[] = spec.rows.map((r) => ({ ...r, values: only(r.values) }));
-    const left = stay.filter(Boolean).length;
+    const next: GridRow[] = kept.map((r) => ({ ...r, values: only(r.values) }));
+    const left = Math.min(kept.length, stay.filter(Boolean).length);
     return { spec: spec.component === "heatmap" ? { ...spec, columns: only(spec.columns), rows: next } : { ...spec, axes: only(spec.axes), rows: next }, left: spec.component === "radar_chart" && left < 3 ? 0 : left };
   }
   const kind = listed(spec);
@@ -148,6 +190,12 @@ export function keepOther(spec: AnySpec, names: string[], has: (name: string) =>
 
 const cell = (v: Cell | undefined, format: (n: number) => string) => (v === null || v === undefined ? "" : typeof v === "number" ? format(v) : v);
 
+/** Which columns of its table hold numbers that can be checked. Null when all but the first may. */
+export const countedColumns = (spec: AnySpec): boolean[] | null => {
+  const kind = spec.component === "timeline" ? undefined : listed(spec);
+  return kind ? [false, ...kind.columns(spec as never).slice(spec.component === "sankey" ? 2 : 1).map((c) => c.number)] : null;
+};
+
 /** The chart as a table. Its first column names the parts. */
 export function tableOfOther(spec: Chart, format: (n: number) => string): Table {
   const table = (columns: string[], rows: string[][]): Table => ({ component: "table", title: spec.title, columns: columns.map((label, i) => ({ key: `c${i}`, label })), rows });
@@ -160,7 +208,7 @@ export function tableOfOther(spec: Chart, format: (n: number) => string): Table 
 }
 
 /** The cells to type in, and how to put them back. */
-export interface Sheet { columns: string[]; heads: boolean[]; numeric: boolean[]; blank: boolean[]; rows: string[][]; back: (columns: string[], rows: Cell[][]) => AnySpec }
+export interface Sheet { fixed?: boolean; columns: string[]; heads: boolean[]; numeric: boolean[]; blank: boolean[]; rows: string[][]; back: (columns: string[], rows: Cell[][]) => AnySpec }
 export function sheetOf(spec: AnySpec): Sheet | null {
   if (isGridded(spec)) {
     const columns = columnsOf(spec);
@@ -176,10 +224,16 @@ export function sheetOf(spec: AnySpec): Sheet | null {
       },
     };
   }
+  if (spec.component === "gauge") {
+    return {
+      fixed: true, columns: ["Value", "Lowest", "Highest"], heads: [false, false, false], numeric: [true, true, true], blank: [false, false, false], rows: [[spec.value, spec.min, spec.max].map(String)],
+      back: (_heads, [[value, min, max]]) => ({ ...spec, value: value as number, min: min as number, max: max as number }),
+    };
+  }
   const kind = listed(spec);
   if (!kind) return null;
   const columns = kind.columns(spec as never);
-  const empty: Row = spec.component === "scatter_chart" ? { label: null, group: null, size: null } : {};
+  const empty: Row = spec.component === "scatter_chart" ? { label: null, group: null, size: null } : spec.component === "timeline" ? { lane: null } : {};
   return {
     columns: columns.map((c) => c.label), heads: columns.map(() => false), numeric: columns.map((c) => c.number), blank: columns.map((c) => !!c.blank),
     rows: rowsOf(spec, kind).map((r) => columns.map((c) => cell(r[c.key], String))),

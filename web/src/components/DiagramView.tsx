@@ -6,10 +6,14 @@ import { Ripple } from "../Ripple.tsx";
 import { Sideways } from "../Sideways.tsx";
 import type { Diagram } from "../visual-spec.gen.ts";
 import { CHART_COLORS, FONT, useTheme, type ChartColors } from "../theme.ts";
+import { mix } from "./charts/drawing.ts";
 
 const look = (c: ChartColors) => ({
   fontFamily: FONT, fontSize: "16px",
   background: c.page, mainBkg: c.surface, textColor: c.text, titleColor: c.text, lineColor: c.muted,
+  quadrant1Fill: mix(c.page, c.palette[0], 0.2), quadrant2Fill: mix(c.page, c.palette[0], 0.08), quadrant3Fill: c.page, quadrant4Fill: mix(c.page, c.palette[0], 0.08),
+  quadrantPointFill: c.palette[0], quadrantPointTextFill: c.text, quadrantTitleFill: c.text, quadrantXAxisTextFill: c.muted, quadrantYAxisTextFill: c.muted, quadrantInternalBorderStrokeFill: c.border, quadrantExternalBorderStrokeFill: c.border,
+  ...Object.fromEntries([1, 2, 3, 4].map((i) => [`quadrant${i}TextFill`, c.muted])),
   primaryColor: c.surface, primaryTextColor: c.text, primaryBorderColor: c.text,
   secondaryColor: c.page, secondaryTextColor: c.text, secondaryBorderColor: c.border,
   tertiaryColor: c.page, tertiaryTextColor: c.text, tertiaryBorderColor: c.border,
@@ -20,7 +24,7 @@ const look = (c: ChartColors) => ({
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [
     [`cScale${i}`, c.grid], [`cScaleLabel${i}`, c.text], [`cScalePeer${i}`, c.border], [`cScaleInv${i}`, c.border],
   ]).flat()),
-  ...Object.fromEntries([...c.palette, c.muted, c.border].map((hue, i) => [`pie${i + 1}`, hue])),
+  ...Object.fromEntries([...c.palette, ...c.palette.map((hue) => mix(hue, c.page, 0.45))].map((hue, i) => [`pie${i + 1}`, hue])),
   pieStrokeColor: c.page, pieOuterStrokeColor: c.page, pieOpacity: "1", pieSectionTextColor: c.page, pieSectionTextSize: "18px",
   ...Object.fromEntries([c.text, ...c.palette, c.muted, c.soft].slice(0, 8).flatMap((hue, i) => [[`git${i}`, hue], [`gitInv${i}`, c.page], [`gitBranchLabel${i}`, c.page]])),
   commitLabelColor: c.text, commitLabelBackground: c.page, commitLabelFontSize: "14px",
@@ -30,16 +34,31 @@ const look = (c: ChartColors) => ({
   packet: { startByteColor: c.muted, endByteColor: c.muted, labelColor: c.text, blockStrokeColor: c.border, blockFillColor: c.surface, startByteFontSize: "13px", endByteFontSize: "13px", labelFontSize: "15px", titleColor: c.text },
 });
 
-/** Boxes of a flowchart, branches of a mind map, people in a sequence. */
-const BOX = "g.node, g.mindmap-node, g:has(> rect.actor)";
+/** Boxes of a flowchart, branches of a mind map, people in a sequence, tasks of a plan, points of a 2 by 2. */
+const BOX = "g.node, g.mindmap-node, g:has(> rect.actor), g.data-point, text[class*='taskText']";
 /** Lines that would change our look. */
-const SETTINGS = /^\s*%%\{[^]*?\}%%\s*$/gm;
+const SETTINGS = /%%\{[^]*?\}%%[ \t]*\n?/g;
 const MIN_PLAN = 760;   // px: a narrower plan scrolls sideways
 const nameOf = (box: Element) => (box.textContent ?? "").replace(/\s+/g, " ").trim();
 
 const EDGE = "path.flowchart-link, path.edge, path.relation, path.transition, line[class*='messageLine'], path[class*='messageLine']";
 const FOLLOW = 40;      // ms between one box and the next
 const FOLLOWERS = 8;
+
+let drawings = 0;
+let before: Promise<unknown> = Promise.resolve();
+/** Mermaid keeps one set of settings for the whole page, so diagrams are drawn one after another. */
+function inTurn<T>(draw: () => Promise<T>): Promise<T> {
+  const now = before.then(draw, draw);
+  before = now.catch(() => {});   // whoever asked for it is told
+  return now;
+}
+/** What is wrong with a diagram, without the drawing of arrows Mermaid puts under it. */
+const reasonOf = (e: unknown) => {
+  const [first] = (e instanceof Error ? e.message : String(e)).split("\n");
+  const line = /line (\d+)/i.exec(first)?.[1];
+  return line ? `line ${line} of the diagram can't be read` : "the diagram can't be read";
+};
 
 interface Spots { boxes: Map<string, [number, number]>; edges: Set<string> }
 
@@ -66,23 +85,28 @@ function arrange(svg: SVGSVGElement, was: Spots | undefined, move: boolean): Spo
     if (was?.edges.has(key)) continue;
     const timing = { duration: MS.move, delay: Math.min(++m, FOLLOWERS) * FOLLOW, easing: CURVE.move, fill: "backwards" as const };
     const length = el.getTotalLength();
+    if (!length) continue;
     if (getComputedStyle(el).strokeDasharray !== "none") { el.animate([{ opacity: 0 }, {}], timing); continue; }
     el.style.markerEnd = "none";   // the arrowhead waits for its line
-    el.animate([{ strokeDasharray: `${length}`, strokeDashoffset: length }, { strokeDasharray: `${length}`, strokeDashoffset: 0 }], timing).onfinish = () => { el.style.markerEnd = ""; };
+    const line = el.animate([{ strokeDasharray: `${length}`, strokeDashoffset: length }, { strokeDasharray: `${length}`, strokeDashoffset: 0 }], timing);
+    line.onfinish = line.oncancel = () => { el.style.markerEnd = ""; };
   }
   if (!was) for (const el of svg.querySelectorAll(".edgeLabel, .messageText")) el.animate([{ opacity: 0 }, {}], { duration: MS.leave, delay: MS.move, easing: CURVE.out, fill: "backwards" });
   return now;
 }
 
-export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram; streaming: boolean; onFail?: () => void }) {
+export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram; streaming: boolean; onFail?: (why?: string) => void }) {
   const source = spec.mermaid.replace(SETTINGS, "");
   const id = "m" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const theme = useTheme();
   const [svg, setSvg] = useState<string>("");
-  const [bad, setBad] = useState("");        // the text that could not be drawn
+  const [bad, setBad] = useState<{ source: string; why: string } | null>(null);
+  const [room, setRoom] = useState(0);       // px: only a plan is drawn to fit
+  const plan = /^\s*gantt\b/m.test(source);
   useEffect(() => {
     let live = true;
-    (async () => {
+    inTurn(async () => {
+      if (!live) return;
       const mermaid = (await import("mermaid")).default;
       await document.fonts.load(`16px ${FONT}`, source);   // node sizes are measured with the real font
       mermaid.initialize({
@@ -92,20 +116,25 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
         themeVariables: look(CHART_COLORS[theme]),
         flowchart: { curve: "linear", padding: 14, nodeSpacing: 36, rankSpacing: 52 },
         sequence: { height: 44, mirrorActors: false },
-        gantt: { useWidth: Math.max(MIN_PLAN, box.current?.clientWidth ?? 0), barHeight: 34, barGap: 8, topPadding: 50, gridLineStartPadding: 20, leftPadding: 110, rightPadding: 16, fontSize: 14, sectionFontSize: 14 },
+        gantt: { useWidth: Math.max(MIN_PLAN, room), barHeight: 34, barGap: 8, topPadding: 50, gridLineStartPadding: 20, leftPadding: 110, rightPadding: 40, fontSize: 14, sectionFontSize: 14 },
         packet: { bitWidth: 22, rowHeight: 44 },
         gitGraph: { rotateCommitLabel: false },
       });
-      try {
-        await mermaid.parse(source);           // throws on bad syntax: keep the last good picture
-        const { svg } = await mermaid.render(`${id}-${theme}`, source);
-        if (live) { setSvg(svg); setBad(""); }
-      } catch { if (live) setBad(source); }
-    })();
+      await mermaid.parse(source);           // throws on bad syntax
+      const { svg } = await mermaid.render(`${id}-${drawings++}`, source);   // Mermaid takes an older drawing with the same id off the page
+      if (live) { setSvg(svg); setBad(null); }
+    }).catch((e: unknown) => { if (live) setBad({ source, why: reasonOf(e) }); });
     return () => { live = false; };
-  }, [source, id, theme]);
-  useEffect(() => { if (bad && bad === source && !streaming) onFail?.(); }, [bad, source, streaming, onFail]);
+  }, [source, id, theme, room]);
+  const failed = !streaming && bad?.source === source ? bad.why : "";   // while it is written, the last good picture stays
+  useEffect(() => { if (failed) onFail?.(failed); }, [bad, failed, onFail]);
   const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!plan) return;
+    const ro = new ResizeObserver(() => setRoom(box.current!.parentElement!.clientWidth));
+    ro.observe(box.current!.parentElement!);
+    return () => ro.disconnect();
+  }, [plan]);
   const { id: visual, live, picked, toggle } = usePicking();
   const spots = useRef<Spots | undefined>(undefined);
   useLayoutEffect(() => () => { if (spots.current) keep(`diagram-${visual}`, spots.current); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -127,10 +156,10 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
     <div className="diagram" role="group" aria-label={spec.title}>
       {/* Mermaid's strict mode sanitizes its own SVG output with DOMPurify. */}
       <Sideways className="diagram-box" label={spec.title}>
-        <div ref={box} className={toggle ? "diagram-svg can-pick" : "diagram-svg"} onClick={press} style={{ "--natural": natural } as CSSProperties} dangerouslySetInnerHTML={{ __html: svg }} />
+        <div ref={box} className={toggle ? "diagram-svg can-pick" : "diagram-svg"} onClick={press} style={{ "--natural": natural } as CSSProperties} dangerouslySetInnerHTML={{ __html: failed ? "" : svg }} />
       </Sideways>
       {!streaming && <PickList parts={names.map((name) => ({ name }))} label={spec.title} />}
-      {!svg && !bad && <div className="skeleton skeleton-diagram" aria-hidden="true"><Ripple /></div>}
+      {!svg && !failed && <div className="skeleton skeleton-diagram" aria-hidden="true"><Ripple /></div>}
     </div>
   );
 }

@@ -15,15 +15,16 @@ const GRAMMARS: Partial<Record<Code["language"], Grammar>> = {
   scala: () => import("shiki/langs/scala.mjs"), lua: () => import("shiki/langs/lua.mjs"),
 };
 
-const theme = createCssVariablesTheme({ name: "app", variablePrefix: "--code-", variableDefaults: {}, fontStyle: false });   // colours are in styles.css, so a theme change needs no work here
+const theme = createCssVariablesTheme({ name: "app", variablePrefix: "--code-", variableDefaults: {}, fontStyle: true });   // colours are in styles.css, so a theme change needs no work here
 let made: HighlighterCore | undefined;
 
-export interface Piece { text: string; color?: string }
+const ITALIC = 1;   // a bit of Shiki's FontStyle
+export interface Piece { text: string; color?: string; slanted?: boolean }
 /** Loads a language and gives back the way to colour its code, or null when it has none. */
 export async function colourer(language: Code["language"]): Promise<((code: string) => Piece[][]) | null> {
   const grammar = GRAMMARS[language];
   if (!grammar) return null;
   made ??= createHighlighterCoreSync({ themes: [theme], langs: [], engine: createJavaScriptRegexEngine() });
   await made.loadLanguage((await grammar()).default);
-  return (code) => made!.codeToTokensBase(code, { lang: language, theme: "app" }).map((line) => line.map((t) => ({ text: t.content, color: t.color })));
+  return (code) => made!.codeToTokensBase(code, { lang: language, theme: "app" }).map((line) => line.map((t) => ({ text: t.content, color: t.color, ...(((t.fontStyle ?? 0) & ITALIC) > 0 && { slanted: true }) })));
 }

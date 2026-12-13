@@ -37,3 +37,7 @@ def test_big_envelope_goes_by_reference():
     assert out["type"] == "ui.ref" and out["bytes"] > 12 * 1024
     small = {"type": "ui.render", "visual_id": "v3", "seq": 1, "spec": {"a": 1}}
     assert envelope_or_ref(small, store) is small
+
+
+def test_nothing_is_sent_before_there_is_something_to_show():
+    assert PatchStreamer("v4").feed("{") == []

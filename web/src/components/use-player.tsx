@@ -28,7 +28,7 @@ export function usePlayer(url: string | undefined, length: number) {
         <span className="quiet scene-count">{clock(at)} of {clock(length)}</span>
         {more}
       </div>
-      <audio ref={audio} src={url} preload="auto" onPlay={() => { setPlaying(true); startsPlaying(stop); }} onPause={() => { setPlaying(false); stopsPlaying(stop); }} onEnded={() => { setPlaying(false); setAt(0); stopsPlaying(stop); }} />
+      <audio ref={audio} src={url} preload="auto" onPlay={() => { setPlaying(true); setProblem(""); startsPlaying(stop); }} onPause={() => { setPlaying(false); stopsPlaying(stop); }} onEnded={() => { setPlaying(false); setAt(0); stopsPlaying(stop); }} />
     </>
   );
   return { audio, at, playing, problem, seek, bar };

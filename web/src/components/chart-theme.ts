@@ -10,6 +10,18 @@ export function fitsValues(values: number[]): boolean {
   return values.length > 1 && most > least && least > 0 && (most - least) / most < 0.4;
 }
 
+const LEGEND_ROW = 34;   // px
+/** How much further up the chart ends when its legend takes more than one row. */
+export function moreLegend(names: string[], width: number, mark: number): number {
+  let [rows, filled] = [0, 0];
+  for (const name of names) {
+    const room = mark + 5 + name.length * 7.2;
+    if (filled && filled + room > width) { rows++; filled = 0; }
+    filled += room + 20;
+  }
+  return width ? rows * LEGEND_ROW : 0;
+}
+
 /** Shared ECharts look: font, axes and tooltip in the app's colours. */
 export function themed(c: ChartColors | undefined, unit: string | null = null) {
   if (!c) return {};

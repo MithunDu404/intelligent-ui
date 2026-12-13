@@ -2,16 +2,28 @@ import type { ECharts, EChartsCoreOption } from "echarts/core";
 import type { Part } from "../../edit-spec.ts";
 import { FONT, type ChartColors } from "../../theme.ts";
 
-export interface Look { c: ChartColors; width: number; parts: Part[]; done: boolean; picked: string[]; marked: string[]; doubtful: string[] }
+export interface Look { c: ChartColors; width: number; parts: Part[]; height: number; done: boolean; picked: string[]; marked: string[]; doubtful: string[]; scale?: number[] | null }
 /** How one kind of chart is drawn. Each is in its own file, so only its own code is loaded. A shape that can be picked has the name of its part in `part`. */
 export interface Drawing<S> {
   option: (spec: S, look: Look) => EChartsCoreOption;
   height?: (spec: S, width: number) => number;
+  /** The least width its names can be read at, in px. On a narrower screen it scrolls sideways. */
+  least?: (spec: S) => number;
   /** Which part a press beside the shapes is for, by its place in the list. Small shapes are hard to hit with a finger. */
   near?: (spec: S, chart: ECharts, x: number, y: number) => number | undefined;
 }
 
-export interface Shape { part?: string }
+/** `about` is what its bubble says when it isn't one part: its name, then a line for each thing. */
+export interface Shape { part?: string; about?: string[] }
+
+const LINE = 11;   // letters in a line on a phone
+/** A long name on two lines at most. */
+export function folded(name: string, most = LINE): string {
+  if (name.length <= most) return name;
+  const cut = name.lastIndexOf(" ", most);
+  const [first, rest] = cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name.slice(0, most), name.slice(most)];
+  return `${first}\n${rest.length > most ? `${rest.slice(0, most - 1)}…` : rest}`;
+}
 export const label = (c: ChartColors) => ({ color: c.text, fontFamily: FONT, fontSize: 14, fontWeight: 500, textBorderWidth: 0 });
 export const quiet = (c: ChartColors) => ({ color: c.muted, fontFamily: FONT, fontSize: 13, fontWeight: 500 });
 

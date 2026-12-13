@@ -149,7 +149,7 @@ export function changeVisualTool(make: MakeChange): AgentTool<ChangeArgs, Change
   const kinds = [...CHANGES, "undo"];
   return {
     name: "change_visual",
-    description: "Changes a chart, table or map in the conversation, at once and without redrawing it. The numbers stay exact.",
+    description: "Changes a chart, timeline, table or map in the conversation, at once and without redrawing it. The numbers stay exact.",
     parameters: {
       type: "object",
       properties: {
@@ -217,7 +217,7 @@ function told(found: Looked): object {
   return { ...found, line: undefined };
 }
 function contents(spec: unknown): string {
-  if (spec === undefined) return "";
+  if (!spec) return "";
   const { html, found, ...rest } = spec as { html?: string; found?: Looked };
   const parts = (rest as { parts?: { svg?: string }[] }).parts;
   if (parts) Object.assign(rest, { parts: parts.map(({ svg: _, ...part }) => part) });   // nor is the drawing of use to it

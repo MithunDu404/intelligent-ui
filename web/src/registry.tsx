@@ -18,9 +18,10 @@ const ready: Partial<Record<VisualSpec["component"], View>> = {};
 /** Fetches the code of the most common visuals while the answer is being thought about. React holds back a lazy one for a
  *  third of a second even when its code is already here, so these are used directly once they are. */
 export async function getReady() {
-  const [charts, tables] = await Promise.all([import("./components/ChartView.tsx"), import("./components/TableView.tsx")]);
+  const [charts, tables, timelines] = await Promise.all([import("./components/ChartView.tsx"), import("./components/TableView.tsx"), import("./components/TimelineView.tsx")]);
   ready.bar_chart = ready.line_chart = charts.default as View;
   ready.table = tables.default as View;
+  ready.timeline = timelines.default as View;
 }
 // One entry per `component` value in the schema. Each library loads only when first used.
 const registry: Record<VisualSpec["component"], ReturnType<typeof lazy>> = {
@@ -70,13 +71,14 @@ class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFai
 const component = (s: unknown) => (s && typeof s === "object" ? (s as { component?: string }).component : undefined);
 const Failed = () => <p role="status" className="visual-error">This visual could not be shown.</p>;
 
-export function Visual({ spec, streaming, onFail }: { spec: unknown; streaming: boolean; onFail?: OnFail }) {
+/** `component` is what was chosen, which is known before its first words arrive. */
+export function Visual({ spec, component: chosenKind, streaming, onFail }: { spec: unknown; component?: string; streaming: boolean; onFail?: OnFail }) {
   const all = validateSpec(spec);
   const v = all.ok || !streaming ? all : validateSpec(finishedSoFar(spec));
   const chosen = useRef(new Map<unknown, View>());   // one that is on the page is never swapped for its other form
   if (!v.ok) {
     // While patches are still arriving a spec may be incomplete; show a skeleton, not an error.
-    return streaming ? <Skeleton component={component(spec)} /> : <Failed />;
+    return streaming ? <Skeleton component={component(spec) ?? chosenKind} /> : <Failed />;
   }
   const lazily = registry[v.spec.component];
   if (!chosen.current.has(lazily)) chosen.current.set(lazily, ready[v.spec.component] ?? lazily);

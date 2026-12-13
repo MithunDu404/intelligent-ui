@@ -1,3 +1,5 @@
+import { formatNumber } from "../spec-text.ts";
+
 export type Spot = [lat: number, lon: number];
 const STEPS = 48;
 
@@ -20,6 +22,27 @@ export function flight(from: Spot, to: Spot): Spot[] {
     return [Math.atan2(z, Math.hypot(x, y)) / rad, lon];
   });
 }
+
+/** A way along these points that takes the short side each time, so it never jumps across the map at 180 degrees. */
+export function onward(points: Spot[]): Spot[] {
+  let last = points[0]?.[1] ?? 0;
+  return points.map(([lat, lon]) => { last = lon + 360 * Math.round((last - lon) / 360); return [lat, last]; });
+}
+
+/** Where each place goes on a map that repeats itself sideways: together, when they sit on both sides of 180 degrees. `crossing` says a line goes over it. */
+export function together(lons: number[], crossing: boolean): (lon: number) => number {
+  const sorted = [...new Set(lons)].sort((a, b) => a - b);
+  if (sorted.length < 2) return (lon) => lon;
+  const gaps = sorted.map((lon, i) => (i ? lon - sorted[i - 1] : lon + 360 - sorted.at(-1)!));
+  const widest = gaps.indexOf(Math.max(...gaps));
+  const start = sorted[widest];
+  if (!widest || (!crossing && 360 - gaps[widest] > 180)) return (lon) => lon;
+  return (lon) => (lon < start ? lon + 360 : lon);
+}
+
+const MILES = /-(US|GB|LR)$/;
+/** A road's length as people there say it. */
+export const distance = (km: number, language: string) => (MILES.test(language) ? `${formatNumber(Math.round(km * 6.21371) / 10)} miles` : `${formatNumber(km)} km`);
 
 /** "12 minutes", "1 hour 20 minutes", "5 days 3 hours". */
 export function minutes(all: number): string {

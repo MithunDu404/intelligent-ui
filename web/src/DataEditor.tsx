@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { badCell, canEdit, fromGrid, pasteInto, toGrid, type Grid } from "./edit-spec.ts";
 import { Icon } from "./icons.tsx";
+import { problemOf } from "./kinds.ts";
 import { Sideways } from "./Sideways.tsx";
 import type { AnySpec } from "./spec-text.ts";
 
@@ -24,6 +25,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
   const kept = rows.map((r) => r.some((c) => c.trim()));
   const wrong = (i: number, j: number) => kept[i] && (badCell(grid, rows[i][j], j));
   const bad = rows.some((r, i) => r.some((_, j) => wrong(i, j)));
+  const problem = !bad && kept.some(Boolean) ? problemOf(fromGrid(spec, grid)) : null;
   const set = (i: number, j: number, value: string) => setRows((all) => all.map((r, k) => (k === i ? r.map((c, n) => (n === j ? value : c)) : r)));
   const addRow = () => setRows((all) => [...all, Array<string>(columns.length).fill("")]);
 
@@ -39,6 +41,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
     if (bad) return form.current!.querySelector<HTMLInputElement>("[data-bad]")?.focus();
     if (!kept.some(Boolean)) return;
     if (!changed) return leave();
+    if (problem) return;
     unsaved.delete(id);
     onSave(fromGrid(spec, grid));
   }
@@ -58,7 +61,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
     if (j === undefined) { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); return; }
     if (!by || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (i + by === rows.length && e.key === "Enter") { goTo.current = `${i + by},${j}`; return addRow(); }
+    if (i + by === rows.length && e.key === "Enter" && !grid.fixed) { goTo.current = `${i + by},${j}`; return addRow(); }
     form.current!.querySelector<HTMLInputElement>(`[data-at="${i + by},${j}"]`)?.focus();
   }
 
@@ -73,7 +76,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
           <thead><tr>{columns.map((c, j) => (
             <th key={j} scope="col" className={grid.numeric[j] ? "num" : undefined}>{grid.heads[j]
               ? <input value={c} aria-label={`Heading ${j + 1}`} onChange={(e) => setGrid({ ...grid, columns: columns.map((was, n) => (n === j ? e.target.value : was)) })} />
-              : grid.unit && j === 1 ? grid.unit : c}</th>
+              : grid.unit !== null && !grid.fixed && c === (first.unit || "Value") ? grid.unit || "Value" : c}</th>
           ))}<th><span className="sr-only">Delete</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
@@ -85,17 +88,17 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
                       onChange={(e) => set(i, j, e.target.value)} onPaste={(e) => paste(e, i, j)} />
                   </td>
                 ))}
-                <td><button type="button" className="icon-btn" aria-label={`Delete ${r[0] || `row ${i + 1}`}`} title="Delete" onClick={() => setRows((all) => all.filter((_, k) => k !== i))}>
-                  <Icon name="close" size={16} /></button></td>
+                <td>{!grid.fixed && <button type="button" className="icon-btn" aria-label={`Delete ${r[0] || `row ${i + 1}`}`} title="Delete" onClick={() => setRows((all) => all.filter((_, k) => k !== i))}>
+                  <Icon name="close" size={16} /></button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </Sideways>
-      <button type="button" className="link" onClick={addRow}>Add a row</button>
+      {!grid.fixed && <button type="button" className="link" onClick={addRow}>Add a row</button>}
       <div className="data-foot">
-        <p className={tried && bad ? "problem small" : "quiet small"} role="status">
-          {tried && bad ? "The marked boxes need a name or a number." : tried && !kept.some(Boolean) ? "Keep at least one row."
+        <p className={tried && (bad || problem) ? "problem small" : "quiet small"} role="status">
+          {tried && bad ? "The marked boxes need a name or a number." : tried && problem ? `It can't be drawn like this: ${problem}.` : tried && !kept.some(Boolean) ? "Keep at least one row."
             : back && changed ? "Your unsaved changes are back." : "You can paste cells from a sheet. Enter goes down, Ctrl+Enter saves."}</p>
         <button type="button" className="btn" onClick={leave}>Cancel</button>
         <button type="submit" className="btn btn-primary">Save</button>

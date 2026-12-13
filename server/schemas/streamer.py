@@ -30,6 +30,8 @@ class PatchStreamer:
             return []
         envs = []
         if self.last is None:
+            if not cur:
+                return []
             envs.append(self._env("ui.render", {"spec": cur}))
         else:
             ops = jsonpatch.make_patch(self.last, cur).patch

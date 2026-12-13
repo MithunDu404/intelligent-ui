@@ -2,24 +2,36 @@ import type { EChartsCoreOption } from "echarts/core";
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
 import { readableLabels, shortNumber, uniqueNames } from "../spec-text.ts";
-import type { Layout } from "./bar-chart-option.ts";
-import { fitsValues, themed } from "./chart-theme.ts";
+import { tipOf, type Layout } from "./bar-chart-option.ts";
+import { fitsValues, moreLegend, themed } from "./chart-theme.ts";
 
 const DASHES = ["solid", "dashed", "dotted"];
 
 export const fitsData = (spec: Spec) => fitsValues(spec.series.flatMap((s) => s.points.map((p) => p.y)));
 export const isBars = (spec: Spec) => spec.look === "bars" || spec.look === "stacked_bars";
 
+const ROOM = 180;   // px, for the names at the ends
+const longestOf = (spec: Spec) => Math.max(0, ...spec.series.map((s) => s.name.length));
+
+/** Where the top of a series is when they are stacked: values above zero go on one another, and so do those below. */
+export function stackedTo(spec: Spec, k: number, x: string): number | undefined {
+  const value = (i: number) => spec.series[i].points.find((p) => p.x === x)?.y;
+  const own = value(k);
+  if (own === undefined || !spec.look?.startsWith("stacked")) return own;
+  return spec.series.slice(0, k).reduce((n, _, i) => { const v = value(i) ?? 0; return (v < 0) === (own < 0) ? n + v : n; }, own);
+}
+
 /** Lines are named at their ends when there is room and the ends sit apart; otherwise a legend names them. */
 export function namedAtEnds(spec: Spec, width: number): boolean {
   if (spec.series.length < 2 || spec.series.length > 4 || width < 560) return false;
   const values = spec.series.flatMap((s) => s.points.map((p) => p.y));
   const range = Math.max(...values) - Math.min(...values) || 1;
+  if (longestOf(spec) * 8 + 16 > ROOM || spec.series.some((s) => s.points.at(-1)?.x !== spec.series[0].points.at(-1)?.x)) return false;
   const ends = spec.series.map((s) => s.points.at(-1)?.y ?? 0).sort((a, b) => a - b);
   return ends.every((e, i) => i === 0 || (e - ends[i - 1]) / range > 0.07);
 }
 
-export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, picked = [], marked = [], doubtful = [], scale }: Omit<Layout, "sideways" | "done"> = {}): EChartsCoreOption {
+export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, picked = [], marked = [], doubtful = [], scale, sideways = false }: Omit<Layout, "done"> = {}): EChartsCoreOption {
   const t = themed(colors, spec.unit);
   // One shared x axis: every x value that appears in any series, in first-seen order.
   const xs: string[] = [];
@@ -30,39 +42,42 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
   const atEnds = look === "lines" && namedAtEnds(spec, width);
   const legend = spec.series.length > 1 && !atEnds;
   const valued = spec.series.length === 1 && xs.length <= 12;
-  const roomy = bars && !stacked && width / Math.max(1, xs.length * spec.series.length) > 40;   // for a number on each bar
+  const roomy = bars && !stacked && (sideways || width / Math.max(1, xs.length * spec.series.length) > 40);   // for a number on each bar
   const ids = uniqueNames(spec.series.map((s) => s.name));
-  const longest = Math.max(0, ...spec.series.map((s) => s.name.length));
+  const namesOf = (s: Spec["series"][number], x: string) => (spec.series.length > 1 ? `${s.name}, ${x}` : x);
   const on = picked.length ? picked : marked;
   const someLines = spec.series.length > 1 && spec.series.some((s) => on.includes(s.name));
+  const along = { type: "category", boundaryGap: valued || bars, data: readableLabels(xs), ...t.category, inverse: sideways,
+    ...(t.label && !valued && !bars && { axisLabel: { ...t.label, showMinLabel: true, showMaxLabel: true, alignMinLabel: "left", alignMaxLabel: "right", hideOverlap: true } }),
+    ...(t.label && sideways && { axisLabel: { ...t.label, width: Math.max(90, width * 0.32), overflow: "break", interval: 0 } }) };
+  const values = { type: "value", ...t.value, min: scale?.[0] ?? null, max: scale?.[1] ?? null, ...(!scale && look === "lines" && fitsData(spec) && { scale: true, boundaryGap: ["12%", "12%"] }) };
   return {
     ...(colors && {
       color: t.color, textStyle: t.textStyle,
-      grid: { left: 0, right: atEnds ? Math.min(180, longest * 8 + 16) : valued ? 0 : 14, top: 26, bottom: legend ? 40 : 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
+      grid: { left: 0, right: atEnds ? longestOf(spec) * 8 + 16 : sideways && roomy ? 64 : valued ? 0 : 14, top: 26, bottom: legend ? 40 + moreLegend(spec.series.map((s) => s.name), width, 26) : 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
     }),
     aria: { enabled: true },
     tooltip: { trigger: "axis", axisPointer: { lineStyle: { color: colors?.border, type: "solid" } }, ...t.tooltip },
     legend: { show: legend, bottom: 0, left: 0, itemWidth: 26, itemGap: 20, data: spec.series.map((s) => s.name), textStyle: { ...t.label, fontSize: 14 } },
-    xAxis: { type: "category", boundaryGap: valued || bars, data: readableLabels(xs), ...t.category,
-      ...(t.label && !valued && !bars && { axisLabel: { ...t.label, showMinLabel: true, showMaxLabel: true, alignMinLabel: "left", alignMaxLabel: "right", hideOverlap: true } }) },
-    yAxis: { type: "value", ...t.value, min: scale?.[0] ?? null, max: scale?.[1] ?? null, ...(!scale && look === "lines" && fitsData(spec) && { scale: true, boundaryGap: ["12%", "12%"] }) },
+    xAxis: sideways ? values : along,
+    yAxis: sideways ? along : values,
     series: spec.series.map((s, i) => {
       const byX = new Map(s.points.map((p) => [p.x, p.y]));
       const extra = i - (colors?.palette.length ?? Infinity);
       const quiet = someLines && !on.includes(s.name);
-      const doubted = (x: string) => doubtful.includes(spec.series.length > 1 ? `${s.name}, ${x}` : x);
-      const strong = (x: string) => on.includes(x) || (spec.series.length > 1 && on.includes(`${s.name}, ${x}`));
+      const doubted = (x: string) => doubtful.includes(namesOf(s, x));
+      const strong = (x: string) => on.includes(x) || on.includes(namesOf(s, x));
       const color = extra >= 0 ? colors?.muted : colors?.palette[i];
       if (bars) return {
         type: "bar", id: ids[i], name: s.name, barMaxWidth: 56, barGap: "8%", barCategoryGap: stacked ? "40%" : "28%", ...(stacked && { stack: "all" }),
-        itemStyle: { color, ...(stacked ? { borderColor: colors?.page, borderWidth: 1 } : { borderRadius: [3, 3, 0, 0] }) },
-        label: { show: roomy, position: "top", ...t.label, ...(colors && { color: colors.text }), formatter: (p: { value: number }) => shortNumber(p.value) },
+        itemStyle: { color, ...(stacked && { borderColor: colors?.page, borderWidth: 1 }) },
+        label: { show: roomy, position: sideways ? "right" : "top", ...t.label, ...(colors && { color: colors.text }), formatter: (p: { value: number }) => shortNumber(p.value) },
         data: xs.map((x) => {
           const y = byX.get(x) ?? null;
           if (y === null) return null;
           const lit = !on.length || strong(x) || on.includes(s.name);
-          const lined = doubted(x) || picked.includes(`${s.name}, ${x}`);
-          return { value: y, itemStyle: { opacity: lit ? 1 : 0.25, ...(lined && { borderColor: colors?.text, borderWidth: 2, borderType: doubted(x) ? "dashed" : "solid" }) } };
+          const lined = doubted(x) || picked.includes(namesOf(s, x));
+          return { value: y, ...(y < 0 && !stacked && { label: { position: sideways ? "left" : "bottom" } }), itemStyle: { opacity: lit ? 1 : 0.25, ...(!stacked && { borderRadius: tipOf(y, sideways) }), ...(lined && { borderColor: colors?.text, borderWidth: 2, borderType: doubted(x) ? "dashed" : "solid" }) } };
         }),
       };
       return {

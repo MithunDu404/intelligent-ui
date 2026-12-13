@@ -14,7 +14,7 @@ const box: Drawing<Spec> = {
     const t = themed(c, spec.unit);
     return {
       grid: { left: 0, right: 12, top: 4, bottom: 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
-      xAxis: { type: "value", ...t.value, scale: fitsValues(spec.groups.flatMap((g) => [g.min, g.max])) },
+      xAxis: { type: "value", ...t.value, scale: fitsValues(spec.groups.flatMap((g) => [g.min, g.max])), min: look.scale?.[0] ?? null, max: look.scale?.[1] ?? null },
       yAxis: { type: "category", inverse: true, data: spec.groups.map((g) => g.label), ...t.category, axisLabel: { ...t.label, color: c.text, width: Math.max(80, width * 0.3), overflow: "break" } },
       series: [{
         type: "boxplot", id: "one", layout: "vertical", boxWidth: [12, 26], emphasis: { disabled: true },

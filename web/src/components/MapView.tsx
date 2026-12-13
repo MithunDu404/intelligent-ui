@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
 import { CURVE, after, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
-import { formatNumber, uniqueNames } from "../spec-text.ts";
+import { uniqueNames } from "../spec-text.ts";
 import type { MapView as Spec } from "../visual-spec.gen.ts";
-import { flight, minutes, type Spot } from "./map-text.ts";
+import { distance, flight, minutes, onward, together, type Spot } from "./map-text.ts";
 
 type Leaflet = typeof import("leaflet");
 const MAX_NAMED = 4;
@@ -23,7 +23,10 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
   const el = useRef<HTMLDivElement>(null);
   const [made, setMade] = useState<{ L: Leaflet; map: LeafletMap; shapes: LayerGroup; pins: LayerGroup } | null>(null);
   const [noTiles, setNoTiles] = useState(false);
+  const [failed, setFailed] = useState<Error | null>(null);
+  if (failed) throw failed;
   const drawn = useRef<CircleMarker[]>([]);
+  const halts = useRef<CircleMarker[]>([]);
   const { picked, marked, toggle, live } = usePicking();
   const shown = useRef<string[]>([]);
   const press = useRef(toggle);
@@ -32,6 +35,7 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
   useEffect(() => {
     let map: LeafletMap | undefined;
     let live = true;
+    let loaded = false;
     const ro = new ResizeObserver(() => map?.invalidateSize());
     (async () => {
       const L = (await import("leaflet")).default as unknown as Leaflet;
@@ -41,10 +45,10 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
       map.attributionControl.setPrefix(false);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).on("tileerror", () => setNoTiles(true)).on("tileload", () => setNoTiles(false)).addTo(map);
+      }).on("tileerror", () => setNoTiles(!loaded)).on("tileload", () => { loaded = true; setNoTiles(false); }).addTo(map);
       ro.observe(el.current);
       setMade({ L, map, shapes: L.layerGroup().addTo(map), pins: L.layerGroup().addTo(map) });
-    })();
+    })().catch((e: Error) => { if (live) setFailed(e); });
     return () => { live = false; ro.disconnect(); map?.remove(); setMade(null); };
   }, []);
 
@@ -64,33 +68,39 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
     shown.current = all;
     const bounds = L.latLngBounds([]);
 
+    const road = (found?.line ?? []) as Spot[];
+    const spots = (points: { lat: number; lon: number }[]) => points.map((p): Spot => [p.lat, p.lon]);
+    const shape = (points: Spot[], look?: string) => onward(look === "flight" ? points.slice(1).flatMap((p, i) => flight(points[i], p)) : points);
+    const over = [...lines.map((l) => shape(spots(l.points), l.look)), ...areas.map((a) => shape(spots(a.points ?? []))), shape(road)].some((way) => way.some((p) => Math.abs(p[1]) > 180));
+    const seat = together([...markers, ...stops, ...lines.flatMap((l) => l.points), ...areas.flatMap((a) => [...(a.points ?? []), ...(a.center ? [a.center] : [])])].map((p) => p.lon).concat(road.map((p) => p[1])), over);
+    const seated = (points: Spot[], look?: string) => shape(points.map(([lat, lon], i) => [lat, i ? lon : seat(lon)]), look);
+
     for (const a of areas) {
-      const shape = a.center && a.radius_km ? L.circle([a.center.lat, a.center.lon], { radius: a.radius_km * 1000, className: "map-area" })
-        : a.points && a.points.length > 2 ? L.polygon(a.points.map((p) => [p.lat, p.lon] as Spot), { className: "map-area" }) : null;
-      if (!shape) continue;
-      shape.bindTooltip(text(a.name), { sticky: true }).addTo(shapes);
-      bounds.extend(shape.getBounds());
+      const area = a.center && a.radius_km && a.radius_km > 0 ? L.circle([a.center.lat, seat(a.center.lon)], { radius: a.radius_km * 1000, className: "map-area" })
+        : a.points && a.points.length > 2 ? L.polygon(seated(spots(a.points)), { className: "map-area" }) : null;
+      if (!area) continue;
+      area.bindTooltip(text(a.name), { sticky: true }).addTo(shapes);
+      bounds.extend(area.getBounds());
     }
     for (const l of lines) {
-      const points = l.points.map((p) => [p.lat, p.lon] as Spot);
-      if (points.length < 2) continue;
-      const line = L.polyline(l.look === "flight" ? points.slice(1).flatMap((p, i) => flight(points[i], p)) : points, { className: `map-line map-line-${l.look}` });
+      if (l.points.length < 2) continue;
+      const line = L.polyline(seated(spots(l.points), l.look), { className: `map-line map-line-${l.look}` });
       line.bindTooltip(text(l.name), { sticky: true }).addTo(shapes);
       bounds.extend(line.getBounds());
     }
-    const road = (found?.line ?? []) as Spot[];
     if (road.length) {
-      L.polyline(road, { className: "map-road-edge", interactive: false }).addTo(shapes);
-      bounds.extend(L.polyline(road, { className: "map-road", interactive: false }).addTo(shapes).getBounds());
+      const way = seated(road);
+      L.polyline(way, { className: "map-road-edge", interactive: false }).addTo(shapes);
+      bounds.extend(L.polyline(way, { className: "map-road", interactive: false }).addTo(shapes).getBounds());
     }
-    for (const s of stops) {
-      L.circleMarker([s.lat, s.lon], { radius: 7, weight: 3, className: "map-stop", interactive: false })
-        .bindTooltip(text(s.name.split(",")[0]), { permanent: true, direction: "top", offset: [0, -7] }).addTo(shapes);
-      bounds.extend([s.lat, s.lon]);
-    }
+    halts.current = stops.map((s) => {
+      bounds.extend([s.lat, seat(s.lon)]);
+      return L.circleMarker([s.lat, seat(s.lon)], { radius: 7, weight: 3, className: "map-stop" })
+        .bindTooltip(text(s.name.split(",")[0]), { permanent: stops.length <= MAX_NAMED, direction: "top", offset: [0, -7] }).addTo(shapes);
+    });
     drawn.current = markers.map((m, i) => {
-      bounds.extend([m.lat, m.lon]);
-      return L.circleMarker([m.lat, m.lon], { radius: 8, weight: 2.5, className: "pin" })
+      bounds.extend([m.lat, seat(m.lon)]);
+      return L.circleMarker([m.lat, seat(m.lon)], { radius: 8, weight: 2.5, className: "pin" })
         .bindTooltip(text(m.name, m.note), { permanent: markers.length <= MAX_NAMED, direction: "top", offset: [0, -8] }).on("click", () => press.current?.(names[i])).addTo(pins);
     });
     for (const [i, name] of fresh.entries()) {
@@ -117,25 +127,27 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
     });
   }, [made, contents, picked, marked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  function find(i: number) {
-    drawn.current.forEach((p, j) => { if (j !== i) p.closeTooltip(); });
-    made?.map.panTo(drawn.current[i].getLatLng());
-    drawn.current[i].openTooltip();
-    toggle?.(names[i]);
+  function find(pin?: CircleMarker) {
+    if (!made || !pin) return;   // the map is still loading
+    [...drawn.current, ...halts.current].forEach((p) => { if (p !== pin && !p.getTooltip()?.options.permanent) p.closeTooltip(); });
+    made.map.panTo(pin.getLatLng());
+    pin.openTooltip();
   }
 
-  const others = [...stops, ...lines, ...areas].map((x) => x.name);
+  const others = ([["Lines", lines], ["Areas", areas]] as const).flatMap(([what, all]) => (all.length ? [`${what}: ${all.map((x) => x.name).join(", ")}`] : []));
   return (
     <div className="map" role="group" aria-label={spec.title}>
-      <div ref={el} className="map-canvas" />
+      <div ref={el} className="map-canvas" role="group" aria-label="Map" />
       {noTiles && <p className="quiet small" role="status">The map's background couldn't load. The places are still in the right spots.</p>}
       {route && !found && streaming && <p className="quiet small" role="status">Finding the way…</p>}
+      {route && !found && !streaming && <p className="problem" role="status">The way was never looked up. Draw it again to find it.</p>}
       {route && found?.problem && <p className="problem" role="status">The way couldn't be found: {found.problem}.</p>}
       {route && found && found.km !== null && found.minutes !== null && (
-        <p className="map-way"><b>{formatNumber(found.km)} km, about {minutes(found.minutes)} {HOW[route.mode]}</b> <span className="quiet small">without traffic</span></p>
+        <p className="map-way"><b>{distance(found.km, navigator.language)}, about {minutes(found.minutes)} {HOW[route.mode]}</b> <span className="quiet small">without traffic</span></p>
       )}
       <ul className={listed ? "places" : "places places-few"}>
-        {markers.map((m, i) => <li key={i}><button type="button" className="link" aria-pressed={picked.includes(names[i])} onClick={() => find(i)}>{m.name}</button></li>)}
+        {markers.map((m, i) => <li key={i}><button type="button" className="link" aria-pressed={picked.includes(names[i])} onClick={() => { find(drawn.current[i]); toggle?.(names[i]); }}>{m.name}</button></li>)}
+        {stops.map((s, i) => <li key={`stop ${i}`}><button type="button" className="link" onClick={() => find(halts.current[i])}>{s.name.split(",")[0]}</button></li>)}
       </ul>
       {others.length > 0 && <p className="sr-only">{others.join(". ")}</p>}
     </div>

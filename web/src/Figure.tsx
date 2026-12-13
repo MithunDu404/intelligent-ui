@@ -42,7 +42,7 @@ const foundText = (spec: AnySpec | null) => (spec?.component === "molecule" && s
   : spec.component === "photos" ? "Free photos, found by name. The captions are the AI's" : `Found ${spec.found.files[0]?.youtube ? "on YouTube " : ""}by name. The words are the AI's`);
 
 type View = "own" | "other" | "table";
-const LOOKS: Record<string, string> = { lines: "Lines", area: "Area", stacked_area: "Area", bars: "Bars", stacked_bars: "Stacked", bar_chart: "Bars", pie_chart: "Pie", funnel: "Funnel" };
+const LOOKS: Record<string, string> = { lines: "Lines", area: "Area", stacked_area: "Area", bars: "Bars", stacked_bars: "Stacked", bar_chart: "Bars", pie_chart: "Pie", funnel: "Funnel", treemap: "Treemap" };
 const viewName = (c: Chart) => LOOKS[c.component === "line_chart" ? c.look ?? "lines" : c.component];
 /** Bars and lines turn into one another by themselves. Between any other two forms, the names and numbers travel. */
 const familyOf = (s: AnySpec) => (s.component === "line_chart" ? "bar_chart" : s.component);
@@ -73,14 +73,18 @@ export interface FigureActions {
 
 /** The frame every visual sits in: its title, the visual, where it came from and what can be done with it. */
 export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, onBig, onPick, onStep, onEdited, onEditing, onChange, onCompare, onCompareBefore, onStopCompare, onAsk, pickBar, linked }: FigureActions & {
-  item: Item; picked?: string[]; said?: Set<number>; scale?: [number, number] | null;
+  item: Item; picked?: string[]; said?: Set<number>; scale?: number[] | null;
 }) {
   const titleId = `figure-${item.id}`;
   const box = useRef<HTMLElement>(null);
   const theme = useTheme();
   const [view, setView] = useState<View>("own");
   const [told, setTold] = useState({ copy: "", save: "" });
-  const [unshown, setUnshown] = useState("");   // why it could not be drawn
+  const version = `${item.at}/${item.versions?.length}/${item.streaming}`;
+  const versionNow = useRef(version);
+  versionNow.current = version;
+  const [problem, setProblem] = useState({ version, why: "" });
+  const unshown = problem.version === version ? problem.why : "";   // why it could not be drawn
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
   const [doubting, setDoubting] = useState(false);
@@ -94,7 +98,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     if (v === view) return;
     if (familyOf(formOf(v)) !== familyOf(formOf(view))) before.current = labelsIn(body.current!);
     live.current = "view";
-    setUnshown("");
+    setProblem({ version, why: "" });
     setView(v);
   }
   useLayoutEffect(() => {
@@ -103,8 +107,8 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     if (was) queueMicrotask(() => { if (body.current) carry(body.current, was); });   // once the new one has been measured and drawn
   }, [view]);
   const kind = useRef("");
-  const onFail = useCallback((why?: string) => setUnshown(why ?? `the ${kind.current} could not be shown`), []);
-  useEffect(() => { setUnshown(""); setView("own"); setEditing(false); setDoubting(false); setSort(null); }, [item.streaming, item.at, item.versions?.length]);
+  const onFail = useCallback((why?: string) => setProblem({ version: versionNow.current, why: why ?? `the ${kind.current} could not be shown` }), []);
+  useEffect(() => { setView("own"); setEditing(false); setDoubting(false); setSort(null); }, [item.streaming, item.at, item.versions?.length]);
   useEffect(() => { if (!editing) return; live.current = undefined; onEditing?.(true); return () => onEditing?.(false); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = (COMPONENT_META[item.component ?? ""]?.label ?? "Visual").toLowerCase().replace("3d", "3D");
@@ -132,12 +136,12 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const marking = doubting && someMissing;
   const versions = item.versions;
   const at = item.at ?? 0;
-  const [low, high] = scale ?? [];
+  const ends = scale?.join() ?? "";
   const picking = useMemo(() => ({
-    id: item.id, live: live.current, picked, marked: linked?.length ? linked : item.marked ?? NONE, toggle: usable ? onPick : undefined, doubt: marking ? checked.missing : undefined,
+    id: item.id, live: live.current, big, picked, marked: linked?.length ? linked : item.marked ?? NONE, toggle: usable ? onPick : undefined, doubt: marking ? checked.missing : undefined,
     doubtful: marking && spec ? doubtful(spec, checked.missing) : NONE, sort, onSort: setSort,
-    scale: low === undefined || high === undefined ? null : [low, high] as [number, number],
-  }), [picked, linked, item.marked, usable, onPick, marking, checked, spec, sort, low, high, item.id, live.current]);   // eslint-disable-line react-hooks/exhaustive-deps
+    scale: ends ? ends.split(",").map(Number) : null,
+  }), [picked, linked, item.marked, usable, onPick, marking, checked, spec, sort, ends, big, item.id, live.current]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function tell(which: "copy" | "save", text: string) {
     setTold({ copy: "", save: "", [which]: text });
@@ -159,7 +163,8 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
     catch (e) { tell("copy", `Couldn't copy: ${(e as Error).message}`); }
   }
   async function picture(use: typeof saveImage, done: string) {
-    const svg = box.current!.querySelector<SVGSVGElement>(".figure-body svg.picture, .figure-body > :not(:has(svg.picture)) svg")!;
+    const svg = box.current!.querySelector<SVGSVGElement>(".figure-body svg.picture, .figure-body > :not(:has(svg.picture)) svg");
+    if (!svg) return tell("save", "It is still being drawn. Try again in a moment");
     try { await use(svg, { title: title || name, unit: spec?.component === "plot" ? spec.curves.map((c) => c.label ?? c.formula).join(", ") : unit, source: broken ? "Incomplete: the drawing stopped early" : source, theme }); tell("save", done); }
     catch (e) { tell("save", `That didn't work: ${(e as Error).message}`); }
   }
@@ -220,7 +225,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
         <div ref={body} className="figure-body">
           {editing && editable ? <DataEditor id={item.id} spec={spec} onCancel={() => { setEditing(false); keepFocus(titleId); }} onSave={(next) => { setEditing(false); onEdited(next); keepFocus(titleId); }} />
             : item.spec !== undefined && (complete || item.streaming)
-              ? <VisualCard spec={shown} streaming={item.streaming} onFail={onFail} />
+              ? <VisualCard spec={shown} component={item.component} streaming={item.streaming} onFail={onFail} />
               : item.streaming && <Skeleton component={item.component} label={drawing} />}
         </div>
       </PickContext>

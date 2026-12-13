@@ -7,9 +7,11 @@ export interface Picking {
   /** Its parts may grow in, because its data is arriving or the user just asked to see it this way. A visual in an old chat is simply there. */
   live?: "data" | "view";
   picked: string[]; marked: string[];
+  /** It fills the screen, so it may be taller. */
+  big?: boolean;
   /** Picks or drops a part. With `range`, also everything between it and the last one picked. */
   toggle?: (name: string, range?: boolean) => void;
-  scale?: [number, number] | null;
+  scale?: number[] | null;
   /** Cells of a table whose numbers did not come from the user. See check-numbers.ts. */
   doubt?: ReadonlySet<string>;
   /** The same, as parts of a chart. */

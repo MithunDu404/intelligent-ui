@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { inColour, useColours } from "../CodeBlock.tsx";
+import { CannotDraw } from "../kinds.ts";
 import { usePicking } from "../pick.ts";
 import { Sideways } from "../Sideways.tsx";
 import type { Code } from "../visual-spec.gen.ts";
@@ -7,10 +9,14 @@ import type { Code } from "../visual-spec.gen.ts";
 export default function CodeView({ spec, streaming }: { spec: Code; streaming: boolean }) {
   const { picked, marked, toggle } = usePicking();
   const lines = useColours(spec.lines.join("\n"), spec.language);
-  const notes = (spec.notes ?? []).filter((n) => n.line >= 1 && n.line <= spec.lines.length).sort((a, b) => a.line - b.line);
+  const box = useRef<HTMLDivElement>(null);
+  if (!streaming && !spec.lines.length) throw new CannotDraw("there is no code in it");
+  const fits = (n: number) => n >= 1 && n <= spec.lines.length;
+  const notes = [...new Set((spec.notes ?? []).map((n) => n.line).filter(fits))].sort((a, b) => a - b).map((line) => ({ line, texts: spec.notes!.filter((n) => n.line === line).map((n) => n.text) }));
+  const loose = (spec.notes ?? []).filter((n) => !fits(n.line)).map((n) => n.text);   // about no line that is here, so about all of it
   const on = picked.length ? picked : marked;
   return (
-    <div className="code" role="group" aria-label={spec.title}>
+    <div ref={box} className="code" role="group" aria-label={spec.title}>
       <Sideways className="code-lines" label={spec.title}>
         <ol>
           {lines.map((line, i) => {
@@ -28,7 +34,12 @@ export default function CodeView({ spec, streaming }: { spec: Code; streaming: b
           })}
         </ol>
       </Sideways>
-      {notes.length > 0 && <dl className="code-notes">{notes.map((n, i) => <div key={i}><dt>Line {n.line}</dt><dd>{n.text}</dd></div>)}</dl>}
+      {notes.length > 0 && <dl className="code-notes">{notes.map(({ line, texts }) => (
+        <div key={line} className={on.includes(`Line ${line}`) ? "code-note-on" : undefined}>
+          <dt>{toggle && !streaming ? <button type="button" className="link" onClick={(e) => { toggle(`Line ${line}`, e.shiftKey); box.current!.querySelectorAll("li")[line - 1].scrollIntoView({ block: "nearest" }); }}>Line {line}</button> : <>Line {line}</>}</dt>
+          {texts.map((t, i) => <dd key={i}>{t}</dd>)}
+        </div>))}</dl>}
+      {!streaming && loose.map((t, i) => <p key={i} className="quiet">{t}</p>)}
     </div>
   );
 }

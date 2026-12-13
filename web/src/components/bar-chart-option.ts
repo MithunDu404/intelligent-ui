@@ -1,5 +1,6 @@
 import type { EChartsCoreOption } from "echarts/core";
-import type { BarChart as Spec } from "../visual-spec.gen.ts";
+import { xsOf } from "../edit-spec.ts";
+import type { BarChart as Spec, LineChart } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
 import { readableLabels, shortNumber, uniqueNames } from "../spec-text.ts";
 import { themed } from "./chart-theme.ts";
@@ -14,13 +15,17 @@ const gapOf = (bars: number, sideways: boolean) => (sideways ? 0.34 : bars <= MA
 export const barWidth = (slot: number, bars: number, sideways: boolean) => Math.min(widest(sideways), slot * (1 - gapOf(bars, sideways)));
 
 /** Bars run sideways when their labels would not fit side by side. Many short labels stay upright, and some are skipped. */
-export function isSideways(spec: Spec, width: number): boolean {
-  if (!width || spec.bars.length < 2) return false;
-  const labels = readableLabels(spec.bars.map((b) => b.label));
+export function isSideways(spec: Spec | LineChart, width: number): boolean {
+  const names = spec.component === "bar_chart" ? spec.bars.map((b) => b.label) : spec.look?.endsWith("bars") ? xsOf(spec) : [];
+  if (!width || !names.length) return false;
+  const labels = readableLabels(names);
   if (labels.length > MAX_LABELLED && labels.every((l) => l.length <= SHORT_LABEL)) return false;
   const slot = (width - 48) / labels.length;
   return labels.some((l) => l.length * CHAR + 10 > slot);
 }
+
+/** The corners at the far end of a bar are round, those on the zero line are not. */
+export const tipOf = (v: number, sideways: boolean) => (sideways ? (v < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0]) : v < 0 ? [0, 0, 3, 3] : [3, 3, 0, 0]);
 
 export interface Layout {
   sideways?: boolean; width?: number; done?: boolean;
@@ -29,7 +34,7 @@ export interface Layout {
   /** Labels whose numbers the user never gave, while those are being shown. */
   doubtful?: string[];
   /** Fixed ends for the axis, when two charts share one. */
-  scale?: [number, number] | null;
+  scale?: number[] | null;
 }
 
 export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, width = 0, done = false, picked = [], marked = [], doubtful = [], scale }: Layout = {}): EChartsCoreOption {
@@ -57,8 +62,7 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
     const strong = on.length ? on.includes(name) : losses || v === most;
     const doubted = doubtful.includes(name);
     const color = doubted ? colors.page : strong ? colors.palette[v < 0 ? 1 : 0] : colors.soft;
-    const radius = sideways ? (v < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0]) : v < 0 ? [0, 0, 3, 3] : [3, 3, 0, 0];
-    return { value: v, itemStyle: { color, borderRadius: radius, ...((picked.includes(name) || doubted) && { borderColor: colors.text, borderWidth: 2, borderType: doubted ? "dashed" : "solid" }) }, label: { position: sideways ? (v < 0 ? "left" : "right") : v < 0 ? "bottom" : "top" } };
+    return { value: v, itemStyle: { color, borderRadius: tipOf(v, sideways), ...((picked.includes(name) || doubted) && { borderColor: colors.text, borderWidth: 2, borderType: doubted ? "dashed" : "solid" }) }, label: { position: sideways ? (v < 0 ? "left" : "right") : v < 0 ? "bottom" : "top" } };
   };
   return {
     ...(colors && { color: t.color, textStyle: t.textStyle, grid: { left: 0, right: sideways ? room : 0, top: 26, bottom: 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" } }),
@@ -68,7 +72,7 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
     yAxis: sideways ? category : value,
     series: [{
       type: "bar", id: "one", barMaxWidth: widest(sideways), barCategoryGap: `${gapOf(values.length, sideways) * 100}%`,
-      itemStyle: { borderRadius: sideways ? [0, 3, 3, 0] : [3, 3, 0, 0] },
+      itemStyle: { borderRadius: tipOf(0, sideways) },
       data: values.map(styled),
       label: {
         show: labelled, position: sideways ? "right" : "top", ...t.label, fontSize: 14,

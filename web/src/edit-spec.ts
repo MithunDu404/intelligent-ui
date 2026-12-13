@@ -1,5 +1,6 @@
-import { columnsOf, countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, nodesOf, partsOfOther, sheetOf, solidNames } from "./kinds.ts";
+import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, sheetOf, sidesOf, solidNames } from "./kinds.ts";
 import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
+import { stackedTo } from "./components/line-chart-option.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
 /** Changes the app makes itself, at once and without touching a number. */
@@ -14,11 +15,11 @@ export const xsOf = (spec: LineChart) => [...new Set(spec.series.flatMap((s) => 
 
 /** Names as they are written on the chart: "1 Jan" for 2026-01-01. */
 function written(spec: AnySpec): (name: string) => string {
-  if (spec.component !== "bar_chart" && spec.component !== "line_chart") return (name) => name;
-  const raw = spec.component === "bar_chart" ? spec.bars.map((b) => b.label) : xsOf(spec);
+  const raw = spec.component === "bar_chart" ? spec.bars.map((b) => b.label) : spec.component === "line_chart" ? xsOf(spec) : spec.component === "heatmap" ? spec.columns : spec.component === "candlestick" ? spec.candles.map((c) => c.date) : null;
+  if (!raw) return (name) => name;
   const names = uniqueNames(raw);
   const neat = new Map(uniqueNames(readableLabels(raw)).map((l, i) => [names[i], l]));
-  const ends = spec.component === "line_chart" ? spec.series.map((s) => `${s.name}, `) : [];
+  const ends = (spec.component === "line_chart" ? spec.series.map((s) => s.name) : spec.component === "heatmap" ? sidesOf(spec)[0] : []).map((name) => `${name}, `);
   return (name) => {
     const start = neat.has(name) ? "" : ends.find((e) => name.startsWith(e) && neat.has(name.slice(e.length))) ?? "";
     return start + (neat.get(name.slice(start.length)) ?? name.slice(start.length));
@@ -60,7 +61,7 @@ export const listed = (names: string[]) => (names.length < 3 ? names.join(" and 
 
 /** The rows and columns of a chart with a number for each pair of them. */
 function crossed(spec: AnySpec): [string[], string[]] | null {
-  if (isGridded(spec)) return [uniqueNames(spec.rows.map((r) => r.label)), columnsOf(spec)];
+  if (isGridded(spec)) return sidesOf(spec);
   return spec.component === "line_chart" && spec.series.length > 1 ? [spec.series.map((s) => s.name), xsOf(spec)] : null;
 }
 
@@ -76,6 +77,7 @@ function find(spec: AnySpec, names: string[]): string[] {
   const known = namesIn(spec);
   const plain = (s: string) => s.trim().toLowerCase();
   const neat = written(spec);
+  if (!known.length) throw new Error("It has no parts to choose from.");
   if (!names.length) throw new Error(`names is empty. Choose from: ${known.slice(0, 40).join("; ")}`);
   return names.flatMap((n) => {
     const hit = known.find((k) => k === n) ?? known.find((k) => plain(k) === plain(n) || plain(neat(k)) === plain(n));
@@ -109,7 +111,9 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
     left = places.length + countries.length;
     out = { ...spec, places, countries, arcs: spec.arcs.filter((a, i) => there.has(a.source) && there.has(a.target) && (keep ? !hit.length || hit.includes(a) : has(own.arcs[i]))) };
   } else if (spec.component === "line_chart") {
-    const series = spec.series.some((s) => names.includes(s.name))
+    const dots = spec.series.length > 1 && names.every((n) => spec.series.some((s) => s.points.some((p) => point(s.name, p.x) === n)));
+    const series = dots ? spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(point(s.name, p.x))) })).filter((s) => s.points.length)
+      : spec.series.some((s) => names.includes(s.name))
       ? spec.series.filter((s) => has(s.name))
       : spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(p.x)) }));
     left = series.reduce((n, s) => n + s.points.length, 0);
@@ -129,6 +133,7 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
 
 function asBars(spec: AnySpec, names: string[]): AnySpec {
   if (spec.component === "pie_chart" || spec.component === "funnel") return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.component === "funnel" ? spec.stages : spec.slices };
+  if (spec.component === "treemap") return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: leavesOf(spec) };
   if (spec.component === "line_chart") {
     if (spec.series.length > 1) return { ...spec, look: "bars" };
     return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) };
@@ -162,7 +167,14 @@ function sorted(spec: AnySpec, names: string[], down: boolean): AnySpec {
   const by = (a: { value: number }, b: { value: number }) => (down ? b.value - a.value : a.value - b.value);
   if (spec.component === "bar_chart") return { ...spec, bars: [...spec.bars].sort(by) };
   if (spec.component === "box_plot") return { ...spec, groups: [...spec.groups].sort((a, b) => (down ? b.median - a.median : a.median - b.median)) };
-  if (spec.component !== "table") throw new Error("Only bars and tables can be sorted.");
+  if (spec.component === "line_chart" && spec.look?.endsWith("bars")) {
+    const xs = xsOf(spec);
+    if (spec.series.some((s) => s.points.length < xs.length)) throw new Error("Some bars are missing, so they can't be put in order.");
+    const total = (x: string) => spec.series.reduce((n, s) => n + s.points.find((p) => p.x === x)!.y, 0);
+    const order = xs.map((x) => ({ x, value: total(x) })).sort(by).map((o) => o.x);
+    return { ...spec, series: spec.series.map((s) => ({ ...s, points: order.map((x) => s.points.find((p) => p.x === x)!) })) };
+  }
+  if (spec.component !== "table") throw new Error("Only bars, box plots and tables can be sorted.");
   const numeric = (j: number) => spec.rows.every((r) => !r[j] || cellNumber(r[j]) !== null);
   const named = names.length ? spec.columns.findIndex((c) => c.label.toLowerCase() === names[0].trim().toLowerCase()) : -1;
   if (names.length && named < 0) throw new Error(`There is no such column. Choose from: ${spec.columns.map((c) => c.label).join("; ")}`);
@@ -241,7 +253,7 @@ export function changesBetween(before: AnySpec, after: AnySpec): string {
 
 /** The totals of two charts that can be compared, where adding up makes sense. */
 export function totalsOf(a: AnySpec, b: AnySpec): string {
-  if (!sharedScale(a, b) || !("unit" in a) || /^[%°]/.test(a.unit ?? "")) return "";
+  if (!("unit" in a) || (a.component !== "bar_chart" && a.component !== "line_chart") || !sharedScale(a, b) || /^[%°]/.test(a.unit ?? "")) return "";
   const [x, y] = [a, b].map((s) => partsOf(s).reduce((n, p) => n + (p.value ?? 0), 0));
   return `Total ${withUnit(x, a.unit)} against ${withUnit(y, a.unit)}`;
 }
@@ -249,13 +261,13 @@ export function totalsOf(a: AnySpec, b: AnySpec): string {
 /* ---------- editing the numbers by hand ---------- */
 
 /** What the data editor shows. `unit` is null where a visual has none, and `heads` says which headings can be changed. */
-export interface Grid { title: string; unit: string | null; columns: string[]; rows: string[][]; numeric: boolean[]; heads: boolean[]; blank: boolean[] }
+export interface Grid { title: string; unit: string | null; columns: string[]; rows: string[][]; numeric: boolean[]; heads: boolean[]; blank: boolean[]; fixed?: boolean }
 type Editable = BarChart | LineChart | Table;
 export const canEdit = (spec: AnySpec) => ["bar_chart", "line_chart", "table"].includes(spec.component) || sheetOf(spec) !== null;
 
 export function toGrid(given: AnySpec): Grid {
   const sheet = sheetOf(given);
-  if (sheet) return { title: (given as { title: string }).title, unit: "unit" in given ? given.unit ?? "" : null, columns: sheet.columns, rows: sheet.rows, numeric: sheet.numeric, heads: sheet.heads, blank: sheet.blank };
+  if (sheet) return { title: (given as { title: string }).title, unit: "unit" in given ? given.unit ?? "" : null, columns: sheet.columns, rows: sheet.rows, numeric: sheet.numeric, heads: sheet.heads, blank: sheet.blank, ...(sheet.fixed && { fixed: true }) };
   const spec = given as Editable;
   const t = spec.component === "table" ? spec : chartAsTable(spec, String);
   const table = spec.component === "table";
@@ -321,13 +333,25 @@ function roundOut(n: number): number {
   return Math.sign(n) * times * step;
 }
 
-/** One scale for two charts of the same kind and unit, or null when they can't share one. `same` means they are versions of one chart, whatever its unit was called. */
-export function sharedScale(a: AnySpec, b: AnySpec, same = false): [number, number] | null {
-  if (a.component !== b.component || (a.component !== "bar_chart" && a.component !== "line_chart")) return null;
-  const stacked = [a, b].map((s) => s.component === "line_chart" && !!s.look?.startsWith("stacked"));
-  if (stacked[0] !== stacked[1]) return null;
-  if (!same && (a.unit ?? "") !== ((b as BarChart).unit ?? "")) return null;
-  const values = [a, b as BarChart | LineChart].flatMap((s) => (s.component === "bar_chart" ? s.bars.map((x) => x.value)
-    : stacked[0] ? xsOf(s).map((x) => s.series.reduce((n, one) => n + (one.points.find((p) => p.x === x)?.y ?? 0), 0)) : s.series.flatMap((x) => x.points.map((p) => p.y))));
+/** Round ends just beyond the values, for an axis that need not start at zero. */
+function around(values: number[]): [number, number] {
+  const [low, high] = [Math.min(...values), Math.max(...values)];
+  const step = roundOut((high - low) / 5) || 1;
+  return [Math.floor(low / step) * step, Math.ceil(high / step) * step].map((n) => Number(n.toPrecision(12))) as [number, number];
+}
+
+/** One scale for two charts of the same kind and unit, or null when they can't share one. A scatter chart has two, one after the other. `same` means they are versions of one chart, whatever its unit was called. */
+export function sharedScale(a: AnySpec, b: AnySpec, same = false): number[] | null {
+  if (a.component === "scatter_chart" && b.component === "scatter_chart") {
+    const all = [...a.points, ...b.points];
+    return all.length && (same || (a.x_label === b.x_label && a.y_label === b.y_label)) ? [...around(all.map((p) => p.x)), ...around(all.map((p) => p.y))] : null;
+  }
+  if (!same && ((a as BarChart).unit ?? "") !== ((b as BarChart).unit ?? "")) return null;
+  const all = [a, b].flatMap((s) => (s.component === "box_plot" ? s.groups.flatMap((g) => [g.min, g.max]) : s.component === "candlestick" ? s.candles.flatMap((x) => [x.low, x.high])
+    : s.component === "heatmap" ? s.rows.flatMap((r) => r.values.filter((v): v is number => v !== null)) : []));
+  if (a.component === b.component && all.length) return a.component === "heatmap" ? [Math.min(...all), Math.max(...all)] : around(all);
+  const form = (s: AnySpec) => (s.component === "bar_chart" ? "bars" : s.component === "line_chart" ? (s.look?.startsWith("stacked") ? "stacked" : s.look === "bars" ? "bars" : "lines") : null);
+  if (!form(a) || form(a) !== form(b)) return null;
+  const values = [a, b].flatMap((s) => (s.component === "bar_chart" ? s.bars.map((x) => x.value) : s.component === "line_chart" ? s.series.flatMap((one, k) => one.points.map((p) => stackedTo(s, k, p.x)!)) : []));
   return values.length ? [roundOut(Math.min(0, ...values)), roundOut(Math.max(0, ...values))] : null;
 }

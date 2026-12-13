@@ -20,7 +20,7 @@ import { flight, minutes } from "../src/components/map-text.ts";
 import { canEdit, change, fromGrid, partsOf, toGrid } from "../src/edit-spec.ts";
 import { colourer } from "../src/highlight.ts";
 import { COMPONENT_META } from "../src/icons.tsx";
-import { CannotDraw, isChart, type Chart } from "../src/kinds.ts";
+import { isChart, problemOf, type Chart } from "../src/kinds.ts";
 import { chartAsTable, copyText, type AnySpec } from "../src/spec-text.ts";
 import { CHART_COLORS } from "../src/theme.ts";
 import { validateSpec } from "../src/validate.ts";
@@ -41,7 +41,7 @@ const SAMPLES: Record<string, [Chart, Drawing<never>]> = {
   box_plot: [{ component: "box_plot", title: "Delivery", unit: "min", groups: [{ label: "Delhi", min: 18, q1: 27, median: 34, q3: 43, max: 62 }] }, box as Drawing<never>],
   candlestick: [{ component: "candlestick", title: "Share", unit: "₹", candles: [{ date: "2026-11-02", open: 410, high: 422, low: 405, close: 418 }] }, candles as Drawing<never>],
 };
-const look = (spec: AnySpec, more = {}) => ({ c: CHART_COLORS.light, width: 700, parts: partsOf(spec), done: true, picked: [], marked: [], doubtful: [], ...more });
+const look = (spec: AnySpec, more = {}) => ({ c: CHART_COLORS.light, width: 700, height: 0, parts: partsOf(spec), done: true, picked: [], marked: [], doubtful: [], ...more });
 const draw = (name: string, more = {}) => SAMPLES[name][1].option(SAMPLES[name][0] as never, look(SAMPLES[name][0], more)) as any;
 const schema = JSON.parse(readFileSync(new URL("../src/visual_spec.schema.json", import.meta.url), "utf8"));
 const ALL: string[] = schema.anyOf.map((r: { $ref: string }) => schema.$defs[r.$ref.split("/").at(-1)!].properties.component.const);
@@ -86,7 +86,7 @@ test("a shape knows its part, and a picked one is outlined", () => {
 });
 
 test("a chart that can't be right says so instead of drawing something wrong", () => {
-  const bad = (name: string, spec: object) => assert.throws(() => SAMPLES[name][1].option(spec as never, look(spec as AnySpec)), CannotDraw);
+  const bad = (name: string, spec: object) => assert.ok(problemOf({ ...SAMPLES[name][0], ...spec } as AnySpec), name);
   bad("pie_chart", { ...pieSpec, slices: [{ label: "A", value: 5 }, { label: "B", value: -1 }] });
   bad("sankey", { ...flows, flows: [{ source: "A", target: "B", value: 1 }, { source: "B", target: "A", value: 1 }] });
   bad("gauge", { component: "gauge", title: "T", unit: null, value: 1, min: 5, max: 5 });

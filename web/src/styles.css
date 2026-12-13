@@ -231,9 +231,10 @@ button.code-no:hover { color: var(--ink); cursor: pointer; }
 .code-noted .code-no { border-right-color: var(--mark); color: var(--ink); }
 .code-on { background: color-mix(in srgb, var(--mark) 16%, transparent); }
 .code-notes { display: grid; gap: 6px; margin: 14px 0 0; }
-.code-notes div { display: flex; gap: 12px; }
-.code-notes dt { flex: none; min-width: 60px; color: var(--quiet); }
-.code-notes dd { margin: 0; }
+.code-notes div { display: grid; grid-template-columns: minmax(60px, max-content) 1fr; gap: 2px 12px; align-items: baseline; }
+.code-note-on dd { background: color-mix(in srgb, var(--mark) 16%, transparent); }
+.code-notes dt { color: var(--quiet); }
+.code-notes dd { grid-column: 2; margin: 0; }
 .figure-box { position: relative; }
 .figure-box, .pair { width: 100%; min-width: 0; margin-block: 8px; }
 .away { margin-top: -4px; }
@@ -319,7 +320,7 @@ button.code-no:hover { color: var(--ink); cursor: pointer; }
 .figure-big .figure-body { flex: 1; min-height: 0; display: grid; align-items: center; }
 .figure-big .figure-body > * { min-width: 0; }
 .figure-big .figure-head h3 { font-size: 22px; }
-.figure-big .chart { height: calc(100dvh - 170px); }
+.figure-big .chart { height: max(calc(100dvh - 170px), var(--tall, 0px)); }
 .figure-big .map-canvas { height: calc(100dvh - 190px); }
 .figure-big .diagram-svg svg { width: 100%; max-width: none !important; max-height: calc(100dvh - 180px); }
 .figure-big .math { font-size: clamp(26px, 5vw, 56px); border: 0; }
@@ -333,7 +334,7 @@ button.code-no:hover { color: var(--ink); cursor: pointer; }
 
 .fold { position: absolute; display: block; pointer-events: none; }
 svg.fold { inset: 0; }
-.chart { width: 100%; height: clamp(280px, 42vh, 400px); }
+.chart { width: 100%; height: var(--tall, clamp(280px, 42vh, 400px)); }
 
 .table-wrap table { width: 100%; border-collapse: collapse; font-size: 17px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .table-wrap th, .table-wrap td { padding: 12px 28px 12px 0; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--rule); }
@@ -349,6 +350,7 @@ svg.fold { inset: 0; }
 .diagram-svg :is(rect, polygon, circle, path, g, .node) { filter: none !important; }
 .diagram-svg :is(.pieOuterCircle, .pieCircle) { stroke-width: 2px !important; }
 .diagram-svg .grid .tick text { font-size: 12px; }
+.diagram-svg .grid .tick line { stroke: var(--rule); opacity: 1; }
 .diagram-svg .slice { font-weight: 600; }
 .diagram-svg .mindmap-node.section-root :is(circle, rect, path) { fill: var(--ink) !important; }
 .diagram-svg .section-root :is(text, tspan, span) { fill: var(--page) !important; color: var(--page) !important; }
@@ -396,7 +398,7 @@ svg.fold { inset: 0; }
 .plane-axes .plane-name { fill: var(--ink); font-size: 14px; font-weight: 600; }
 .plane-tag, .plane-axes text { paint-order: stroke; stroke: var(--page); stroke-width: 4px; stroke-linejoin: round; }
 .plane-tag { font-weight: 600; pointer-events: none; }
-.plane-zoom { display: flex; justify-content: flex-end; gap: 0 18px; margin: 8px 0 0; font-size: 14px; }
+.plane-zoom { display: flex; align-items: baseline; justify-content: flex-end; gap: 0 18px; margin: 8px 0 0; font-size: 14px; }
 .plot-key { display: flex; flex-wrap: wrap; gap: 2px 24px; margin: 0 0 12px; padding: 0; list-style: none; }
 .plot-curve { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .plot-curve:disabled { cursor: default; }
@@ -414,11 +416,12 @@ svg.fold { inset: 0; }
 .plot-readout { position: absolute; left: 0; bottom: 0; display: flex; gap: 12px; margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 .plot-readout span { padding-left: 8px; border-left: 3px solid; }
 .plot-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 32px; margin-top: 14px; }
-.plot-sliders label { display: grid; gap: 2px; font-size: 15px; }
-.plot-sliders label > span { display: flex; gap: 6px; align-items: baseline; }
+.plot-sliders > div { display: grid; gap: 2px; font-size: 15px; }
+.plot-sliders > div > span:first-child { display: flex; gap: 6px; align-items: baseline; }
 .plot-sliders i { font-style: normal; }
+.plot-number { width: 6.5em; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; text-align: right; }
 .plot-sliders b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
-:is(.plot-sliders, .scene-bar) input { width: 100%; height: 32px; margin: 0; accent-color: var(--mark); cursor: pointer; }
+:is(.plot-sliders, .scene-bar) input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--mark); cursor: pointer; }
 .geometry-svg { touch-action: pan-y; }
 .geo-pick { cursor: pointer; }
 :is(.geo-segment, .geo-line, .geo-ray, .geo-arrow, .geo-circle, .geo-angle) { fill: none; stroke: var(--ink); stroke-width: 2px; }
@@ -447,7 +450,7 @@ svg.fold { inset: 0; }
 .timeline-dot { fill: var(--mark); stroke: var(--page); stroke-width: 2px; }
 .timeline-bar { fill: color-mix(in srgb, var(--mark) 26%, var(--page)); }
 .timeline-label { font-weight: 600; paint-order: stroke; stroke: var(--page); stroke-width: 4px; stroke-linejoin: round; }
-.timeline-bar ~ .timeline-label { stroke: none; }
+.timeline-inside { stroke: none; }
 .timeline-on .timeline-dot { stroke: var(--ink); }
 .timeline-on .timeline-bar { stroke: var(--ink); stroke-width: 2px; }
 .timeline-live .timeline-event, .stage-new { animation: appear 280ms var(--ease) backwards; }
@@ -612,7 +615,7 @@ button.photo { cursor: zoom-in; }
 .pick-bar b { font-weight: 600; }
 .pick-bar .icon-btn { margin: -3px 4px 0 -12px; }
 .pick-facts { margin-left: 14px; font-size: 15px; color: var(--quiet); }
-.figure-big:has(> .pick-bar) .chart { height: calc(100dvh - 230px); }
+.figure-big:has(> .pick-bar) .chart { height: max(calc(100dvh - 230px), var(--tall, 0px)); }
 .attached { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
 .attached b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .attached > svg { flex: none; margin-top: -3px; color: var(--quiet); }
@@ -776,7 +779,7 @@ dialog[open] { translate: 0 0; }
   .figure-note .link { min-height: 44px; margin-block: -10px; }
   .figure-note { row-gap: 10px; }
   .figure-actions .link, .figure-foot .link, .figure-head .switch button { min-height: 44px; }
-  .chart { height: 300px; }
+  .chart { height: var(--tall, 300px); }
   .diagram-svg svg { min-width: min(calc(var(--natural, 0px) * 0.8), 760px); }
   .table-wrap table { font-size: 16px; }
   .table-wrap th, .table-wrap td { padding-right: 18px; }
@@ -789,7 +792,7 @@ dialog[open] { translate: 0 0; }
   .select select { width: 100%; }
   .caps { display: none; }
   .places .link, .away .link, .plane-zoom .link, .scene-bar .link, .stage-list button { min-height: 44px; }
-  :is(.plot-sliders, .scene-bar) input { height: 44px; }
+  :is(.plot-sliders, .scene-bar) input[type="range"] { height: 44px; }
   .turn-acts .link { min-height: 44px; }
   .figure-foot { flex-direction: column; align-items: stretch; gap: 0; margin-top: 14px; }
   .figure-actions { margin: 0; justify-content: space-between; }

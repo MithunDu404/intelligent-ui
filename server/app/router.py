@@ -28,12 +28,25 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("drawing", re.compile(r"\b(illustrat\w*|sketch|labell?ed (drawing|picture)|anatomy of|parts of (a|an|the))\b", re.I), "drawing"),
     ("network", re.compile(r"\b(network (of|graph|map)|(relationships?|connections?) (between|among|of)|who knows who|knowledge graph|food (web|chain))\b", re.I), "network"),
     ("code",  re.compile(r"\b(code|snippet|script)\b", re.I), "code"),
-    ("map",   re.compile(r"\b(map|where is|route|directions|how (do i|to) get (to|from)|near(by)?|location)\b", re.I), "map"),
     ("math",  re.compile(r"\b(equation|formula|integral|derivative|prove|latex)\b", re.I), "math"),
-    ("diagram", re.compile(r"\b(flow|steps|process|architecture|diagram|sequence|pipeline|mind ?map|gantt|kanban|state machine|life ?cycle|database schema|user journey)\b", re.I), "diagram"),
-    ("table", re.compile(r"\b(compare|comparison|table|list of|vs\.?|versus)\b", re.I), "table"),
+    ("diagram-explicit", re.compile(
+        r"\b(diagram|flow ?chart|sequence diagram|mind ?map|gantt( chart)?|kanban|task board|"
+        r"state (machine|diagram)|er diagram|entity[- ]relationship|class diagram|(database|db) (schema|design)|"
+        r"tables? and relations?|(user|customer) journey|quadrant( chart)?|2 ?x ?2|2 by 2|"
+        r"effort (vs\.?|versus|and) impact|impact (vs\.?|versus|and) effort|"
+        r"git (branch\w*|graph|flow|history)|packet (format|layout|structure|header|diagram)|"
+        r"(tcp|udp|ip|network) packet|bit fields?|header (format|layout))\b", re.I), "diagram"),
+    ("line-explicit", re.compile(r"\b((line|area) (chart|graph)s?|stacked (area|bar) (chart|graph)s?)\b", re.I), "line_chart"),
+    ("bar-explicit", re.compile(r"\b((bar|column) (chart|graph)s?)\b", re.I), "bar_chart"),
+    ("table-explicit", re.compile(r"\btable\b", re.I), "table"),
+    ("map",   re.compile(
+        r"\b((?<!\.)(?<!hash )(?<!bit )(?<!source )(?<!flat )(?<!concept )(?<!js )(?<!javascript )(?<!python )map"
+        r"(?!\s*(?:\(|function|method|operator|over\b|filter|reduce|array|in (?:js|javascript|python|java|rust|go|ts|typescript)\b))"
+        r"|where is|route|directions|how (do i|to) get (to|from)|near(by)?|location)\b", re.I), "map"),
+    ("diagram", re.compile(r"\b(flow|steps|process|architecture|sequence|pipeline|life ?cycle)\b", re.I), "diagram"),
     ("line",  re.compile(r"\b(trend|over time|per (day|week|month|year)|growth|history)\b", re.I), "line_chart"),
     ("bar",   re.compile(r"\b(breakdown|top \d+|ranking)\b", re.I), "bar_chart"),
+    ("table", re.compile(r"\b(compare|comparison|list of|vs\.?|versus)\b", re.I), "table"),
     ("draw",  re.compile(r"\bdraw\b", re.I), "drawing"),
 ]
 CHARTS = {"bar_chart", "line_chart", "pie_chart", "scatter_chart", "heatmap", "radar_chart", "gauge", "funnel", "sankey",

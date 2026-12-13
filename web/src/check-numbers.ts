@@ -1,6 +1,6 @@
 import { partsOf } from "./edit-spec.ts";
-import { cellName, columnsOf, isChart, isGridded, placesOf } from "./kinds.ts";
-import { chartAsTable, copyText, uniqueNames, type AnySpec } from "./spec-text.ts";
+import { cellName, countedColumns, isChart, isGridded, placesOf, sidesOf } from "./kinds.ts";
+import { chartAsTable, copyText, type AnySpec } from "./spec-text.ts";
 
 const SCALES: [RegExp, number][] = [
   [/^(k|thousand|हज़ार|हजार)$/i, 1e3], [/^(l|lakhs?|lacs?|लाख)$/i, 1e5], [/^(m|mn|million)$/i, 1e6],
@@ -61,17 +61,19 @@ export function sameNumbers(a: AnySpec, b: AnySpec): boolean {
 export interface Checked { total: number; missing: Set<string>; worked: number }
 export const cellKey = (row: number, column: number) => `${row},${column}`;
 
+const DATE = /(\d{4})-\d{2}(?:-(\d{2}))?(?!\d)/g;   // its month may have been said as a word
 const near = (a: number, b: number, slack: number) => Math.abs(a - b) <= Math.abs(b) * slack + 1e-9;
 
 /** Which numbers in a chart or table the user never gave. Keys are cells of its table view. Null when there is nothing to compare. */
 export function checkNumbers(spec: AnySpec, said: Set<number>): Checked | null {
   const table = spec.component === "table" ? spec : isChart(spec) ? chartAsTable(spec, String) : null;
   if (!table) return null;
+  const counted = countedColumns(spec);
   const given = (n: number) => said.has(n) || (n < 0 && said.has(-n));   // "a loss of 8" is -8
   const cells: { i: number; j: number; n: number; ok: boolean }[] = [];
   table.rows.forEach((row, i) => row.forEach((cell, j) => {
-    if (j === 0) return;
-    const amounts = spec.component === "table" || Number.isNaN(Number(cell)) ? amountsIn(cell) : cell ? [[Number(cell)]] : [];
+    if (j === 0 || (counted && !counted[j])) return;
+    const amounts = spec.component === "table" || Number.isNaN(Number(cell)) ? amountsIn(cell.replace(DATE, "$1 $2")) : cell ? [[Number(cell)]] : [];
     if (amounts.length) cells.push({ i, j, n: amounts[0].at(-1)!, ok: amounts.every((either) => either.some(given)) });
   }));
   const missing = new Set<string>();
@@ -90,10 +92,10 @@ export function doubtful(spec: AnySpec, missing: ReadonlySet<string>): string[] 
   if (!isChart(spec) || spec.component === "gauge") return [];
   const parts = partsOf(spec);
   const rows = chartAsTable(spec).rows;
-  return [...missing].map((key) => {
+  return [...new Set([...missing].map((key) => {
     const [i, j] = key.split(",").map(Number);
-    if (isGridded(spec)) return cellName(uniqueNames(rows.map((r) => r[0]))[i], columnsOf(spec)[j - 1]);
+    if (isGridded(spec)) { const [down, across] = sidesOf(spec); return cellName(down[i], across[j - 1]); }
     if (spec.component === "sankey") return parts[placesOf(spec).length + i].name;
     return spec.component === "line_chart" && spec.series.length > 1 ? `${spec.series[j - 1].name}, ${rows[i][0]}` : parts[i].name;
-  });
+  }))];
 }

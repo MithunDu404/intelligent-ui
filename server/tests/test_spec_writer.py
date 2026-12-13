@@ -4,9 +4,10 @@ import httpx2 as httpx
 import pytest
 from openai import AsyncOpenAI
 
-from app.spec_writer import (CHOICES, DEMO_SPECS, WIDGET, OpenRouterSpecWriter, DocStore, component_schema,
-                             demo_write_spec)
+from app.spec_writer import (CHOICES, CLASSIFY_SYSTEM, DEMO_SPECS, WIDGET, OpenRouterSpecWriter, DocStore,
+                             component_schema, demo_write_spec)
 from schemas.components import COMPONENTS, Widget, visual_adapter
+from schemas.streamer import PatchStreamer
 from schemas.strict_check import problems
 
 
@@ -125,3 +126,23 @@ async def test_openrouter_classifier():
     assert await w.classify("let me try a loan calculator") == WIDGET
     assert await w.classify("hi there") is None
     assert seen[0]["response_format"]["json_schema"]["schema"]["properties"]["visual"]["enum"] == CHOICES
+
+
+@pytest.mark.asyncio
+async def test_json_mode_fallback_strips_fences_and_prose_while_streaming():
+    spec = json.dumps(DEMO_SPECS["diagram"])
+    fenced = f"Sure, here is the diagram:\n```json\n{spec}\n```\nHope that helps!"
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(fenced, 5), "stop")], seen))
+    streamer = PatchStreamer("v1")
+    buf, envs = "", []
+    async for chunk in w("diagram", "how login works", []):
+        buf += chunk
+        envs += streamer.feed(buf)
+    assert json.loads(buf) == DEMO_SPECS["diagram"]
+    assert envs[0]["type"] == "ui.render" and len(envs) > 2
+
+
+def test_classify_system_names_every_visual_kind():
+    for kind in (*COMPONENTS, WIDGET):
+        assert kind in CLASSIFY_SYSTEM

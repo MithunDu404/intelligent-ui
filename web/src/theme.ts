@@ -48,10 +48,10 @@ export interface ChartColors {
 export const CHART_COLORS: Record<Theme, ChartColors> = {
   light: {
     text: "#101e24", muted: "#4b5e66", grid: "#dbe4e8", border: "#7a9099", page: "#f7f9fa", surface: "#ffffff",
-    palette: ["#0e8f93", "#df7140", "#303fba", "#9e2b4c"], soft: "#a6c0c7",
+    palette: ["#0e8f93", "#df7140", "#303fba", "#9e2b4c", "#6f9a2b", "#a05fc9"], soft: "#a6c0c7",
   },
   dark: {
     text: "#eaf2f5", muted: "#92a8b2", grid: "#1f3038", border: "#5a7582", page: "#0b1317", surface: "#132026",
-    palette: ["#35b8bc", "#f89f7e", "#6064e2", "#ca4068"], soft: "#3d5c67",
+    palette: ["#35b8bc", "#f89f7e", "#6064e2", "#ca4068", "#9ac455", "#b07fe0"], soft: "#3d5c67",
   },
 };

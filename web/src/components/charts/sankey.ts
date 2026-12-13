@@ -1,43 +1,47 @@
 import { use } from "echarts/core";
 import { SankeyChart } from "echarts/charts";
-import { CannotDraw, placesOf, through } from "../../kinds.ts";
+import { placesOf, through } from "../../kinds.ts";
 import { withUnit } from "../../spec-text.ts";
 import type { Sankey as Spec } from "../../visual-spec.gen.ts";
 import { anyChosen, label, quiet, strong, type Drawing } from "./drawing.ts";
 
 use([SankeyChart]);
 
-/** The drawing only works when nothing flows back to where it came from. */
-export function goesRound(spec: Spec): boolean {
-  const state = new Map<string, "open" | "done">();
-  const visit = (place: string): boolean => {
-    if (state.has(place)) return state.get(place) === "open";
-    state.set(place, "open");
-    const round = spec.flows.some((f) => f.source === place && visit(f.target));
-    state.set(place, "done");
-    return round;
+/** How many places the longest way goes through. Only for flows that don't go round. */
+function steps(spec: Spec): number {
+  const far = new Map<string, number>();
+  const from = (place: string): number => {
+    if (!far.has(place)) far.set(place, 1 + Math.max(0, ...spec.flows.filter((f) => f.source === place).map((f) => from(f.target))));
+    return far.get(place)!;
   };
-  return placesOf(spec).some(visit);
+  return Math.max(2, ...placesOf(spec).map(from));
 }
 
+const LETTER = 7.8;   // px, in a name
+/** Broken by hand: ECharts loses the break before the number when it wraps the name itself. */
+const inLines = (name: string, room: number) => name.split(" ").reduce((lines, word) => {
+  const longer = `${lines.at(-1)} ${word}`;
+  return lines.length && longer.length * LETTER <= room ? [...lines.slice(0, -1), longer] : [...lines, word];
+}, [] as string[]);
+/** Each column has its names to the right of it, so none ever runs into those of the next. */
 const sankey: Drawing<Spec> = {
   option(spec, look) {
     const { c, parts, width } = look;
-    if (goesRound(spec)) throw new CannotDraw("the flows go round in a circle");
     const places = placesOf(spec);
+    const column = width / steps(spec);
+    const room = column - 22;
     const flows = parts.slice(places.length);
     const chosen = anyChosen(look);
-    const ends = (p: string) => !spec.flows.some((f) => f.source === p);
     return {
       series: [{
-        type: "sankey", id: "one", left: 0, right: 2, top: 8, bottom: 8, nodeWidth: 10, nodeGap: 18, draggable: false, emphasis: { disabled: true }, layoutIterations: 64,
+        type: "sankey", id: "one", left: 0, right: column - 10, top: 8, bottom: 8, nodeWidth: 10, nodeGap: 18, draggable: false, emphasis: { disabled: true }, layoutIterations: 64,
         lineStyle: { color: c.soft, opacity: 0.45, curveness: 0.5 },
         label: {
-          ...label(c), lineHeight: 18, textBorderColor: c.page, textBorderWidth: 3, rich: { n: { ...label(c), fontWeight: 600 }, v: quiet(c) },
-          formatter: (p: { data: { name: string; told: string } }) => `{n|${p.data.name}}${width < 520 ? "\n" : "  "}{v|${p.data.told}}`,
+          ...label(c), lineHeight: 18, position: "right", textBorderColor: c.page, textBorderWidth: 3, rich: { n: { ...label(c), fontWeight: 600 }, v: quiet(c) },
+          formatter: (p: { data: { name: string; told: string } }) => `${inLines(p.data.name, room).map((line) => `{n|${line}}`).join("\n")}${(p.data.name.length + p.data.told.length + 2) * LETTER > room ? "\n" : "  "}{v|${p.data.told}}`,
         },
         data: places.map((p) => ({
-          name: p, part: p, told: withUnit(through(spec, p), spec.unit), label: { position: ends(p) ? "left" : "right" },
+          name: p, part: p, told: withUnit(through(spec, p), spec.unit),
           itemStyle: { color: strong(look, p, true) ? (chosen ? c.palette[0] : c.text) : c.border, borderWidth: 0 },
         })),
         links: spec.flows.map((f, i) => {
@@ -47,6 +51,7 @@ const sankey: Drawing<Spec> = {
       }],
     };
   },
+  least: (spec) => steps(spec) * Math.min(160, Math.max(80, ...placesOf(spec).flatMap((p) => p.split(" ").map((word) => word.length * LETTER + 26)))),
   height: (spec) => Math.min(640, Math.max(260, placesOf(spec).length * 46)),
 };
 export default sankey;

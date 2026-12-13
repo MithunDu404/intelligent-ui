@@ -260,20 +260,66 @@ WIDGET_SYSTEM = (
 )
 CLASSIFY_SYSTEM = (
     "Pick the single best visual for the request, or none if a visual would not help. "
-    "bar_chart: one value per category. line_chart: values over time, or several series side by side or stacked. "
-    "pie_chart: parts of one whole. scatter_chart: how two measures of the same things go together. heatmap: a value for each pair, "
-    "such as day and hour. radar_chart: things scored on several qualities. gauge: one value against a limit or goal. "
-    "funnel: how many are left after each step. sankey: amounts flowing from some places to others. treemap: parts within parts. "
-    "box_plot: how values are spread in each group. candlestick: open, high, low and close prices. table: comparisons or lists. "
-    "diagram: steps, flows, structures, states, schedules, mind maps. timeline: what happened when. map: places, routes, areas. math: formulas. "
-    "network: who or what is linked to whom, when it is no flow of steps. photos: what a real thing looks like. video: something best seen moving for real. "
-    "sound: what something sounds like, notes and tones. scene3d: solids, orbits, vectors and surfaces z = f(x, y) in 3D. "
-    "globe: the whole Earth to turn: long flights, voyages, countries coloured by a number. molecule: the structure of a chemical, protein or DNA. score: sheet music, scales and tunes in notes. "
-    "plot: the graph of a function. geometry: points, lines, triangles and circles. drawing: what a thing looks like, with its parts named. "
-    "animation: how something moves, step by step. code: code to read. "
+    "bar_chart: one value for each category. line_chart: values over time, or several series: as lines, areas, side-by-side bars or stacked bars. "
+    "pie_chart: parts of one whole. scatter_chart: how two measures of the same things go together; a third can be the size. heatmap: a value for each pair, "
+    "such as day and hour. radar_chart: one to four things scored on three or more qualities. gauge: one value against a limit or a goal. "
+    "funnel: how many are left after each step. sankey: amounts flowing from some places to others, such as a budget. treemap: parts within parts, by size. "
+    "box_plot: how values are spread within groups. candlestick: open, high, low and close prices. table: comparisons and lists. "
+    "diagram: steps, flows, structures, states, class and database designs, schedules, mind maps, kanban boards, git branches, user journeys, packet layouts, 2 by 2 matrices. "
+    "timeline: what happened when: history, a project, a life, a day, or millions of years. map: places, areas, flights, and road routes between places. math: a formula. "
+    "network: who or what is linked to whom, when it is no flow of steps: people, characters, food webs, what depends on what. "
+    "photos: real photos of a real thing, place, animal or public figure, or several to compare. video: a real video, for what is best seen moving or done by hand. "
+    "sound: what something sounds like, or notes, chords and tones that the page plays itself. scene3d: something to turn around in 3D: solids, orbits, vectors, surfaces z = f(x, y). "
+    "globe: the whole Earth, to turn: long flights and voyages, places far apart, countries coloured by a number. molecule: the structure of a chemical, a protein or DNA. "
+    "score: sheet music, scales, chord progressions and tunes in notes. "
+    "plot: the graph of a function or equation, with sliders for what can change in it. geometry: a figure of points, lines, triangles and circles that the user can drag. "
+    "drawing: what something looks like and what its parts are called, such as a cell, an engine or the eye. "
+    "animation: how something moves or works, step by step. code: code to read or explain line by line. "
     "widget: something the user should interact with, such as a calculator or simulator."
 )
 CHOICES = [*COMPONENTS, WIDGET, "none"]
+
+
+async def _unwrap_json(chunks: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Strip leading prose / ```json fences and trailing text so every chunk stays a JSON prefix."""
+    lead, started, depth, in_str, esc = "", False, 0, False, False
+
+    def feed_json(text: str) -> tuple[str, bool]:
+        nonlocal depth, in_str, esc
+        for i, ch in enumerate(text):
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[:i + 1], True
+        return text, False
+
+    done = False
+    async for chunk in chunks:
+        if done:
+            continue   # read to the end, so a stream that was cut off is still noticed
+        if not started:
+            lead += chunk
+            brace = lead.find("{", max(0, lead.find("```")))
+            if brace == -1:
+                continue
+            started = True
+            piece, done = feed_json(lead[brace:])
+            lead = ""
+        else:
+            piece, done = feed_json(chunk)
+        if piece:
+            yield piece
 
 
 class OpenRouterSpecWriter:
@@ -345,7 +391,7 @@ class OpenRouterSpecWriter:
             if sent:
                 raise
             # No provider for this model supports json_schema: plain JSON mode instead.
-            async for text in self._stream(self._request(system, user, schema, component, strict=False)):
+            async for text in _unwrap_json(self._stream(self._request(system, user, schema, component, strict=False))):
                 yield text
 
     async def classify(self, intent: str) -> str | None:

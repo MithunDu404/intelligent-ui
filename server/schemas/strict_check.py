@@ -62,4 +62,28 @@ def to_strict(schema: dict, for_model: bool = False) -> dict:
             for v in n:
                 fix(v)
     fix(s)
+    if isinstance(s.get("$defs"), dict):
+        defs = s["$defs"]
+        used: set[str] = set()
+
+        def reach(n):
+            if isinstance(n, dict):
+                ref = n.get("$ref")
+                if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                    name = ref.removeprefix("#/$defs/")
+                    if name not in used and name in defs:
+                        used.add(name)
+                        reach(defs[name])
+                for k, v in n.items():
+                    if k != "$defs":
+                        reach(v)
+            elif isinstance(n, list):
+                for v in n:
+                    reach(v)
+
+        reach(s)
+        if used:
+            s["$defs"] = {k: v for k, v in defs.items() if k in used}
+        else:
+            s.pop("$defs", None)
     return s

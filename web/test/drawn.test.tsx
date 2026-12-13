@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { screenContext } from "../src/agent.ts";
 import { angleAt, areaOf, far, measureOf, solve } from "../src/components/geometry.ts";
 import { besides, inTheme, spread } from "../src/components/picture.ts";
-import { areaUnder, drawable, marksAlong, niceStep, reachOf, slopeAt, tracePieces, zoomed, type XY } from "../src/components/plane-math.ts";
+import { areaUnder, drawable, marksAlong, niceStep, reachOf, slopeAt, tracePieces, zoomAt, type XY } from "../src/components/plane-math.ts";
 import { firstFrame, marksAt, readPlot, troubles } from "../src/components/plot-read.ts";
 import { posesAt, stepAt, strangers, timesOf } from "../src/components/scene.ts";
 import { ROW, layOut } from "../src/components/timeline-layout.ts";
@@ -171,7 +171,7 @@ test("extreme numbers are refused or drawn, and never hang the page", () => {
   assert.ok(!drawable({ x0: 1e17, x1: 1e17 + 64, y0: 0, y1: 1 }) && !drawable({ x0: -1e308, x1: 1e308, y0: 0, y1: 1 }) && drawable({ x0: 0, x1: 1e-6, y0: 0, y1: 1e6 }));
   assert.equal(readWhen("100000000000000000"), null);
   let f = { x0: -1, x1: 1, y0: -1, y1: 1 };
-  for (let i = 0; i < 500; i++) f = zoomed(f, 0.6);
+  for (let i = 0; i < 500; i++) f = zoomAt(f, 0.6);
   assert.ok(drawable(f));
 });
 

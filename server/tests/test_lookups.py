@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -17,6 +18,8 @@ PLACES = {"Howrah Station": (22.58, 88.34), "Victoria Memorial": (22.54, 88.34),
 def quick(monkeypatch):
     monkeypatch.setattr(geo, "GAP", 0)
     monkeypatch.setattr(geo, "_places", {})
+    monkeypatch.setattr(geo, "_routes", {})
+    monkeypatch.setattr(geo, "_limiters", {"nominatim": geo._Limiter(), "osrm": geo._Limiter()})
 
 
 def service(seen=None, route=None):
@@ -108,3 +111,108 @@ def test_each_kind_has_a_valid_sample():
 def test_the_diagram_example_fits_the_request(intent, kind):
     example = next(text for name, _, text in DIAGRAMS if name == kind)
     assert example in guide_for("diagram", intent)
+
+
+@pytest.mark.asyncio
+async def test_nominatim_errors_and_malformed_json_are_reported_cleanly():
+    def bad_geo(res_or_exc):
+        def answer(req: httpx.Request):
+            if "search" in req.url.path:
+                if isinstance(res_or_exc, Exception):
+                    raise res_or_exc
+                return res_or_exc
+            return httpx.Response(200, json={"code": "Ok", "routes": []})
+        return httpx.AsyncClient(transport=httpx.MockTransport(answer), headers={"User-Agent": geo.AGENT})
+
+    for status in (429, 403):
+        out = await geo.find_route(ask("Howrah Station", "Victoria Memorial"), bad_geo(httpx.Response(status)))
+        assert out["problem"] == f"the place search answered {status}"
+    timed_out = await geo.find_route(ask("Howrah Station", "Victoria Memorial"),
+                                     bad_geo(httpx.ReadTimeout("timeout")))
+    assert timed_out["problem"] == "the place search didn't answer"
+    bad_json = await geo.find_route(ask("Howrah Station", "Victoria Memorial"),
+                                    bad_geo(httpx.Response(200, json={"error": "Unable to geocode"})))
+    assert "place search" in bad_json["problem"]
+    bad_mode = await geo.find_route(ask("Howrah Station", "Victoria Memorial", mode="rocket"), service())
+    assert "unknown travel mode" in bad_mode["problem"]
+    bad_osrm = await geo.find_route(ask("Howrah Station", "Victoria Memorial"),
+                                    service(route=httpx.Response(200, json={"code": "Ok", "routes": [{"distance": 1}]})))
+    assert "route service" in bad_osrm["problem"]
+
+
+def test_thin_handles_empty_and_single_point():
+    assert geo.thin([]) == []
+    assert geo.thin([[1.234567, 2.345678]]) == [[1.23457, 2.34568]]
+    assert geo.thin([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]], most=1) == [[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]]
+
+
+@pytest.mark.asyncio
+async def test_retry_after_and_none_not_cached_and_route_cached(monkeypatch):
+    sleeps: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def spy_sleep(delay):
+        sleeps.append(delay)
+        await real_sleep(0)
+
+    monkeypatch.setattr(geo.asyncio, "sleep", spy_sleep)
+    geo_calls, osrm_calls = [0], [0]
+
+    def answer(req: httpx.Request):
+        if "search" in req.url.path:
+            geo_calls[0] += 1
+            if req.url.params["q"] == "Flaky" and geo_calls[0] == 1:
+                return httpx.Response(200, json=[])
+            if req.url.params["q"] == "Flaky":
+                return httpx.Response(200, json=[{"lat": "22.60", "lon": "88.36"}])
+            return httpx.Response(200, json=[{"lat": "22.54", "lon": "88.34"}])
+        osrm_calls[0] += 1
+        if osrm_calls[0] == 1:
+            return httpx.Response(429, headers={"Retry-After": "2"})
+        return httpx.Response(200, json={"code": "Ok", "routes": [{"distance": 5000, "duration": 600, "geometry": {
+            "coordinates": [[88.34, 22.58], [88.34, 22.54]]}}]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer), headers={"User-Agent": geo.AGENT})
+    first = await geo.find_route(ask("Flaky", "Victoria Memorial"), client)
+    assert first["problem"] == '"Flaky" was not found on the map'
+    second = await geo.find_route(ask("Flaky", "Victoria Memorial"), client)
+    assert second["problem"] is None and second["km"] == 5.0
+    assert any(s >= 1.9 for s in sleeps)
+
+    seen: list[httpx.Request] = []
+    c2 = service(seen)
+    await geo.find_route(ask("Howrah Station", "Victoria Memorial"), c2)
+    await geo.find_route(ask("Howrah Station", "Victoria Memorial"), c2)
+    assert len([r for r in seen if "route/v1" in r.url.path]) == 1
+
+
+@pytest.mark.asyncio
+async def test_nominatim_and_osrm_do_not_block_each_other(monkeypatch):
+    monkeypatch.setattr(geo, "GAP", 0.15)
+    monkeypatch.setattr(geo, "_limiters", {"nominatim": geo._Limiter(), "osrm": geo._Limiter()})
+    times: list[tuple[str, float]] = []
+
+    def answer(req: httpx.Request):
+        kind = "nominatim" if "search" in req.url.path else "osrm"
+        times.append((kind, asyncio.get_event_loop().time()))
+        if kind == "nominatim":
+            return httpx.Response(200, json=[{"lat": "22.58", "lon": "88.34"}])
+        return httpx.Response(200, json={"code": "Ok", "routes": [{"distance": 1000, "duration": 60, "geometry": {
+            "coordinates": [[88.34, 22.58], [88.35, 22.59]]}}]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer), headers={"User-Agent": geo.AGENT})
+    await asyncio.gather(
+        geo._get(client, geo.GEOCODER, {"q": "A"}, "nominatim"),
+        geo._get(client, f"{geo.ROUTER}/routed-car/route/v1/driving/0,0;1,1", {}, "osrm"),
+    )
+    assert abs(times[0][1] - times[1][1]) < 0.10
+
+
+@pytest.mark.asyncio
+async def test_look_up_survives_exceptions(monkeypatch):
+    async def boom(route):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(geo, "find_route", boom)
+    out = await look_up("map", {"route": ask("X", "Y")})
+    assert out["found"]["problem"] and out["found"]["line"] == []

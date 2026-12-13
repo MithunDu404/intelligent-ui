@@ -90,3 +90,35 @@ def test_health_names_the_openrouter_model(monkeypatch):
     monkeypatch.setenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")
     body = TestClient(app).get("/api/health").json()
     assert body == {"ok": True, "mode": "openrouter", "model": "google/gemini-2.5-flash"}
+
+
+@pytest.mark.asyncio
+async def test_an_answer_with_no_visual_in_it_is_an_error():
+    async def bad_writer(c, i, r):
+        yield "sorry, no json here"
+
+    bad = parse([e async for e in visualize_events(VisualizeRequest(text="compare a", kind_hint="table"),
+                                                    bad_writer, demo_classify, "demo")])
+    assert bad[-1][1]["type"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_lookup_failure_keeps_written_visual_with_problem(monkeypatch):
+    from app import geo
+
+    async def map_writer(c, i, r):
+        yield json.dumps({"component": "map", "title": "Trip", "markers": [], "lines": None, "areas": None,
+                          "route": {"stops": ["A", "B"], "mode": "driving"}})
+
+    async def boom(route):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(geo, "find_route", boom)
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="route from A to B", kind_hint="map"),
+                                                    map_writer, demo_classify, "demo")])
+    envs = [d for k, d in evs if k == "message"]
+    doc = envs[0]["spec"]
+    for e in envs[1:]:
+        doc = jsonpatch.apply_patch(doc, e["ops"])
+    assert doc["title"] == "Trip" and doc["found"]["problem"]
+    assert evs[-1][1]["type"] == "done"

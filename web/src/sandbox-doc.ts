@@ -30,7 +30,7 @@ const BRIDGE = `<script>
 
 const tokens = (theme: Theme) => {
   const c = CHART_COLORS[theme];
-  return `[data-theme=${theme}]{color-scheme:${theme};--ink:${c.text};--muted:${c.muted};--rule:${c.grid};--border:${c.border};--surface:${c.surface};--mark:${c.palette[0]};--soft:${c.soft}}`;
+  return `[data-theme=${theme}]{color-scheme:${theme};--ink:${c.text};--muted:${c.muted};--quiet:${c.muted};--rule:${c.grid};--border:${c.border};--surface:${c.surface};--page:${c.page};--mark:${c.palette[0]};--soft:${c.soft}}`;
 };
 
 // The app's look for plain elements, so a widget that only writes markup already fits in. The server's

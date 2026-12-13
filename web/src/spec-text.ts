@@ -1,5 +1,6 @@
-import { isChart, sheetOf, tableOfOther, type Chart } from "./kinds.ts";
+import { isChart, leavesOf, sheetOf, tableOfOther, type Chart } from "./kinds.ts";
 import type { BarChart, LineChart, Table, VisualSpec, PicturePart } from "./visual-spec.gen.ts";
+import { readWhen } from "./when.ts";
 
 export type AnySpec = VisualSpec | { component: "widget"; title: string; html: string };
 
@@ -28,6 +29,10 @@ const MOST_SIDE_BY_SIDE = 24;   // bars
 export function otherChart(spec: Chart): Chart | null {
   if (spec.component === "pie_chart" || spec.component === "funnel") {
     return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.component === "funnel" ? spec.stages : spec.slices };
+  }
+  if (spec.component === "treemap") {
+    const bars = leavesOf(spec);
+    return bars.length > MOST_SIDE_BY_SIDE ? null : { component: "bar_chart", title: spec.title, unit: spec.unit, bars };
   }
   if (spec.component !== "bar_chart" && spec.component !== "line_chart") return null;
   if (spec.component === "bar_chart") {
@@ -91,13 +96,15 @@ export function uniqueNames(names: string[]): string[] {
   });
 }
 
-/** Row numbers in the order a column puts them. Blank cells go last either way. */
+/** Row numbers in the order a column puts them, with dates in the order they came. Blank cells go last either way. */
 export function sortRows(rows: string[][], column: number, numeric: boolean, down: boolean): number[] {
   const of = (i: number) => rows[i][column]?.trim() ?? "";
+  const dates = new Map(rows.map((_, i) => of(i)).filter(Boolean).map((cell) => [cell, readWhen(cell)?.at]));
+  const dated = [...dates.values()].every((at) => at !== undefined);
   return rows.map((_, i) => i).sort((a, b) => {
     const [x, y] = [of(a), of(b)];
     if (!x || !y) return x ? -1 : y ? 1 : a - b;
-    const by = numeric ? (cellNumber(x) ?? 0) - (cellNumber(y) ?? 0) : x.localeCompare(y, undefined, { numeric: true });
+    const by = dated ? dates.get(x)! - dates.get(y)! : numeric ? (cellNumber(x) ?? 0) - (cellNumber(y) ?? 0) : x.localeCompare(y, undefined, { numeric: true });
     return (down ? -by : by) || a - b;
   });
 }
@@ -121,7 +128,7 @@ export function copyText(spec: AnySpec): string {
     case "geometry": return [...spec.points.map((p) => `${p.name} (${p.x}, ${p.y})`), ...(spec.note ? [spec.note] : [])].join("\n");
     case "drawing": return [spec.title, ...named(spec.parts)].join("\n");
     case "animation": return [spec.title, ...spec.steps.map((s, i) => `${i + 1}. ${s.caption}`)].join("\n");
-    case "map": return ["Name\tLatitude\tLongitude", ...spec.markers.map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
+    case "map": return ["Name\tLatitude\tLongitude", ...[...spec.markers, ...(spec.found?.stops ?? [])].map((m) => `${m.name}\t${m.lat}\t${m.lon}`)].join("\n");
     case "code": return spec.lines.join("\n");
     case "photos": return [spec.title, ...spec.photos.map((p, i) => [p.caption, spec.found?.files[i]?.page].filter(Boolean).join(" "))].join("\n");
     case "video": return [spec.title, spec.caption, spec.found?.files[0]?.page].filter(Boolean).join("\n");

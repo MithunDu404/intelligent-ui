@@ -4,7 +4,15 @@ export const CURVE = { move: "cubic-bezier(0.32, 0.72, 0, 1)", out: "cubic-bezie
 const STEP = 25;        // between rows or pins that follow each other
 const STEPS = 5;
 
-export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => (typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null);
+export const still = () => !!reduced()?.matches;
+export function onStill(listen: (calm: boolean) => void): () => void {
+  const m = reduced();
+  if (!m) return () => {};
+  const on = (e: MediaQueryListEvent) => listen(e.matches);
+  m.addEventListener("change", on);
+  return () => m.removeEventListener("change", on);
+}
 export const after = (i: number) => Math.min(i, STEPS) * STEP;
 
 /** Where everything stood before the page changed, the waiting line, and the words that are about to be sent. */
@@ -99,9 +107,14 @@ export function openFrom(el: HTMLElement, from: DOMRect) {
   el.animate([{ clipPath: inset }, { clipPath: "inset(0)" }], { duration: MS.move, easing: CURVE.move });
 }
 
+const MAX_KEPT = 200;
 const kept = new Map<string, unknown>();
 /** A visual that moves to another reply, or is edited, is built again. This hands how it looked to the new one. */
-export const keep = (key: string, what: unknown) => { kept.set(key, what); };
+export const keep = (key: string, what: unknown) => {
+  if (kept.has(key)) kept.delete(key);
+  else if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value!);
+  kept.set(key, what);
+};
 export function recall<T>(key: string): T | undefined {
   const was = kept.get(key) as T | undefined;
   kept.delete(key);

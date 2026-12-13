@@ -1,8 +1,8 @@
 import { use } from "echarts/core";
 import { HeatmapChart } from "echarts/charts";
 import { GridComponent, VisualMapComponent } from "echarts/components";
-import { cellName } from "../../kinds.ts";
-import { readableLabels, shortNumber, uniqueNames } from "../../spec-text.ts";
+import { cellName, sidesOf } from "../../kinds.ts";
+import { readableLabels, shortNumber } from "../../spec-text.ts";
 import type { Heatmap as Spec } from "../../visual-spec.gen.ts";
 import { themed, tick } from "../chart-theme.ts";
 import { anyChosen, label, mix, outline, quiet, readableOn, strong, type Drawing } from "./drawing.ts";
@@ -15,9 +15,9 @@ const heatmap: Drawing<Spec> = {
   option(spec, look) {
     const { c, width } = look;
     const t = themed(c, spec.unit);
-    const rows = uniqueNames(spec.rows.map((r) => r.label));
+    const [rows, columns] = sidesOf(spec);
     const values = spec.rows.flatMap((r) => r.values.filter((v): v is number => v !== null));
-    const [low, high] = values.length ? [Math.min(...values), Math.max(...values)] : [0, 1];
+    const [low, high] = look.scale ? look.scale : values.length ? [Math.min(...values), Math.max(...values)] : [0, 1];
     const around = low < 0 && high > 0;   // zero is the middle, and below it has its own colour
     const reach = Math.max(Math.abs(low), Math.abs(high));
     const middle = mix(c.page, c.muted, 0.12);
@@ -36,7 +36,7 @@ const heatmap: Drawing<Spec> = {
       },
       series: [{
         type: "heatmap", id: "one", emphasis: { disabled: true },
-        data: spec.rows.flatMap((r, i) => spec.columns.flatMap((col, j) => {
+        data: spec.rows.flatMap((r, i) => columns.flatMap((col, j) => {
           const v = r.values[j];
           if (v === null || v === undefined) return [];
           const part = cellName(rows[i], col);

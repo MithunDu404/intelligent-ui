@@ -9,9 +9,10 @@ import { PickList } from "../PickList.tsx";
 import { CHART_COLORS, useTheme } from "../theme.ts";
 import type { BarChart as Bars, LineChart as Lines } from "../visual-spec.gen.ts";
 import { isSideways, toOption } from "./bar-chart-option.ts";
+import { moreLegend } from "./chart-theme.ts";
 import { isBars, toLineOption } from "./line-chart-option.ts";
 import { pressed } from "./line-press.ts";
-import { useChart } from "./use-chart.ts";
+import { tallAs, useChart } from "./use-chart.ts";
 
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, AriaComponent, UniversalTransition, SVGRenderer]);
 
@@ -22,11 +23,10 @@ export default function ChartView({ spec, streaming }: { spec: Bars | Lines; str
   const theme = useTheme();
   const { picked, marked, scale, toggle, doubtful } = usePicking();
   const parts = partsOf(spec);
-  const bars = spec.component === "bar_chart" ? spec : null;
   const { el, width } = useChart(spec,
     (w) => (spec.component === "bar_chart"
       ? toOption(spec, CHART_COLORS[theme], { sideways: isSideways(spec, w), width: w, done: !streaming, picked, marked, scale, doubtful })
-      : toLineOption(spec, CHART_COLORS[theme], { width: w, picked, marked, scale, doubtful })),
+      : toLineOption(spec, CHART_COLORS[theme], { sideways: isSideways(spec, w), width: w, picked, marked, scale, doubtful })),
     [theme, streaming, picked, marked, scale, doubtful],
     (chart, x, y, shift, hit) => {
       const at = chart.convertFromPixel({ gridIndex: 0 }, [x, y]);
@@ -35,10 +35,10 @@ export default function ChartView({ spec, streaming }: { spec: Bars | Lines; str
         if (bar) toggle?.(bar.name, shift);
         return;
       }
-      const onLegend = spec.series.length > 1 && y > chart.getHeight() - BELOW_AXIS && !chart.containPixel({ gridIndex: 0 }, [x, y]);
+      const onLegend = spec.series.length > 1 && y > chart.getHeight() - BELOW_AXIS - moreLegend(spec.series.map((s) => s.name), chart.getWidth(), 26) && !chart.containPixel({ gridIndex: 0 }, [x, y]);
       if (!spec.series.length || onLegend) return;
       if (isBars(spec)) {   // a press on a bar is below; anywhere else in its column takes the column
-        const column = hit ? undefined : xsOf(spec)[Math.round(at[0])];
+        const column = hit ? undefined : xsOf(spec)[Math.round(at[isSideways(spec, chart.getWidth()) ? 1 : 0])];
         if (column !== undefined) toggle?.(column, shift);
         return;
       }
@@ -48,9 +48,10 @@ export default function ChartView({ spec, streaming }: { spec: Bars | Lines; str
     (_shape, shift, { seriesName, dataIndex }) => {
       if (spec.component === "line_chart" && isBars(spec)) toggle?.(spec.series.length > 1 ? `${seriesName}, ${xsOf(spec)[dataIndex]}` : xsOf(spec)[dataIndex], shift);
     });
-  const height = bars && isSideways(bars, width) ? Math.max(200, bars.bars.length * 46 + 30) : undefined;
+  const height = !isSideways(spec, width) ? undefined : spec.component === "bar_chart" ? Math.max(200, spec.bars.length * 46 + 30)
+    : xsOf(spec).length * Math.max(46, spec.look === "bars" ? spec.series.length * 20 + 18 : 0) + (spec.series.length > 1 ? 70 + moreLegend(spec.series.map((s) => s.name), width, 26) : 30);
   return <>
-    <div ref={el} className={toggle ? "chart can-pick" : "chart"} style={{ height }} />
+    <div ref={el} className={toggle ? "chart can-pick" : "chart"} style={tallAs(height)} />
     {!streaming && <PickList parts={parts} label={spec.title} spec={spec} />}
   </>;
 }

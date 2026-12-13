@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Piece } from "./highlight.ts";
 import { Sideways } from "./Sideways.tsx";
 import type { Code } from "./visual-spec.gen.ts";
@@ -11,7 +11,7 @@ const NAMES: Record<Language, string> = {
 };
 const ALSO: Record<string, Language> = {
   py: "python", js: "javascript", mjs: "javascript", node: "javascript", ts: "typescript", "c++": "cpp", "c#": "csharp", cs: "csharp", golang: "go", rs: "rust", kt: "kotlin", rb: "ruby",
-  sh: "bash", shell: "bash", zsh: "bash", console: "bash", ps1: "powershell", yml: "yaml", md: "markdown", docker: "dockerfile", xml: "html", svg: "html", mysql: "sql", postgresql: "sql",
+  sh: "bash", shell: "bash", zsh: "bash", console: "bash", ps1: "powershell", yml: "yaml", md: "markdown", docker: "dockerfile", xml: "html", svg: "html", mysql: "sql", postgresql: "sql", postgres: "sql", sqlite: "sql", pwsh: "powershell", scss: "css", less: "css", jsonc: "json", json5: "json",
 };
 /** The language of a fenced block, from what was written after its marks. */
 export function languageOf(mark: string): Language {
@@ -24,23 +24,30 @@ export function useColours(code: string, language: Language): Piece[][] {
   const [paint, setPaint] = useState<{ language: Language; with: ((code: string) => Piece[][]) | null }>();
   useEffect(() => {
     let live = true;
-    void import("./highlight.ts").then((m) => m.colourer(language)).then((way) => { if (live) setPaint({ language, with: way }); });
+    import("./highlight.ts").then((m) => m.colourer(language)).then((way) => { if (live) setPaint({ language, with: way }); })
+      .catch((e: Error) => console.error(`${language} stays without colours: ${e.message}`));
     return () => { live = false; };
   }, [language]);
   const way = paint?.language === language ? paint.with : null;
-  return useMemo(() => way?.(code) ?? code.split("\n").map((text) => [{ text }]), [way, code]);
+  return useMemo(() => {
+    const plain = code.replace(/\r\n?/g, "\n");
+    return way?.(plain) ?? plain.split("\n").map((text) => [{ text }]);
+  }, [way, code]);
 }
-export const inColour = (line: Piece[]): ReactNode => line.map((p, i) => (p.color ? <span key={i} style={{ color: p.color }}>{p.text}</span> : p.text));
+export const inColour = (line: Piece[]): ReactNode => line.map((p, i) => (p.color ? <span key={i} style={{ color: p.color, fontStyle: p.slanted ? "italic" : undefined }}>{p.text}</span> : p.text));
 
 /** Code inside a reply: what language it is in, and a way to take it. */
 export function CodeBlock({ code, mark }: { code: string; mark: string }) {
   const language = languageOf(mark);
   const lines = useColours(code, language);
   const [told, setTold] = useState("");
+  const quiet = useRef(0);
+  useEffect(() => () => clearTimeout(quiet.current), []);
   async function copy() {
     try { await navigator.clipboard.writeText(code); setTold("Copied"); }
     catch (e) { setTold(`Couldn't copy: ${(e as Error).message}`); }
-    setTimeout(() => setTold(""), 2500);
+    clearTimeout(quiet.current);
+    quiet.current = window.setTimeout(() => setTold(""), 2500);
   }
   return (
     <figure className="code-block">
@@ -57,7 +64,7 @@ export function splitCode(text: string): (string | Block)[] {
   let words: string[] = [];
   let open: { mark: string; fence: string; lines: string[] } | null = null;
   const say = () => { if (words.some((w) => w.trim())) out.push(words.join("\n")); words = []; };
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) {
     const fence = /^(```+|~~~+)\s*([^`]*)$/.exec(line);
     if (open) {
       if (fence && !fence[2].trim() && line.startsWith(open.fence)) { out.push({ mark: open.mark, code: open.lines.join("\n") }); open = null; }

@@ -44,6 +44,22 @@ from app.router import route
     ("the C major scale", "auto", "score"),
     ("sheet music for Ode to Joy", "auto", "score"),
     ("notes for the meeting in a table", "auto", "table"),
+    ("Draw a bar chart of revenue", "auto", "bar_chart"),
+    ("Draw a line chart of signups", "auto", "line_chart"),
+    ("a stacked bar chart of costs by department", "auto", "line_chart"),
+    ("mind map of machine learning", "auto", "diagram"),
+    ("effort vs impact of our ideas", "auto", "diagram"),
+    ("a 2x2 matrix of risks", "auto", "diagram"),
+    ("quadrant chart of priorities", "auto", "diagram"),
+    ("class diagram of animals", "auto", "diagram"),
+    ("er diagram for an online shop", "auto", "diagram"),
+    ("git branch workflow for a team", "auto", "diagram"),
+    ("TCP packet header", "auto", "diagram"),
+    ("task board for this sprint", "auto", "diagram"),
+    ("compare the trend of signups", "auto", "line_chart"),
+    ("what is a bar exam", "auto", None),
+    ("the map function in JS", "auto", None),
+    ("hash map vs binary tree", "auto", "table"),
 ])
 def test_route(intent, hint, want):
     assert route(intent, hint) == want

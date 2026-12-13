@@ -1,4 +1,5 @@
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
+import { stackedTo } from "./line-chart-option.ts";
 
 const NEAR_POINT = 18;   // px
 const NEAR_LINE = 14;
@@ -10,7 +11,7 @@ export function pressed(spec: Spec, toPixel: (at: [number, number]) => number[],
   const xs = [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
   const i = Math.round(at);
   if (spec.series.length === 1) return xs[i];
-  const value = (s: Series, k: number) => s.points.find((p) => p.x === xs[k])?.y;
+  const value = (s: Series, k: number) => stackedTo(spec, spec.series.indexOf(s), xs[k]);
   const nearest = (far: (s: Series) => number | undefined) => spec.series.map((s) => ({ s, d: far(s) ?? Infinity })).sort((a, b) => a.d - b.d)[0];
 
   const dot = nearest((s) => {

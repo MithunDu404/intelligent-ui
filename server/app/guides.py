@@ -30,7 +30,7 @@ GUIDES: dict[str, str] = {
             "lines are for anything else that joins places: look flight for flights, dashed for borders or plans, solid for rivers and railways. "
             "areas: center and radius_km for a circle, or points for another shape. Use null for what you don't need."),
     "timeline": ("start and end: a year (\"1947\"), \"1969-07\", \"1969-07-20\" or \"1969-07-20 20:17\". Years before the common era are negative: \"-44\" is 44 BCE, "
-                 "\"-66000000\" is 66 million years ago. end only for something that lasted, otherwise null. lane only to set things side by side, such as two countries, "
+                 "\"-66000000\" is 66 million years ago. end only for something that lasted, otherwise null, and \"present\" when it still goes on. Write \"c. 1500\" when the year isn't certain. lane only to set things side by side, such as two countries, "
                  "otherwise null. Labels under 40 letters; note is one short sentence. At most 25 events."),
     "plot": ("Formulas use x (or t for parametric and polar curves), numbers, + - * / ^ ( ), pi, e, the names of the sliders, and sin cos tan asin acos atan sinh cosh tanh "
              "exp ln log sqrt cbrt abs floor ceil round sign min max mod. ln is the natural logarithm, log has base 10. Angles are in radians. No y = in front. "

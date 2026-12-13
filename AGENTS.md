@@ -11,7 +11,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 ## Gotchas
 
 - A field added to an existing component needs a Pydantic default, or chats saved before it won't open. The model must still fill every field (`to_strict(..., for_model=True)`); one marked `SERVER` is left out for the model and filled by `server/app/lookups.py`.
-- A new chart is described once in `web/src/kinds.ts`. Picking, editing, copying, comparing and the table all work from that.
+- A new chart is described once in `web/src/kinds.ts`. Picking, editing, copying, comparing and the table all work from that. Why its numbers can't be drawn is said in `problemOf` there, for the chart and the editor alike.
 - Throw `CannotDraw` (with words for the user) when numbers can't be drawn that way. Never draw something wrong.
 - A visual the app lays out itself draws into an `<svg className="picture">`; saving as an image looks for that class.
 - The model never writes the address of a file. It writes search words; `server/app/media.py` finds the file and the page opens it through `/api/media` (`ours()` in `Credit.tsx`).

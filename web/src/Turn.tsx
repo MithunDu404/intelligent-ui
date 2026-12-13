@@ -116,7 +116,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
     setTimeout(() => setCopied(""), 2500);
   }
 
-  const figure = (item: Item, scale: [number, number] | null = null) => (
+  const figure = (item: Item, scale: number[] | null = null) => (
     <div key={item.id} data-stay={`figure-${item.id}`} className="figure-box" inert={!!big && big !== item.id}>
       <Figure item={item} scale={scale} said={said} picked={pickedIn === item.id ? picked : undefined} linked={pickedIn === item.id ? undefined : linked}
         pickBar={pickedIn === item.id ? pickBar : undefined} onBig={(on) => act.big(item.id, on)}

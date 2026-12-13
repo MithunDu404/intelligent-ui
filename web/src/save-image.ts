@@ -3,7 +3,7 @@ import { CHART_COLORS, FONT, type Theme } from "./theme.ts";
 
 const SCALE = 2;
 const PAD = 40;
-const COPIED = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linejoin", "stroke-linecap", "paint-order", "opacity", "fill-opacity", "color", "font-family", "font-size", "font-weight", "font-stretch",
+const COPIED = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linejoin", "stroke-linecap", "stroke-opacity", "paint-order", "opacity", "fill-opacity", "color", "font-family", "font-size", "font-weight", "font-stretch",
   "text-anchor", "dominant-baseline", "text-align", "line-height", "display", "white-space", "background-color", "filter"];
 
 const dataUrl = (type: string, bytes: ArrayBuffer) => new Promise<string>((resolve, reject) => {

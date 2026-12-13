@@ -21,7 +21,7 @@ const treemap: Drawing<Spec> = {
       const on = lit || strong(look, parts[i].name);
       const inside = spec.items.flatMap((x, j) => (!atTop(x) && x.parent === item.label ? [build(j, [...above, item.label], on)] : []));
       const own = { name: item.label, part: parts[i].name };
-      if (inside.length) return { ...own, children: inside, itemStyle: { color: c.page, borderColor: c.page, ...outline(look, own.part) } };
+      if (inside.length) return { ...own, children: inside, itemStyle: { color: c.page, borderColor: above.length ? mix(c.page, c.soft, 0.3) : c.page, ...outline(look, own.part) } };
       const color = !chosen ? mix(c.page, c.soft, 0.62) : on ? mix(c.page, c.palette[0], 0.42) : mix(c.page, c.soft, 0.3);
       return { ...own, value: Math.max(0, item.value ?? 0), itemStyle: { color, ...outline(look, own.part) } };
     };

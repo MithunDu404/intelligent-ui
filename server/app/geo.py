@@ -14,44 +14,92 @@ GEOCODER = os.getenv("GEOCODER_URL", "https://nominatim.openstreetmap.org/search
 ROUTER = os.getenv("ROUTING_URL", "https://routing.openstreetmap.de")
 PROFILES = {"driving": "routed-car", "walking": "routed-foot", "cycling": "routed-bike"}
 AGENT = os.getenv("LOOKUP_USER_AGENT", "IntelligentUI/0.1")
-GAP = 1.0           # seconds between two requests
+GAP = 1.0           # seconds between two requests to the same service
+MAX_WAIT = 10.0     # seconds: asked to wait longer, it gives up
+CACHE_MAX = 200
+CACHE_TTL = 3600
 MAX_STOPS = 8
 MAX_POINTS = 300
 
-_places: dict[str, dict | None] = {}
-_turn = asyncio.Lock()
-_last = 0.0
+
+class _Limiter:
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.next_at = 0.0
+
+
+_places: dict[str, tuple[float, dict]] = {}
+_routes: dict[tuple, tuple[float, dict]] = {}
+_limiters = {"nominatim": _Limiter(), "osrm": _Limiter()}
 
 
 class NotFound(Exception):
     """Said to the user as it is."""
 
 
-async def _get(client: httpx.AsyncClient, url: str, params: dict) -> object:
-    global _last
-    async with _turn:
-        await asyncio.sleep(max(0.0, _last + GAP - time.monotonic()))
-        try:
-            res = await client.get(url, params=params)
-        finally:
-            _last = time.monotonic()
+def _cache_get(cache: dict, key):
+    entry = cache.get(key)
+    if entry is None:
+        return None
+    expires, value = entry
+    if time.monotonic() > expires:
+        cache.pop(key, None)
+        return None
+    cache[key] = cache.pop(key)
+    return value
+
+
+def _cache_put(cache: dict, key, value) -> None:
+    if key in cache:
+        cache.pop(key)
+    elif len(cache) >= CACHE_MAX:
+        cache.pop(next(iter(cache)))
+    cache[key] = (time.monotonic() + CACHE_TTL, value)
+
+
+async def _get(client: httpx.AsyncClient, url: str, params: dict, service: str) -> object:
+    turn = _limiters[service]
+    async with turn.lock:
+        for again in (True, False):
+            await asyncio.sleep(max(0.0, turn.next_at - time.monotonic()))
+            try:
+                res = await client.get(url, params=params)
+            finally:
+                turn.next_at = time.monotonic() + GAP
+            if res.status_code not in (429, 503) or not again:
+                break
+            wait = res.headers.get("retry-after", "")
+            wait = float(wait) if wait.isdigit() else 2 * GAP
+            if wait > MAX_WAIT:
+                break
+            turn.next_at = time.monotonic() + max(GAP, wait)
     res.raise_for_status()
     return res.json()
 
 
 async def _place(client: httpx.AsyncClient, name: str) -> dict:
     key = name.strip().lower()
-    if key not in _places:
-        hits = await _get(client, GEOCODER, {"q": name, "format": "jsonv2", "limit": 1})
-        _places[key] = {"name": name, "lat": float(hits[0]["lat"]), "lon": float(hits[0]["lon"]), "note": None} if hits else None
-    found = _places[key]
-    if not found:
-        raise NotFound(f'"{name}" was not found on the map')
-    return found
+    found = _cache_get(_places, key)
+    if found is None:
+        hits = await _get(client, GEOCODER, {"q": name, "format": "jsonv2", "limit": 1}, "nominatim")
+        if not isinstance(hits, list):
+            raise NotFound("the place search returned an unexpected answer")
+        if not hits:
+            raise NotFound(f'"{name}" was not found on the map')
+        try:
+            found = {"name": name, "lat": float(hits[0]["lat"]), "lon": float(hits[0]["lon"]), "note": None}
+        except (KeyError, TypeError, ValueError) as e:
+            raise NotFound("the place search returned an unexpected answer") from e
+        _cache_put(_places, key, found)
+        return found
+    return {**found, "name": name}
 
 
 def thin(line: list[list[float]], most: int = MAX_POINTS) -> list[list[float]]:
     """The same line with fewer points: those that bend it the most stay (Douglas-Peucker, loosened until it fits)."""
+    if len(line) <= 2 or most < 2:
+        return [[round(y, 5), round(x, 5)] for y, x in line]
+
     def pick(slack: float) -> list[list[float]]:
         keep, todo = {0, len(line) - 1}, [(0, len(line) - 1)]
         while todo:
@@ -81,29 +129,47 @@ async def find_route(route: dict, client: httpx.AsyncClient | None = None) -> di
     stops: list[dict] = []
     nothing = {"km": None, "minutes": None, "line": []}
     own = client or httpx.AsyncClient(timeout=10, headers={"User-Agent": AGENT})
+    where = "the place search"
     try:
-        names = [s for s in route["stops"] if s.strip()][:MAX_STOPS]
+        mode = route.get("mode") if isinstance(route, dict) else None
+        if mode not in PROFILES:
+            raise NotFound(f'unknown travel mode "{mode}"')
+        raw_stops = route.get("stops") if isinstance(route, dict) else None
+        names = [s for s in (raw_stops if isinstance(raw_stops, list) else []) if isinstance(s, str) and s.strip()][:MAX_STOPS]
         for name in names:
             stops.append(await _place(own, name))
         if len(stops) < 2:
             raise NotFound("a route needs a start and an end")
+        rkey = (mode, tuple((s["lat"], s["lon"]) for s in stops))
+        if cached := _cache_get(_routes, rkey):
+            return {**cached, "stops": stops}
+        where = "the route service"
         path = ";".join(f"{s['lon']},{s['lat']}" for s in stops)
-        data = await _get(own, f"{ROUTER}/{PROFILES[route['mode']]}/route/v1/driving/{path}",
-                          {"overview": "full", "geometries": "geojson"})
-        if data.get("code") != "Ok" or not data.get("routes"):
+        data = await _get(own, f"{ROUTER}/{PROFILES[mode]}/route/v1/driving/{path}",
+                          {"overview": "full", "geometries": "geojson"}, "osrm")
+        if not isinstance(data, dict) or data.get("code") != "Ok" or not isinstance(data.get("routes"), list) or not data["routes"]:
             raise NotFound("there is no road between these places")
         best = data["routes"][0]
-        line = thin([[lat, lon] for lon, lat in best["geometry"]["coordinates"]])
-        return {"km": round(best["distance"] / 1000, 1), "minutes": round(best["duration"] / 60), "stops": stops,
-                "line": line, "problem": None}
+        try:
+            coords = best["geometry"]["coordinates"]
+            if not isinstance(coords, list) or len(coords) < 2:
+                raise NotFound("there is no road between these places")
+            line = thin([[float(lat), float(lon)] for lon, lat in coords])
+            km = round(float(best["distance"]) / 1000, 1)
+            minutes = round(float(best["duration"]) / 60)
+        except (KeyError, TypeError, ValueError) as e:
+            raise NotFound("the route service returned an unexpected answer") from e
+        result = {"km": km, "minutes": minutes, "stops": stops, "line": line, "problem": None}
+        _cache_put(_routes, rkey, result)
+        return result
     except NotFound as e:
         return {**nothing, "stops": stops, "problem": str(e)}
     except httpx.HTTPStatusError as e:
-        none = e.response.status_code == 400   # OSRM's answer when no road joins them
+        none = where == "the route service" and e.response.status_code == 400   # OSRM's answer when no road joins them
         return {**nothing, "stops": stops, "problem": "there is no road between these places" if none
-                else f"the route service answered {e.response.status_code}"}
+                else f"{where} answered {e.response.status_code}"}
     except httpx.HTTPError:
-        return {**nothing, "stops": stops, "problem": "the route service didn't answer"}
+        return {**nothing, "stops": stops, "problem": f"{where} didn't answer"}
     finally:
         if client is None:
             await own.aclose()
