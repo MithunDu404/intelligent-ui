@@ -1,15 +1,17 @@
 /** Talks to /api/settings and /api/models, plus the pure helpers the settings page uses. */
 
-export type Role = "visuals" | "voice";
+export type Role = "visuals" | "complex" | "voice";
+export type ChartsBy = Exclude<Role, "complex">;
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
 export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "wikimedia";
 /** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
 export interface KeyState { source: "settings" | "env" | null; ends: string | null }
-export type Source = "settings" | "env" | "default";
+/** "visuals": nothing was chosen, so it follows that role. */
+export type Source = "settings" | "env" | "default" | "visuals";
 
 export interface RoleState { model: string; thinking: Thinking; source: Source }
 export interface Pick {
-  id: string; name: string; badge: string; roles: Role[];
+  id: string; name: string; badge: string; roles: Role[]; best_for: Role[];
   price_in: number; price_out: number; why: string;
 }
 export interface SettingsState {
@@ -17,7 +19,7 @@ export interface SettingsState {
   keys: Record<KeyName, KeyState>;
   roles: Record<Role, RoleState>;
   /** Whose model makes charts, tables and timelines. */
-  charts: Role;
+  charts: ChartsBy;
   recommended: Pick[];
   default_model: string;
   editable: boolean;
@@ -32,15 +34,17 @@ export interface ModelInfo {
 export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
 
 export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
-  visuals: { title: "Visuals", does: "Draws diagrams, maps, 3D, widgets and files",
+  visuals: { title: "Simple visuals", does: "Maps, flowcharts, graphs, photos, music",
+    needs: "structured", needsText: "structured outputs" },
+  complex: { title: "Complex visuals", does: "Drawings, animations, 3D, widgets. A better model shows here.",
     needs: "structured", needsText: "structured outputs" },
   voice: { title: "Chat", does: "Answers you and decides what to show",
     needs: "tools", needsText: "tool calling" },
 };
 
-export const CHARTS_TEXT: Record<Role, { label: string; does: string }> = {
+export const CHARTS_TEXT: Record<ChartsBy, { label: string; does: string }> = {
   voice: { label: "Chat", does: "Made along with the answer. Fastest." },
-  visuals: { label: "Visuals", does: "Made after the answer is planned. Slower." },
+  visuals: { label: "Simple visuals", does: "Made after the answer is planned. Slower." },
 };
 
 export const THINKING_TEXT: Record<Thinking, string> = {
@@ -100,7 +104,7 @@ export async function json<T>(r: Response): Promise<T> {
 export const getSettings = (f: typeof fetch = fetch) => f("/api/settings").then((r) => json<SettingsState>(r));
 export const getModels = (refresh = false, f: typeof fetch = fetch) =>
   f(`/api/models${refresh ? "?refresh=1" : ""}`).then((r) => json<ModelList>(r));
-export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking }> & { charts: Role }>, f: typeof fetch = fetch) =>
+export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking } | null> & { charts: ChartsBy }>, f: typeof fetch = fetch) =>
   f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => json<SettingsState>(r));
 export const saveKey = (name: KeyName, key: string, f: typeof fetch = fetch) =>

@@ -105,10 +105,11 @@ test("widgets report their height so the frame can fit them", () => {
 
 test("the model picker puts our picks first, leaves out what can't do the job, and warns", async () => {
   const { RolePicker } = await import("../src/SettingsDialog.tsx");
-  const both = ["visuals", "voice"] as ("visuals" | "voice")[];
+  const both = ["visuals", "voice"] as ("visuals" | "complex" | "voice")[];
   const picks = [
-    { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", badge: "Recommended", roles: both, price_in: 0.1, price_out: 0.5, why: "Best balance." },
-    { id: "openai/gpt-6-luna", name: "GPT-6 Luna", badge: "Fastest for voice", roles: both.slice(1), price_in: 0.1, price_out: 0.5, why: "Quick." },
+    { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", badge: "Best value", roles: [...both, "complex" as const], best_for: both, price_in: 0.1, price_out: 0.5, why: "Best balance." },
+    { id: "openai/gpt-6-luna", name: "GPT-6 Luna", badge: "Fastest for voice", roles: both.slice(1), best_for: [], price_in: 0.1, price_out: 0.5, why: "Quick." },
+    { id: "a/first", name: "First", badge: "Best quality", roles: both.slice(0, 1).concat("complex"), best_for: ["complex" as const], price_in: 2, price_out: 10, why: "Richest." },
   ];
   const model = (id: string, name: string, structured = true) => ({ id, name, context: 8000, price_in: 1, price_out: 2, tools: true, structured, reasoning: true, badge: null });
   const models = { source: "openrouter" as const, models: [model("a/first", "First"), model("openai/gpt-6-luna", "GPT-6 Luna"), model("anthropic/claude-haiku-5.5", "Claude Haiku 5.5"), model("zeta/no-json", "Zeta", false)] };
@@ -118,6 +119,10 @@ test("the model picker puts our picks first, leaves out what can't do the job, a
   const list = visuals.slice(visuals.indexOf("model-list"));
   assert.ok(list.indexOf("Haiku") < list.indexOf("First") && /Recommended/.test(list) && !/Fastest for voice|Zeta/.test(list));
   assert.ok(/aria-pressed="true"/.test(list) && !/warn-text/.test(visuals));
+  const complex = await html(<RolePicker role="complex" {...props} current={{ ...now("openai/gpt-6-luna"), source: "visuals" }} />);
+  assert.match(complex, /aria-pressed="true"[^>]*><span class="model-main"><span class="model-name">Same as simple visuals/);
+  assert.equal(complex.match(/aria-pressed="true"/g)?.length, 1, "only that it follows, not also the model it follows");
+  assert.ok(/Recommended[^R]*Richest/.test(complex) && /Best value/.test(complex) && complex.indexOf("Richest") < complex.indexOf("Best balance"));
   const voice = await html(<RolePicker role="voice" {...props} current={now("some/free-model:free")} />);
   assert.match(voice, /Fastest for voice/);
   assert.match(voice, /doesn&#x27;t list this model/);

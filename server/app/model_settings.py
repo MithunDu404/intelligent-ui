@@ -1,12 +1,13 @@
 """Which OpenRouter model each part of the app uses, chosen by you on the settings page.
 
-Two roles, each with its own model:
-- "visuals": writes the chart, table, diagram, map, math or widget spec, and picks the visual
-  when the rules router can't.
+Three roles, each with its own model:
+- "visuals": writes the visuals where the page does the drawing (maps, flowcharts, graphs, music, ...), and
+  picks the visual when the rules router can't.
+- "complex": writes the ones the model makes up itself (COMPLEX). It is the model for visuals until one is chosen.
 - "voice": the model you type and talk to. It decides when to call `show_visual`.
 
-`charts` says which of the two makes charts, tables and timelines. The conversation model does it along with its
-answer, which is fastest. Everything else always comes from the visuals model.
+`charts` says whether "voice" or "visuals" makes charts, tables and timelines. The conversation model does it along
+with its answer, which is fastest.
 
 Where a choice comes from, first match wins:
 1. the settings page, saved to `server/settings.json` (git-ignored; set
@@ -28,26 +29,28 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
-ROLES = ("visuals", "voice")
-Role = Literal["visuals", "voice"]
+ROLES = ("visuals", "complex", "voice")
+Role = Literal["visuals", "complex", "voice"]
+COMPLEX = {"drawing", "animation", "scene3d", "widget"}
 Thinking = Literal["auto", "off", "low", "medium", "high"]
 Charts = Literal["voice", "visuals"]
 
 # Our picks, read from OpenRouter's model pages on 12 Dec 2026. Prices are USD per million
 # tokens. They are suggestions shown with a badge on the settings page, never forced.
+# `best_for` is where one is what we recommend.
 RECOMMENDED: list[dict] = [
-    {"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5", "badge": "Recommended",
-     "roles": ["visuals", "voice"], "price_in": 0.10, "price_out": 0.50,
+    {"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5", "badge": "Best value",
+     "roles": ["visuals", "complex", "voice"], "best_for": ["visuals", "voice"], "price_in": 0.10, "price_out": 0.50,
      "why": "Best balance: reliable tool calls and valid specs at a low price. Use with thinking off."},
     {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash", "badge": "Cheapest",
-     "roles": ["visuals", "voice"], "price_in": 0.036, "price_out": 0.082,
+     "roles": ["visuals", "voice"], "best_for": [], "price_in": 0.036, "price_out": 0.082,
      "why": "Low price; results depend on which provider serves it."},
     {"id": "openai/gpt-6-luna", "name": "GPT-6 Luna", "badge": "Fastest for voice",
-     "roles": ["voice"], "price_in": 0.10, "price_out": 0.50,
+     "roles": ["voice"], "best_for": [], "price_in": 0.10, "price_out": 0.50,
      "why": "Quickest first word on a call, but weaker at deciding when to show a visual."},
     {"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5", "badge": "Best quality",
-     "roles": ["visuals"], "price_in": 2.00, "price_out": 10.00,
-     "why": "The richest visuals and widgets, at the highest price here."},
+     "roles": ["visuals", "complex"], "best_for": ["complex"], "price_in": 2.00, "price_out": 10.00,
+     "why": "The richest drawings, animations, 3D and widgets, at the highest price here."},
 ]
 RECOMMENDED_IDS = {m["id"] for m in RECOMMENDED}
 DEFAULT_MODEL = RECOMMENDED[0]["id"]
@@ -71,6 +74,7 @@ class RoleChoice(BaseModel):
 
 class SavedSettings(BaseModel):
     visuals: RoleChoice | None = None
+    complex: RoleChoice | None = None
     voice: RoleChoice | None = None
     charts: Charts | None = None
 
@@ -157,10 +161,13 @@ def default_thinking(model: str) -> Thinking:
 
 
 def resolve(role: Role) -> dict:
-    """{"model", "thinking", "source"} for one role. source is "settings", "env" or "default"."""
+    """{"model", "thinking", "source"} for one role. source is "settings", "env", "default",
+    or "visuals" when it follows that role."""
     saved = getattr(load_saved(), role)
     if saved is not None:
         return {"model": saved.model, "thinking": saved.thinking, "source": "settings"}
+    if role == "complex":
+        return {**resolve("visuals"), "source": "visuals"}
     env = (_from_env("OPENROUTER_VOICE_MODEL") if role == "voice" else None) or _from_env("OPENROUTER_MODEL")
     if env:
         return {"model": env, "thinking": default_thinking(env), "source": "env"}

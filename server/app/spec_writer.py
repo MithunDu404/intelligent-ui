@@ -365,6 +365,7 @@ class OpenRouterSpecWriter:
     def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None,
                  extra: dict | None = None):
         self.client = client or shared_client()
+        self.given = model is not None or extra is not None
         if model is None:   # the model chosen on the settings page, in .env, or our default
             chosen = model_settings.resolve("visuals")
             model = chosen["model"]
@@ -419,6 +420,11 @@ class OpenRouterSpecWriter:
                 if sent or way is ways[-1] or HOPELESS.search(str(e)):
                     raise
 
+    def _chosen_for(self, component: str) -> OpenRouterSpecWriter:
+        if self.given or component not in model_settings.COMPLEX:
+            return self
+        return OpenRouterSpecWriter(self.client, model_settings.resolve("complex")["model"], self.docs, model_settings.extra_body("complex"))
+
     async def __call__(self, component: str, intent: str, data_refs: list[str]) -> AsyncIterator[str]:
         data = self.docs.resolve(data_refs)
         user = f"Visual type: {component}\nWhat it should show: {intent}"
@@ -427,7 +433,7 @@ class OpenRouterSpecWriter:
         if data:
             user += f"\n\nData:\n{data}"
         system = WIDGET_SYSTEM if component == WIDGET else SPEC_SYSTEM
-        async for text in self._ask(system, user, component_schema(component), component):
+        async for text in self._chosen_for(component)._ask(system, user, component_schema(component), component):
             yield text
 
     async def classify(self, intent: str) -> str | None:

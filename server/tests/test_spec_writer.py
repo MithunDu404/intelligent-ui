@@ -100,6 +100,20 @@ async def test_writer_uses_the_saved_visuals_model_and_thinking(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("component,want", [("map", "a/simple"), ("diagram", "a/simple"), ("score", "a/simple"),
+                                            ("drawing", "a/complex"), ("animation", "a/complex"), ("scene3d", "a/complex"), ("widget", "a/complex")])
+async def test_what_the_model_makes_up_itself_goes_to_the_complex_model(component, want):
+    from app import model_settings as ms
+    assert ms.COMPLEX <= {*COMPONENTS, WIDGET}
+    ms.save(ms.SavedSettings(visuals=ms.RoleChoice(model="a/simple", thinking="off"), complex=ms.RoleChoice(model="a/complex", thinking="high")))
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(200, ["{}"], "stop")], seen))
+    assert [c async for c in w(component, "x", [])] == ["{}"]
+    assert seen[0]["model"] == want
+    assert seen[0]["reasoning"] == ({"effort": "high"} if want == "a/complex" else {"enabled": False})
+
+
+@pytest.mark.asyncio
 async def test_falls_back_to_json_mode_when_model_lacks_json_schema():
     spec = json.dumps(DEMO_SPECS["diagram"])
     seen: list = []

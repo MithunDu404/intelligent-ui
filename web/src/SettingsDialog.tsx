@@ -15,13 +15,14 @@ import { useNarrow } from "./use-settled.ts";
 import {
   CHARTS_TEXT, ROLE_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatPrice,
   getModels, getSettings, isModelId, resetSettings, saveSettings,
-  type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
+  type ChartsBy, type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
 } from "./settings-client.ts";
 
 export type Page = "general" | "models" | "keys" | "connectors" | "memory" | "shortcuts";
 const PAGES: [Page, string, IconName][] = [["general", "General", "settings"], ["models", "Models", "model"], ["keys", "Keys", "key"],
   ["connectors", "Connectors", "plug"], ["memory", "Memory", "memory"], ["shortcuts", "Shortcuts", "keyboard"]];
-const ROLES: Role[] = ["voice", "visuals"];
+const ROLES: Role[] = ["voice", "visuals", "complex"];
+const CHARTS: ChartsBy[] = ["voice", "visuals"];
 const SHOW_MAX = 150;
 const THEMES: [ThemePref, string][] = [["system", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 const SORTS: [SortKey, string][] = [["recommended", "Our picks first"], ["price", "Cheapest first"], ["name", "By name"]];
@@ -165,13 +166,13 @@ function Models({ state, onState, role, onRole }: { state: SettingsState; onStat
         {ROLES.map((r) => (
           <button key={r} type="button" className="set-row" onClick={() => onRole(r)}>
             <span>{ROLE_TEXT[r].title}<span className="muted small">{ROLE_TEXT[r].does}</span></span>
-            <span className="set-value"><span>{nameOf(state.roles[r].model)}</span><Icon name="right" size={16} /></span>
+            <span className="set-value"><span>{state.roles[r].source === "visuals" ? "Same as simple" : nameOf(state.roles[r].model)}</span><Icon name="right" size={16} /></span>
           </button>
         ))}
         <div className="set-row">
           <span id="charts-h">Charts and tables<span className="muted small">{CHARTS_TEXT[state.charts].does}</span></span>
           <div className="switch" role="radiogroup" aria-labelledby="charts-h">
-            {ROLES.map((r) => <label key={r}><input type="radio" name="charts" checked={state.charts === r} disabled={off} onChange={() => void keep(() => saveSettings({ charts: r }))} />{CHARTS_TEXT[r].label}</label>)}
+            {CHARTS.map((r) => <label key={r}><input type="radio" name="charts" checked={state.charts === r} disabled={off} onChange={() => void keep(() => saveSettings({ charts: r }))} />{CHARTS_TEXT[r].label}</label>)}
           </div>
         </div>
         {state.editable && chosen && <button type="button" className="link small set-reset" disabled={busy} onClick={() => void keep(resetSettings)}>Use the defaults</button>}
@@ -182,20 +183,21 @@ function Models({ state, onState, role, onRole }: { state: SettingsState; onStat
 
 /** Every model that can do this job, our picks first, and how much it thinks. */
 export function RolePicker({ role, current, picks, models, disabled, onChange, onRefresh }: {
-  role: Role; current: RoleState; picks: Pick[]; models: ModelList | null; disabled: boolean; onChange: (c: { model: string; thinking: Thinking }) => void; onRefresh: () => void;
+  role: Role; current: RoleState; picks: Pick[]; models: ModelList | null; disabled: boolean; onChange: (c: { model: string; thinking: Thinking } | null) => void; onRefresh: () => void;
 }) {
   const info = ROLE_TEXT[role];
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("recommended");
   const all = models?.models;
-  const [first] = useState(current.model);   // so the list doesn't jump when another is chosen
+  const [first] = useState(current.source === "visuals" ? "" : current.model);   // so the list doesn't jump when another is chosen
   const here = useMemo(() => new Map(picks.filter((p) => p.roles.includes(role)).map((p) => [p.id, p])), [picks, role]);
   const shown = useMemo(() => {
-    const rank = (id: string) => (id === first ? 2 : here.has(id) ? 1 : 0);
+    const rank = (id: string) => (id === first ? 3 : here.get(id)?.best_for.includes(role) ? 2 : here.has(id) ? 1 : 0);
     const found = filterModels(all ?? [], { query, needs: info.needs, sort });
     return sort === "recommended" ? [...found].sort((a, b) => rank(b.id) - rank(a.id)) : found;
-  }, [all, query, sort, info.needs, here, first]);
+  }, [all, query, sort, info.needs, here, first, role]);
   const choose = (model: string) => onChange({ model, thinking: model === current.model ? current.thinking : defaultThinking(model, picks) });
+  const follows = current.source === "visuals";
   const typed = query.trim();
   const now = all?.find((m) => m.id === current.model);
   const warning = now && !now[info.needs] ? `This model isn't listed with ${info.needsText}, which it needs here.`
@@ -219,7 +221,9 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
       {models?.error && <p className="small warn-text" role="status"><Icon name="alert" size={14} />{models.error}</p>}
       <div className="model-list" role="group" aria-label={`Models for ${info.title.toLowerCase()}`} aria-busy={!models}>
         {!models && <p className="muted small">Loading…</p>}
-        {shown.slice(0, SHOW_MAX).map((m) => <ModelRow key={m.id} m={m} pick={here.get(m.id)} on={m.id === current.model} disabled={disabled} onPick={() => choose(m.id)} />)}
+        {role === "complex" && !typed && <button type="button" aria-pressed={follows} className="model-row" disabled={disabled} onClick={() => onChange(null)}>
+          <span className="model-main"><span className="model-name">Same as simple visuals</span></span>{follows && <Icon name="check" size={16} />}</button>}
+        {shown.slice(0, SHOW_MAX).map((m) => <ModelRow key={m.id} m={m} pick={here.get(m.id)} best={here.get(m.id)?.best_for.includes(role)} on={m.id === current.model && !follows} disabled={disabled} onPick={() => choose(m.id)} />)}
         {isModelId(typed) && !shown.some((m) => m.id === typed) && <button type="button" className="model-row" disabled={disabled} onClick={() => choose(typed)}><span className="model-main">Use {typed}</span></button>}
         {models && !shown.length && !isModelId(typed) && <p className="muted small">Nothing matches. You can also type a whole id, such as openai/gpt-6-luna.</p>}
         {shown.length > SHOW_MAX && <p className="muted small">And {shown.length - SHOW_MAX} more. Search to find them.</p>}
@@ -228,10 +232,10 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
   );
 }
 
-function ModelRow({ m, pick, on, disabled, onPick }: { m: ModelInfo; pick?: Pick; on: boolean; disabled: boolean; onPick: () => void }) {
+function ModelRow({ m, pick, best, on, disabled, onPick }: { m: ModelInfo; pick?: Pick; best?: boolean; on: boolean; disabled: boolean; onPick: () => void }) {
   return (
     <button type="button" aria-pressed={on} className="model-row" title={m.id} disabled={disabled} onClick={onPick}>
-      <span className="model-main"><span className="model-name">{m.name}</span>{pick && <span className="small muted"><b>{pick.badge}.</b> {pick.why}</span>}</span>
+      <span className="model-main"><span className="model-name">{m.name}</span>{pick && <span className="small muted"><b>{best ? "Recommended" : pick.badge}.</b> {pick.why}</span>}</span>
       <span className="price" title="For 1M tokens in, and out">{m.price_in === 0 && m.price_out === 0 ? "free" : `${formatPrice(m.price_in)} / ${formatPrice(m.price_out)}`}</span>
       {on && <Icon name="check" size={16} />}
     </button>

@@ -15,7 +15,7 @@ def local():
 
 def test_recommended_default_with_thinking_off(monkeypatch):
     monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
-    for role in ms.ROLES:
+    for role in ("visuals", "voice"):
         assert ms.resolve(role) == {"model": "anthropic/claude-haiku-5.5", "thinking": "off",
                                     "source": "default"}
     assert ms.extra_body("visuals") == {"reasoning": {"enabled": False}}
@@ -60,7 +60,7 @@ def test_settings_api_round_trip(monkeypatch):
     c = local()
     got = c.get("/api/settings").json()
     assert got["roles"]["voice"]["source"] == "default" and got["editable"] is True
-    assert [m["badge"] for m in got["recommended"]][0] == "Recommended"
+    assert [m["badge"] for m in got["recommended"]][0] == "Best value"
     assert "sk-secret-value" not in json.dumps(got) and got["keys"]["openrouter"] == {"source": "env", "ends": "alue"}
 
     r = c.put("/api/settings", json={"voice": {"model": "openai/gpt-6-luna", "thinking": "off"}})
@@ -75,6 +75,16 @@ def test_settings_api_round_trip(monkeypatch):
 
     assert c.put("/api/settings", json={"voice": {"model": "not a model"}}).status_code == 422
     assert c.delete("/api/settings").json()["roles"]["voice"]["source"] == "default"
+
+
+def test_complex_visuals_follow_the_simple_ones_until_chosen(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
+    c = local()
+    c.put("/api/settings", json={"visuals": {"model": "a/b", "thinking": "low"}})
+    assert ms.resolve("complex") == {"model": "a/b", "thinking": "low", "source": "visuals"}
+    got = c.put("/api/settings", json={"complex": {"model": "c/d", "thinking": "high"}}).json()["roles"]
+    assert got["complex"] == {"model": "c/d", "thinking": "high", "source": "settings"} and got["visuals"]["model"] == "a/b"
+    assert c.put("/api/settings", json={"complex": None}).json()["roles"]["complex"]["source"] == "visuals"
 
 
 def test_who_makes_charts_is_saved_beside_the_models(monkeypatch):
@@ -117,7 +127,7 @@ def test_models_list_is_trimmed_and_marked(monkeypatch):
     body = local().get("/api/models?refresh=1").json()
     assert body["source"] == "openrouter"
     first, second = body["models"]
-    assert first["id"] == "anthropic/claude-haiku-5.5" and first["badge"] == "Recommended"
+    assert first["id"] == "anthropic/claude-haiku-5.5" and first["badge"] == "Best value"
     assert first["price_in"] == 0.1 and first["price_out"] == 0.5
     assert first["tools"] and first["structured"] and first["reasoning"]
     assert second == {"id": "zeta/some-model", "name": "Zeta", "context": 32000, "price_in": 1.0,
