@@ -56,6 +56,7 @@ How these were chosen is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `server/app/lookups.py`, `geo.py` | What a visual needs from outside: the model writes place names, the server finds the places and the road between them. |
 | `server/app/media.py` | The same for photos, sounds and videos: the model writes what to look for, never an address. `/api/media` hands the files on from a short list of hosts, so the page never talks to them itself. |
 | `server/app/chem.py` | Molecules by name from PubChem, and proteins and DNA from the Protein Data Bank. The model never writes atoms. `/api/structure` gives the page a protein as points for a ribbon. |
+| `server/app/connectors.py`, `connectors_api.py` | Connectors: apps the agent can use through their MCP servers. Keeps their addresses, keys and sign-ins, and runs their tools. |
 | `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
 | `server/app/model_settings.py`, `settings_api.py` | Which OpenRouter model writes the visuals and which one you talk to, our recommended picks, and the `/api/settings` and `/api/models` endpoints behind the Settings page. |
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
@@ -183,6 +184,16 @@ Your voice goes from the browser straight to Deepgram, with a token that lasts 6
 
 Text longer than 1,200 characters skips the agent and goes straight to the visual writer, as everything does in demo mode.
 
+### Connectors
+
+**Connectors**, at the bottom of the sidebar, lets the agent use any app that has an MCP server. Give it a name, the address of the server (it usually ends in `/mcp`) and a key if it needs one, then ask things like "what did I spend this week?" or "add 20 for tea", typed or spoken.
+
+- **Key or sign-in.** A key goes along as `Authorization: Bearer …`, or in a header you name. An app that has its own sign-in (OAuth with automatic registration) shows a **Sign in** button, and the sign-in renews itself.
+- **What a tool may do.** Tools the app marks as only reading run at once. All others ask first, with everything they would be given. You can change that for each tool, or switch it off.
+- **For your own apps:** mark reading tools with `readOnlyHint`, describe each tool in a sentence or two, put what the agent should know in the server's `instructions` (2,000 characters are used), and keep answers under 3,800 characters, since longer ones are cut.
+- Connectors are kept in `connectors.json`, outside Git, and work only on the computer running the server. What a tool finds is sent to your conversation model.
+- Not supported: servers that start as a program instead of having an address (stdio), pictures in a tool's answer, and sign-ins that need an app to be registered by hand first.
+
 ### The old voice bot
 
 `server/bot.py` is the first version of voice, on Pipecat and WebRTC. The page no longer connects to it. It stays, with `server/app/ui_bridge.py` and `web/src/voice.ts`, `connect.ts` and `voice-state.ts`, until the new voice has been tried with real keys.
@@ -233,8 +244,8 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 306 tests
-cd web && npm run build && npm test       # type check + 219 tests
+cd server && python -m pytest -q          # 351 tests
+cd web && npm run build && npm test       # type check + 234 tests
 ```
 
 What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, found photos and sounds (only free ones, only from known places, with the address checked), notes and tones, network layout, 3D shapes and orbits, which country a spot is in, molecules and proteins (read from their files, never from the model), sheet music and its bars, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
@@ -254,5 +265,4 @@ What the tests cover: the agent's routes (our model is used whatever the page as
 
 - Swap the in-memory envelope store in `app/api.py` for Redis with a TTL, and the bearer check for real tokens.
 - Let the agent change and remove visuals, and tell it what people do inside widgets.
-- Give the agent data tools (search, your own APIs) next to `show_visual` in `web/src/agent.ts`.
 - Add components: each one is a Pydantic model in `server/schemas/components.py`, a rule in `app/router.py`, a guide in `app/guides.py`, a sample in `DEMO_SPECS`, a line in `KINDS` (`web/src/agent.ts`), a name in `icons.tsx`, a view, and a line in `web/src/registry.tsx`. A chart also needs its entry in `web/src/kinds.ts`. Run `python -m schemas.export ../schemas` and `npm run gen-types` after changing a model.

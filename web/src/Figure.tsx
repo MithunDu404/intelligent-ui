@@ -22,13 +22,14 @@ const ORIGIN_TEXT: Record<Origin, string> = {
   memory: "From the AI's memory, not checked",
   both: "From your message and the AI's memory, not checked",
   estimate: "The AI's estimate. Check it before you use it",
+  apps: "From your connected apps",
   sample: "Sample data",
 };
 
 /** Where the numbers came from. For anything said to be the user's, the app counts them itself. */
 export function sourceText(origin: Origin, checked: Checked | null, typed = false): string {
   if (origin === "sample") return ORIGIN_TEXT.sample;
-  if (origin === "memory" || origin === "estimate") return `${ORIGIN_TEXT[origin]}${typed ? ", apart from what you changed" : ""}`;
+  if (origin === "memory" || origin === "estimate" || origin === "apps") return `${ORIGIN_TEXT[origin]}${typed ? ", apart from what you changed" : ""}`;
   if (!checked) return ORIGIN_TEXT[origin];
   const { total, missing: { size }, worked } = checked;
   if (!size && worked) return `${total - worked} numbers came from you, and ${worked} ${worked === 1 ? "is" : "are"} worked out from them`;

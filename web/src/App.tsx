@@ -9,6 +9,8 @@ import { Chats } from "./Chats.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
+import { Connectors } from "./Connectors.tsx";
+import { aboutApps, appTools, checkConnector, getConnectors, type ConnectorList } from "./connectors.ts";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
 import { entriesFrom, langOf, outdated, ownerOf, placesOf, showVersion, touch, withVersion, without, type Entry, type Item } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
@@ -42,6 +44,7 @@ const EXAMPLES: { text: string; kind: KindHint }[] = [
 ];
 const SHORT_QUESTION = 200;
 const HISTORY_TURNS = 30;
+const TOOL_ROUNDS = 8;   // look up, act, and draw, in more than one app
 const DRAFT = "iui-draft";
 const DRAFT_FILE = "iui-draft-file";
 const PLACE = "iui-place";
@@ -103,7 +106,9 @@ export function App() {
   useEffect(() => { if (!big && focusNext.current) { focusNext.current = false; input.current?.focus(); } }, [big]);
   const [dropping, setDropping] = useState(false);
   const [saveProblem, setSaveProblem] = useState(saved.problem);
-  const [panel, setPanel] = useState<"chats" | "settings" | "keys" | null>(null);
+  const [panel, setPanel] = useState<"chats" | "settings" | "connectors" | "keys" | null>(null);
+  const [apps, setApps] = useState<ConnectorList | null>(null);
+  const details = useRef<string[]>([]);                    // all that the action waiting for a yes would do
   const [side, setSide] = useState(saved.side);
   const narrow = useNarrow("(max-width: 900px)");
   const scroll = useScroll();
@@ -124,6 +129,15 @@ export function App() {
 
   const refreshHealth = useCallback(() => { void fetchHealth().then(setHealth); }, []);
   useEffect(refreshHealth, [refreshHealth]);
+  // What is known of the apps shows at once; then each is asked whether that still holds.
+  const refreshApps = useCallback(async (ask = false) => {
+    try {
+      const now = await getConnectors();
+      setApps(now);
+      if (ask) for (const c of now.connectors) if (c.on) setApps(await checkConnector(c.id));
+    } catch (e) { setSaveProblem(`Your connectors couldn't be loaded (${(e as Error).message}).`); }
+  }, []);
+  useEffect(() => { if (health) void refreshApps(true); }, [!!health]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setOnline(navigator.onLine);
     window.addEventListener("online", on); window.addEventListener("offline", on);
@@ -255,19 +269,23 @@ export function App() {
   }
 
   const askedNow = () => Math.max(...agentNow.current!.agent.state().turns.filter((t) => t.role === "user").map((t) => t.id));
+  const connected = useMemo(() => appTools(apps?.connectors ?? [], (d) => { details.current = d; }, () => void refreshApps()), [apps, refreshApps]);
   const agent = useVoiceAgent({
-    system: () => systemFor(before.current),
+    system: () => systemFor(before.current, aboutApps(apps?.connectors ?? [])),
     maxHistory: HISTORY_TURNS,
+    maxToolRounds: TOOL_ROUNDS,
     context: () => {
       const inView = about.current?.inView ?? visualsInView();
       const parts = about.current ? about.current.picked : lastPicked.current;
       const shown = onScreen.current.filter((it) => it.talk === talk.current || it.id === beside?.with);
-      return screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
+      const time = connected.length ? `It is now ${new Date().toLocaleString("en", { dateStyle: "full", timeStyle: "short" })}.\n` : "";
+      return time + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
     },
     tools: [
       showVisualTool((req, replaces) => (replaces ? redrawAs(req, askedNow(), replaces) : start(req, askedNow()).picked)),
       changeVisualTool((id, kind, names, title) => changeItem(id, kind, names, title, askedNow())),
       askUserTool((choices) => { const order = askedNow(); setExtras((prev) => ({ ...prev, [order]: { ...prev[order], choices } })); }, () => agentNow.current!.on),
+      ...connected,
     ],
   });
   agentNow.current = agent;
@@ -652,6 +670,7 @@ export function App() {
     stopCompare: () => setBeside(null),
     askAbout: () => { focusNext.current = true; },
     settings: () => setPanel("settings"),
+    confirm: (yes) => agent.answerConfirm(yes),
   });
 
   function turnFor(e: Entry) {
@@ -661,13 +680,15 @@ export function App() {
     const pairHere = here.some((it) => it === left) ? pair : undefined;
     const pickHere = picked && (here.some((it) => it.id === picked.item) || pairHere?.item.id === picked.item) ? picked : undefined;
     const isLast = e === shown.at(-1);
+    const asking = agent.confirm && agent.turns.some((t) => t.id === e.order) && e.did?.some((d) => d.step === agent.confirm!.stepId) ? agent.confirm.stepId : undefined;
     return (
       <TurnView key={e.order} entry={e} act={act} visuals={here} moved={away} movedTo={away.map((it) => (it === pair?.item ? homeOf(left!) : homeOf(it))!.order)}
         removed={mine.filter((it) => it.removed && homeOf(it) === e)} old={here.length > 0 && outdated(here.at(-1)!, e, entries)}
         newest={isLast} working={isLast && working} fresh={!before.current.includes(e) && e.talk === talk.current}
         big={big || undefined} beside={pairHere} canCompare={finished.length > 1}
         picked={pickHere?.names} pickedIn={pickHere?.item} pickBar={pickHere && pickBar}
-        linked={pairHere && pickHere ? linkedIn(pickHere.item === left!.id ? pairHere.item : left!) : undefined} said={saidNumbers} otherSaid={pairHere && otherNumbers} />
+        linked={pairHere && pickHere ? linkedIn(pickHere.item === left!.id ? pairHere.item : left!) : undefined} said={saidNumbers} otherSaid={pairHere && otherNumbers}
+        asking={asking} details={asking === undefined ? undefined : details.current} />
     );
   }
 
@@ -711,7 +732,7 @@ export function App() {
   const newChat = () => { startNew(); input.current?.focus(); };
   const chats = (
     <Chats entries={alive} items={items} owner={homeOf} open={open} answering={working ? talk.current : 0}
-      onNew={newChat} onOpen={openChat} onDelete={forget} onClear={clearAll} onSettings={() => setPanel("settings")}
+      onNew={newChat} onOpen={openChat} onDelete={forget} onClear={clearAll} onSettings={() => setPanel("settings")} onConnectors={() => setPanel("connectors")}
       onHide={() => (narrow ? setPanel(null) : showSide(false))} hideLabel={narrow ? "Close" : "Hide the sidebar"}>{inDrawer && toast}</Chats>
   );
 
@@ -777,6 +798,7 @@ export function App() {
         choices={finished.filter((it) => it.id !== choosing).map((item) => ({ item, entry: homeOf(item)! })).sort((a, b) => b.entry.order - a.entry.order)}
         onPick={(id) => { setBeside({ to: choosing!, with: id }); setChoosing(null); }} />
       <Shortcuts open={panel === "keys"} onClose={() => setPanel(null)} />
+      <Connectors open={panel === "connectors"} onClose={() => setPanel(null)} list={apps} onList={setApps} />
       <SettingsDialog open={panel === "settings"} onClose={() => setPanel(null)} onSaved={refreshHealth} themePref={pref} onThemePref={setPref} />
     </ThemeContext>
   );

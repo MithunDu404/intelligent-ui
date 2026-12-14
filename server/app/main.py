@@ -12,6 +12,7 @@ from loguru import logger  # noqa: E402
 from app import model_settings  # noqa: E402
 from app.api import app  # noqa: E402
 from app.chem import router as chem_router  # noqa: E402
+from app.connectors_api import router as connectors_router  # noqa: E402
 from app.media import router as media_router  # noqa: E402
 from app.settings_api import router as settings_router  # noqa: E402
 from app.text_api import router  # noqa: E402
@@ -25,6 +26,7 @@ app.include_router(media_router)
 app.include_router(chem_router)
 app.include_router(settings_router)
 app.include_router(voice_router)
+app.include_router(connectors_router)
 
 DIST = pathlib.Path(__file__).resolve().parents[2] / "web" / "dist"
 if DIST.is_dir():

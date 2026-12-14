@@ -6,8 +6,9 @@
 # your model choices from the settings page
 server/settings.json
 
-# API keys added on the settings page
+# API keys and connectors added on the settings page
 keys.json
+connectors.json
 .settings-*.json
 
 # python

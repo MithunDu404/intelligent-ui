@@ -85,7 +85,7 @@ export function filterModels(models: ModelInfo[], opts: { query?: string; needs?
   return out;
 }
 
-async function json<T>(r: Response): Promise<T> {
+export async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
     let detail = `${r.status}`;
     try { const b = await r.json(); detail = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail); } catch { /* keep status */ }

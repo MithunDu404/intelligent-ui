@@ -25,6 +25,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - `npm run build` rewrites `web/src/visual-spec.gen.ts` with LF endings. With no schema change, `git checkout` it.
 - `voice-agent` is a packed copy in `web/vendor/`. Fix the kit in its own project, then repack (README, "Updating the voice agent").
 - `server/app/voice_api.py` mirrors the kit's Node routes (its `src/server/handler.ts`). Keep them in step when updating the kit.
+- Connected apps (MCP): `server/app/connectors.py` keeps and calls them, `web/src/connectors.ts` makes their tools, named `<app>__<tool>`. A tool's mode is set when it is first seen; never let a server loosen it. Its tests run real MCP servers.
 - The server picks the conversation's model from the Settings page, whatever the page sends.
 - To test without keys or cost, point `OPENROUTER_BASE_URL` at a local stand-in, or set `INTELLIGENT_UI_DEMO=1`.
 - `server/bot.py`, `server/app/ui_bridge.py`, `web/src/voice.ts`, `connect.ts` and `voice-state.ts` are the old Pipecat voice. The page does not use them.

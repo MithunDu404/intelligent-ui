@@ -2,6 +2,7 @@ import type { Turn } from "voice-agent";
 import type { DrawRequest } from "./agent.ts";
 import type { Attached } from "./attach.ts";
 import { sameNumbers } from "./check-numbers.ts";
+import { isAppTool } from "./connectors.ts";
 import type { AnySpec } from "./spec-text.ts";
 import type { KindHint } from "./text-client.ts";
 
@@ -20,7 +21,11 @@ export interface Entry {
   choices?: string[];
   /** A file that went along with the question. */
   file?: Attached;
+  /** What was looked up or done in connected apps for it. */
+  did?: Did[];
 }
+/** `waiting` for the user's yes. Once that can't be given any more, it was not done. `dropped`: the user said no, or went on. */
+export interface Did { step: number; tool: string; what: string; state: "running" | "waiting" | "done" | "failed" | "dropped" }
 
 /** One state of a visual. `by` is the question that made it; a change made by hand has none. */
 export interface Version {
@@ -58,6 +63,15 @@ export function showVersion(item: Item, at: number): Item {
   return { ...item, component, spec, req, stale, marked, typed, at, failed: undefined };
 }
 
+function didIn({ steps }: Turn): Did[] {
+  return (steps ?? []).filter((s) => isAppTool(s.tool) && s.label).map(({ id, tool, label, status }) => {
+    const [app, name] = tool.split("__").map((x) => x.replace(/_/g, " "));
+    const dropped = status === "failed" && /^(Cancelled|Not done): /.test(label);
+    const what = (status === "failed" ? label.replace(`${app}  ${name}`, `${app}: ${name}`) : label).replace(/\?$/, "");   // the kit names a tool that failed itself
+    return { step: id, tool, what: what.charAt(0).toUpperCase() + what.slice(1), state: dropped ? "dropped" : status as Did["state"] };
+  });
+}
+
 export function entriesFrom(turns: Turn[], talk = 0): Entry[] {
   const out: Entry[] = [];
   for (const t of turns) {
@@ -68,9 +82,11 @@ export function entriesFrom(turns: Turn[], talk = 0): Entry[] {
     const entry = out.at(-1);
     if (!entry) continue;
     const running = t.steps?.find((s) => s.status === "running");
+    const now = didIn(t);
+    const did = [...(entry.did ?? []).filter((d) => !(d.what.startsWith("Confirmed: ") && now.some((n) => n.tool === d.tool))), ...now];   // saying yes, and then doing it, are one thing
     Object.assign(entry, {
       text: [entry.text, t.text].filter(Boolean).join("\n\n"), status: running?.label ?? "Thinking",
-      pending: !!t.pending, stopped: !!t.stopped, error: t.error,
+      pending: !!t.pending, stopped: !!t.stopped, error: t.error, ...(did.length && { did }),
     } satisfies Partial<Entry>);
   }
   return out;

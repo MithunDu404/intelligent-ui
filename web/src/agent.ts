@@ -13,8 +13,8 @@ const FILE_CHARS = 1800;
 
 export interface Picked { id: string; component: string }
 /** Where the facts in a visual come from. "sample" is demo mode. */
-export type Origin = "user" | "memory" | "both" | "estimate" | "sample";
-const ORIGINS: Origin[] = ["user", "memory", "both", "estimate"];
+export type Origin = "user" | "memory" | "both" | "estimate" | "apps" | "sample";
+const ORIGINS: Origin[] = ["user", "memory", "both", "estimate", "apps"];
 export interface DrawRequest { text: string; kind: KindHint; data?: string; origin: Origin; assumed?: string; withFile?: boolean }
 /** Starts a visual, or a new version of the one called `replaces`. Resolves once its type is known (null when none fits); it goes on streaming after that. */
 export type Draw = (req: DrawRequest, replaces?: string) => Promise<Picked | null>;
@@ -48,8 +48,8 @@ Making and changing visuals:
 const EARLIER_CHARS = 12_000;
 const EARLIER_ANSWER = 1500;
 export interface Said { question: string; text: string }
-/** The instructions, with what was said before this page was opened. The kit only remembers what was asked since. */
-export function systemFor(before: Said[]): string {
+/** The instructions, with the connected apps and what was said before this page was opened. The kit only remembers what was asked since. */
+export function systemFor(before: Said[], apps = ""): string {
   const lines: string[] = [];
   let size = 0;
   for (const { question, text } of [...before].reverse()) {
@@ -58,7 +58,7 @@ export function systemFor(before: Said[]): string {
     if (size > EARLIER_CHARS) { lines.unshift("(earlier messages left out)"); break; }
     lines.unshift(line);
   }
-  return lines.length ? `${SYSTEM_PROMPT}\n\nWhat was said earlier in this conversation:\n${lines.join("\n\n")}` : SYSTEM_PROMPT;
+  return [SYSTEM_PROMPT, apps, lines.length && `What was said earlier in this conversation:\n${lines.join("\n\n")}`].filter(Boolean).join("\n\n");
 }
 
 /** Every kind of visual, with when to use it. The server has the same list for when the app chooses (CLASSIFY_SYSTEM in spec_writer.py). */
@@ -117,7 +117,7 @@ export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
         data: { type: "string", description: "Every fact and number the visual needs, as plain text. Empty only when intent already says it all." },
         origin: {
           type: "string", enum: ORIGINS,
-          description: "Where the facts in data come from, shown to the user. user: the user gave them. memory: you know them. both: some of each. estimate: your own guess.",
+          description: "Where the facts in data come from, shown to the user. user: the user gave them. memory: you know them. both: some of each. estimate: your own guess. apps: a connected app gave them.",
         },
         replaces: { type: "string", description: "Only when redrawing a visual on screen: its id. The old version can be brought back." },
         assumed: { type: "string", description: "Only when you had to assume something that changes the result: what, in a few words, in the user's language. Example: 20 years at 8.5% interest." },

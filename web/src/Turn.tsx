@@ -3,9 +3,9 @@ import { Markdown } from "voice-agent/react";
 import { sizeOf } from "./attach.ts";
 import { CodeBlock, splitCode } from "./CodeBlock.tsx";
 import { changesBetween, sharedScale, totalsOf, type Change } from "./edit-spec.ts";
-import { adviceFor, langOf, pieces, type Entry, type Item } from "./entries.ts";
+import { adviceFor, langOf, pieces, type Did, type Entry, type Item } from "./entries.ts";
 import { Figure } from "./Figure.tsx";
-import { COMPONENT_META } from "./icons.tsx";
+import { COMPONENT_META, Icon } from "./icons.tsx";
 import type { AnySpec } from "./spec-text.ts";
 import { Ripple } from "./Ripple.tsx";
 import { useInk } from "./use-ink.ts";
@@ -46,6 +46,7 @@ export interface Doing {
   toggler: (id: string) => (name: string, range?: boolean) => void; editing: (id: string, on: boolean) => void;
   change: (id: string, kind: Change) => void; step: (id: string, at: number) => void; edited: (item: Item, spec: AnySpec) => void;
   remove: (id: string) => void; redraw: (item: Item) => void; compare: (id: string, before?: boolean) => void; stopCompare: () => void; askAbout: () => void; settings: () => void;
+  confirm: (yes: boolean) => void;
 }
 
 export interface TurnProps {
@@ -63,7 +64,34 @@ export interface TurnProps {
   beside?: Beside;
   picked?: string[]; pickedIn?: string; linked?: string[]; pickBar?: ReactNode;
   said: Set<number>; otherSaid?: Set<number>; canCompare?: boolean;
+  /** The step in a connected app that waits for a yes, and all it would be given. */
+  asking?: number; details?: string[];
   act: Doing;
+}
+
+/** What the agent looked up and did in connected apps. */
+function InApps({ did, stay }: { did: Did[]; stay: string }) {
+  return (
+    <ul data-stay={stay} className="did">
+      {did.map((d) => (
+        <li key={d.step} className={d.state === "failed" ? "did-failed" : undefined}>
+          <Icon name={d.state === "done" ? "check" : "close"} size={14} /><span>{d.state === "waiting" ? `Not done: ${d.what}` : d.what}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Everything a tool would be given, before it does something that needs a yes. */
+function AskFirst({ what, details, act }: { what: string; details: string[]; act: Doing }) {
+  return (
+    <div className="did-ask" role="group" aria-label="Your yes is needed">
+      <p>{what.replace(/ \(.*\)$/s, "")}</p>
+      {details.length > 0 && <ul>{details.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+      <p className="did-acts"><button type="button" className="btn btn-primary btn-sm" onClick={() => act.confirm(true)}>Yes, do it</button>
+        <button type="button" className="btn btn-sm" onClick={() => act.confirm(false)}>No</button></p>
+    </div>
+  );
 }
 
 const specOf = (item: Item): AnySpec | null => { const v = validateSpec(item.spec); return v.ok ? v.spec : null; };
@@ -101,12 +129,14 @@ function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; in
 }
 
 /** One message and the reply to it: words and visuals in the order they were written. */
-export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo, removed, old, newest, working, fresh, big, beside, picked, pickedIn, linked, pickBar, said, otherSaid, canCompare, act }: TurnProps) {
+export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo, removed, old, newest, working, fresh, big, beside, picked, pickedIn, linked, pickBar, said, otherSaid, canCompare, asking, details, act }: TurnProps) {
   const [copied, setCopied] = useState("");
   const advice = entry.error && adviceFor(entry.error);
   const parts = pieces(entry.text, visuals);
   const nth = (i: number) => parts.slice(0, i).filter((p) => typeof p === "string").length;
   const last = visuals.at(-1);
+  const toConfirm = entry.did?.find((d) => d.step === asking);
+  const did = entry.did?.filter((d) => d.state !== "running" && d !== toConfirm) ?? [];
   const idle = newest && !working;
   const failed = entry.error || entry.note || (entry.stopped && !entry.text);
   const toChange = old && last && !last.streaming && last.changing === undefined ? last : undefined;
@@ -154,10 +184,12 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
     <article id={`turn-${entry.order}`} data-stay={`turn-${entry.order}`} className={`turn${fresh && newest ? " turn-fresh" : ""}${beside ? " turn-wide" : ""}`}>
       <Question entry={entry} act={act} inert={!!big} canEdit={!entry.pending} />
       <div className="reply">
+        {did.length > 0 && <InApps did={did} stay={`did-${entry.order}`} />}
         {parts.map((p, i) => (typeof p !== "string"
           ? (beside?.to === p.id && !p.streaming ? pair(p, beside) : figure(p))
           : <Words key={`words-${nth(i)}`} text={p} arriving={entry.pending && i === parts.length - 1} stay={`words-${entry.order}-${nth(i)}`} inert={!!big} on={pointed.on} />))}
         {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={entry.status} />}
+        {toConfirm && !entry.pending && <AskFirst what={toConfirm.what} details={details ?? []} act={act} />}
         {moved.map((it, i) => (
           <p key={it.id} data-stay={`away-${entry.order}-${it.id}`} className="quiet small away">{kindOf(it)}{titleOf(it) && <>, <span lang={langOf(titleOf(it)!)}>{titleOf(it)}</span></>}.{" "}
             <button type="button" className="link" onClick={() => act.goTo(movedTo[i], `figure-${it.id}`)}>{movedTo[i] > entry.order ? "It is further down now" : "It is further up now"}</button></p>
@@ -194,7 +226,7 @@ const alike = (a: unknown, b: unknown) => Object.is(a, b) || (Array.isArray(a) &
 const eachAlike = (a: object, b: object) => { const keys = new Set([...Object.keys(a), ...Object.keys(b)]); return [...keys].every((k) => alike(a[k as never], b[k as never])); };
 /** Entries are made afresh on every render, so they are compared by what is in them. */
 export function unchanged(a: TurnProps, b: TurnProps): boolean {
-  const { entry: e1, beside: b1, ...x } = a;
-  const { entry: e2, beside: b2, ...y } = b;
-  return eachAlike(e1, e2) && (b1 === b2 || (!!b1 && !!b2 && eachAlike(b1, b2))) && eachAlike(x, y);
+  const { entry: { did: d1, ...e1 }, beside: b1, ...x } = a;
+  const { entry: { did: d2, ...e2 }, beside: b2, ...y } = b;
+  return eachAlike(e1, e2) && JSON.stringify(d1) === JSON.stringify(d2) && (b1 === b2 || (!!b1 && !!b2 && eachAlike(b1, b2))) && eachAlike(x, y);
 }

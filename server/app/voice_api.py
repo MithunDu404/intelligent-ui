@@ -30,6 +30,7 @@ from app.spec_writer import llm_available
 from app.spending import limit, not_too_often, over_budget, spent
 
 MAX_BODY = 96 * 1024
+MAX_CHAT_BODY = 1024 * 1024   # the tools of every connector go along with each question
 MAX_ANSWER_TOKENS = 2400
 TTS_MAX_CHARS = 600
 TTS_VOICES = {"bulbul:v4-flash": "ishita_enhi_companion", "bulbul:v3": "ishita"}   # model -> default voice
@@ -96,9 +97,9 @@ def reason(detail: str) -> str:
     return str(detail)[:200]
 
 
-async def read_body(request: Request) -> dict | None:
+async def read_body(request: Request, most: int = MAX_BODY) -> dict | None:
     raw = await request.body()
-    if len(raw) > MAX_BODY:
+    if len(raw) > most:
         return None
     try:
         body = json.loads(raw)
@@ -120,7 +121,7 @@ async def chat(request: Request):
         return fail(503, "There is no OpenRouter key, or demo mode is on. Add the key in Settings.")
     if over_budget():
         return fail(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
-    body = await read_body(request)
+    body = await read_body(request, MAX_CHAT_BODY)
     if body is None or not isinstance(body.get("messages"), list):
         return fail(400, "Bad request body.")
     asked = body.get("max_tokens")

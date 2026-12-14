@@ -876,5 +876,36 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 .settings a:hover { text-decoration-color: currentColor; }
 @media (max-width: 640px) { .key-form .custom-row { flex-wrap: wrap; } .key-form input { flex-basis: 100%; } .key-acts .link { min-height: 44px; } }
 
+/* ---------- connectors ---------- */
+.connectors { display: grid; gap: 16px; justify-items: start; padding-bottom: 28px; }
+.connectors > .keys-list { width: 100%; }
+.connectors > .btn { display: inline-flex; align-items: center; gap: 8px; }
+.connectors > .btn svg { margin-top: -3px; }
+.connector-url { overflow-wrap: anywhere; }
+.connector-form { display: grid; gap: 6px; width: 100%; padding: 14px 16px 12px; border: 1px solid var(--rule); border-radius: 12px; font-size: 14px; }
+.connector-form > input, .connector-form details input { width: 100%; min-height: max(36px, var(--tap)); padding: 2px 12px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.connector-form > input { margin-bottom: 8px; }
+.connector-form input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.connector-form summary { cursor: pointer; }
+.connector-form details > label { display: block; margin: 8px 0 6px; }
+.connector-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 14px; }
+.connector-more { padding-top: 10px; }
+.app-tools { max-height: 340px; overflow-y: auto; border-block: 1px solid var(--rule); scrollbar-width: thin; }
+.keys-list .app-tools li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 2px; border: 0; font-size: 14px; }
+.keys-list .app-tools li + li { border-top: 1px solid var(--rule); }
+.app-tools li > div { min-width: 0; }
+.app-tools p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-tools .select { flex: none; }
+
+/* What was done in connected apps, above the words of a reply. */
+.did { display: grid; gap: 4px; width: 100%; font-size: 13px; color: var(--quiet); }
+.did > li { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.did > li > svg { flex: none; transform: translateY(2px); }
+.did-failed { color: var(--error); }
+.did-ask { display: grid; gap: 10px; width: min(100%, 560px); padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; color: var(--ink); font-size: 14px; }
+.did-ask > p:first-child { font-weight: 600; }
+.did-ask ul { display: grid; gap: 2px; max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.did-acts { display: flex; gap: 10px; }
+
 .whole-page { display: grid; justify-items: start; gap: 12px; max-width: 480px; margin: 20vh auto 0; padding: 0 20px; }
 .whole-page h1 { font-size: 20px; }

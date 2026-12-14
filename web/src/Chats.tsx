@@ -26,11 +26,11 @@ export function dayOf(time: number, now = new Date()): string {
 }
 
 /** The sidebar: every chat kept in this browser, and the ways into the app. */
-export function Chats({ entries, items, owner, open, answering, onNew, onOpen, onDelete, onClear, onSettings, onHide, hideLabel, children }: {
+export function Chats({ entries, items, owner, open, answering, onNew, onOpen, onDelete, onClear, onSettings, onConnectors, onHide, hideLabel, children }: {
   entries: Entry[]; items: Item[]; owner: (item: Item) => Entry | undefined;
   /** The chat on the page, and the one being answered. */
   open: number; answering: number;
-  onNew: () => void; onOpen: (talk: number, order?: number) => void; onDelete: (talk: number) => void; onClear: () => void; onSettings: () => void;
+  onNew: () => void; onOpen: (talk: number, order?: number) => void; onDelete: (talk: number) => void; onClear: () => void; onSettings: () => void; onConnectors: () => void;
   onHide: () => void; hideLabel: string; children?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
@@ -79,6 +79,7 @@ export function Chats({ entries, items, owner, open, answering, onNew, onOpen, o
         {sure
           ? <p className="small">Delete {all.length === 1 ? "this chat" : `all ${all.length} chats`}?<br /><button type="button" className="link" autoFocus onClick={() => { setSure(false); onClear(); }}>Delete</button> <button type="button" className="link" onClick={() => setSure(false)}>Keep</button></p>
           : <p className="quiet small">Kept in this browser only. {all.length > 0 && <button type="button" className="link" onClick={() => setSure(true)}>Delete all</button>}</p>}
+        <button type="button" className="link" onClick={onConnectors}>Connectors</button>
         <button type="button" className="link" onClick={onSettings}>Settings</button>
       </div>
     </div>
