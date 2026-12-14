@@ -3,10 +3,11 @@ import { Markdown } from "voice-agent/react";
 import { sizeOf } from "./attach.ts";
 import type { Ask } from "./channels.ts";
 import { CodeBlock, splitCode } from "./CodeBlock.tsx";
+import { copyWords } from "./copy.ts";
 import { changesBetween, sharedScale, totalsOf, type Change } from "./edit-spec.ts";
 import { adviceFor, langOf, pieces, type Did, type Entry, type Item } from "./entries.ts";
 import { Figure } from "./Figure.tsx";
-import { COMPONENT_META, Icon } from "./icons.tsx";
+import { COMPONENT_META, Icon, IconButton } from "./icons.tsx";
 import type { AnySpec } from "./spec-text.ts";
 import { Ripple } from "./Ripple.tsx";
 import { useInk } from "./use-ink.ts";
@@ -26,7 +27,7 @@ export function closed(text: string): string {
 function Waiting({ status }: { status: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), SLOW_MS); return () => clearTimeout(t); }, []);
-  return <p className="waiting quiet"><Ripple /><span>{status}…{slow && " This is taking longer than usual."}</span></p>;
+  return <p className="waiting quiet"><Ripple /><span className={status === "Thinking" && !slow ? "sr-only" : undefined}>{status}…{slow && " This is taking longer than usual."}</span></p>;
 }
 
 function Words({ text, arriving, stay, inert, on }: { text: string; arriving: boolean; stay: string; inert: boolean; on?: ReturnType<typeof useSaid>["on"] }) {
@@ -70,10 +71,11 @@ export interface TurnProps {
   act: Doing;
 }
 
+const FEW_STEPS = 2;
 /** What the agent looked up and did in connected apps. */
 function InApps({ did, stay }: { did: (Did & { key: string })[]; stay: string }) {
-  return (
-    <ul data-stay={stay} className="did">
+  const list = (
+    <ul className="did">
       {did.map((d) => (
         <li key={d.key} className={d.state === "failed" ? "did-failed" : undefined}>
           <Icon name={d.state === "done" ? "check" : "close"} size={14} /><span>{d.state === "failed" && <span className="sr-only">Failed: </span>}{d.state === "waiting" ? `Not done: ${d.what}` : d.what}</span>
@@ -81,6 +83,8 @@ function InApps({ did, stay }: { did: (Did & { key: string })[]; stay: string })
       ))}
     </ul>
   );
+  return did.length <= FEW_STEPS ? <div data-stay={stay}>{list}</div>
+    : <details data-stay={stay} className="did-all" open={did.some((d) => d.state !== "done") || undefined}><summary>{did.length} steps</summary>{list}</details>;
 }
 
 /** Everything a tool would be given, before it does something that needs a yes. */
@@ -96,6 +100,7 @@ function AskFirst({ ask: { what, details, channel }, act }: { ask: Ask; act: Doi
 }
 
 const TOLD_MS = 2500;
+const COPIED = "Copied";
 /** Copies words, and for a moment says whether that worked. */
 function useCopy(text: string): { told: string; run: () => Promise<void> } {
   const [told, setTold] = useState("");
@@ -105,20 +110,26 @@ function useCopy(text: string): { told: string; run: () => Promise<void> } {
     return () => clearTimeout(t);
   }, [told]);
   return { told, run: async () => {
-    try { await navigator.clipboard.writeText(text); setTold("Copied"); }
+    try { await copyWords(text); setTold(COPIED); }
     catch (e) { setTold(`Couldn't copy: ${(e as Error).message}`); }
   } };
+}
+
+function CopyButton({ text }: { text: string }) {
+  const { told, run } = useCopy(text);
+  return <><IconButton icon={told === COPIED ? "check" : "copy"} label="Copy" size={17} onClick={() => void run()} />
+    <span role="status" className={told === COPIED ? "sr-only" : "small"}>{told}</span></>;
 }
 
 const specOf = (item: Item): AnySpec | null => { const v = validateSpec(item.spec); return v.ok ? v.spec : null; };
 const kindOf = (item: Item) => COMPONENT_META[item.component ?? ""]?.label ?? "Visual";
 const titleOf = (item: Item) => (item.spec as { title?: string } | undefined)?.title;
 
-function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; inert?: boolean; canEdit: boolean }) {
+function Question({ entry, act, inert, canEdit, onOpen }: { entry: Entry; act: Doing; inert?: boolean; canEdit: boolean; onOpen: () => void }) {
   const box = useRef<HTMLHeadingElement>(null);
   const [whole, setWhole] = useState(false);
-  const copy = useCopy(entry.question);
   const [cut, setCut] = useState(false);
+  const asked = entry.at ? new Date(entry.at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }) : undefined;
   const [peek, setPeek] = useState(false);   // the file is open
   useEffect(() => {
     const el = box.current!;
@@ -130,17 +141,16 @@ function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; in
   return (
     <div className="ask" inert={inert}>
       {(entry.file || entry.about) && (
-        <p className="ask-with">{entry.file && <button type="button" className="link" aria-expanded={peek} onClick={() => setPeek(!peek)}>{entry.file.name}, {sizeOf(entry.file)}</button>}
+        <p className="ask-with">{entry.file && <button type="button" className="link" aria-expanded={peek} title={sizeOf(entry.file)} onClick={() => setPeek(!peek)}><Icon name="clip" size={14} /><span>{entry.file.name}</span></button>}
           {entry.about && <span>About {entry.about}</span>}</p>
       )}
       {peek && entry.file && <pre className="file" tabIndex={0} aria-label={entry.file.name}>{entry.file.text}</pre>}
       <div className="ask-row">
-        <div className="bubble" title={entry.at ? new Date(entry.at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }) : undefined}>
+        <div className="bubble" title={asked} onClick={(e) => { if (!(e.target as HTMLElement).closest("button") && !getSelection()?.toString()) onOpen(); }}>
           <h2 ref={box} lang={langOf(entry.question)} className={whole ? undefined : "clamped"}><span className="sr-only">You: </span>{entry.question}</h2>
           {(cut || whole) && <button type="button" className="link small" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show all"}</button>}
         </div>
-        {canEdit && <p className="turn-acts ask-acts"><button type="button" className="link" aria-live="polite" onClick={() => void copy.run()}>{copy.told || "Copy"}</button>
-          <button type="button" className="link" onClick={() => act.edit(entry)}>Edit</button></p>}
+        {canEdit && <div className="turn-acts ask-acts">{asked && <span className="ask-time">{asked}</span>}<CopyButton text={entry.question} /><IconButton icon="pen" label="Edit" size={17} onClick={() => act.edit(entry)} /></div>}
       </div>
     </div>
   );
@@ -148,7 +158,7 @@ function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; in
 
 /** One message and the reply to it: words and visuals in the order they were written. */
 export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo, removed, old, newest, working, fresh, big, beside, picked, pickedIn, linked, pickBar, said, otherSaid, canCompare, asks, act }: TurnProps) {
-  const copy = useCopy([entry.text, ...(entry.work ?? []).flatMap((w) => w.said ?? [])].filter(Boolean).join("\n\n").replace(/\*\*/g, ""));
+  const [open, setOpen] = useState(false);   // a finger has no hover, so a tap on the question shows what can be done
   const advice = entry.error && adviceFor(entry.error);
   const parts = pieces(entry.text, visuals);
   const nth = (i: number) => parts.slice(0, i).filter((p) => typeof p === "string").length;
@@ -194,8 +204,8 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
   }
 
   return (
-    <article id={`turn-${entry.order}`} data-stay={`turn-${entry.order}`} className={`turn${fresh && newest ? " turn-fresh" : ""}${beside ? " turn-wide" : ""}`}>
-      <Question entry={entry} act={act} inert={!!big} canEdit={!entry.pending} />
+    <article id={`turn-${entry.order}`} data-stay={`turn-${entry.order}`} className={`turn${fresh && newest ? " turn-fresh" : ""}${beside ? " turn-wide" : ""}${open ? " turn-open" : ""}`}>
+      <Question entry={entry} act={act} inert={!!big} canEdit={!entry.pending} onOpen={() => setOpen(!open)} />
       <div className="reply">
         {did.length > 0 && <InApps did={did} stay={`did-${entry.order}`} />}
         {parts.map((p, i) => (typeof p !== "string"
@@ -206,17 +216,17 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {entry.work?.map((w) => w.said && <Words key={`said-${w.id}`} text={w.said} arriving={false} stay={`said-${entry.order}-${w.id}`} inert={!!big} />)}
         {later && <Waiting status={later.what} />}
         {moved.map((it, i) => (
-          <p key={it.id} data-stay={`away-${entry.order}-${it.id}`} className="quiet small away">{kindOf(it)}{titleOf(it) && <>, <span lang={langOf(titleOf(it)!)}>{titleOf(it)}</span></>}.{" "}
-            <button type="button" className="link" onClick={() => act.goTo(movedTo[i], `figure-${it.id}`)}>{movedTo[i] > entry.order ? "It is further down now" : "It is further up now"}</button></p>
+          <p key={it.id} data-stay={`away-${entry.order}-${it.id}`} className="away">
+            <button type="button" className="away-go" aria-label={`${titleOf(it) ?? kindOf(it)} is further ${movedTo[i] > entry.order ? "down" : "up"} now. Go to it`} onClick={() => act.goTo(movedTo[i], `figure-${it.id}`)}>
+              <Icon name={movedTo[i] > entry.order ? "down" : "send"} size={14} /><span lang={langOf(titleOf(it) ?? "")}>{titleOf(it) ?? kindOf(it)}</span></button></p>
         ))}
         {removed.map((it) => (
-          <p key={it.id} data-stay={`removed-${it.id}`} className="quiet small away">You removed {titleOf(it) ?? "the visual"}. <button type="button" id={`removed-${it.id}`} className="link" onClick={() => act.putBack(it.id)}>Put it back</button></p>
+          <p key={it.id} data-stay={`removed-${it.id}`} className="quiet small away"><span lang={langOf(titleOf(it) ?? "")}>{titleOf(it) ?? kindOf(it)}</span> removed. <button type="button" id={`removed-${it.id}`} className="link" onClick={() => act.putBack(it.id)}>Undo</button></p>
         ))}
-        {toChange && <p className="quiet small away">The words were written before the numbers changed. {!working && <button type="button" className="link" onClick={() => act.reword(toChange)}>Write them again</button>}</p>}
+        {toChange && !working && <p className="away"><button type="button" className="away-go" title="The words were written before the numbers changed" onClick={() => act.reword(toChange)}><Icon name="retry" size={14} /><span>Update the words</span></button></p>}
         {entry.choices && !entry.pending && idle && (
           <div className="choices" role="group" aria-label="Answers">
             {entry.choices.map((c) => <button key={c} type="button" className="btn" lang={langOf(c)} onClick={() => act.choose(c)}>{c}</button>)}
-            <span className="quiet small">or type your own</span>
           </div>
         )}
         {entry.note && <p>{entry.note}</p>}
@@ -224,10 +234,10 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {entry.error && <div role="alert"><p className="problem">{entry.error}</p>{advice && <p>{advice}{/Settings/.test(advice) && <> <button type="button" className="link" onClick={act.settings}>Open Settings</button></>}</p>}</div>}
         {failed && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
         {!entry.pending && !failed && !entry.choices && (entry.text || idle) && (
-          <p data-stay={`acts-${entry.order}`} className="turn-acts" inert={!!big}>
-            {entry.text && <button type="button" className="link" onClick={() => void copy.run()} aria-live="polite">{copy.told || (visuals.length ? "Copy text" : "Copy")}</button>}
-            {idle && <button type="button" className="link" onClick={() => act.retry(entry)}>Answer again</button>}
-          </p>
+          <div data-stay={`acts-${entry.order}`} className="turn-acts" inert={!!big}>
+            {entry.text && <CopyButton text={[entry.text, ...(entry.work ?? []).flatMap((w) => w.said ?? [])].filter(Boolean).join("\n\n").replace(/\*\*/g, "")} />}
+            {idle && <IconButton icon="retry" label="Answer again" size={17} onClick={() => act.retry(entry)} />}
+          </div>
         )}
       </div>
       {newest && <>

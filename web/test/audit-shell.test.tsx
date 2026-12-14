@@ -52,9 +52,9 @@ test("a chat goes by the name it was given", async () => {
   const none = () => {}; let out = "";
   const named = entry(1, "what is it", { name: "Trip to Goa" });
   for await (const c of (await prerenderToNodeStream(<Chats entries={[named]} items={[]} owner={() => undefined} open={1} answering={0} channels={[{ id: "", name: "Main" }]} channel="" channelOf={() => ""}
-    onChannel={none} onNew={none} onOpen={none} onRename={none} onDelete={none} onClear={none} onSettings={none} onConnectors={none} onMemory={none} onHide={none} hideLabel="Hide" />)).prelude) out += c;
+    onChannel={none} onNew={none} onOpen={none} onRename={none} onDelete={none} onSettings={none} onHide={none} hideLabel="Hide" />)).prelude) out += c;
   assert.match(out, /Trip to Goa/);
-  assert.match(out, /aria-label="Rename[^"]*Trip to Goa/);
+  assert.match(out, /aria-label="More: Trip to Goa/);
   assert.ok(searcher("goa", [], () => undefined)(named));
 });
 

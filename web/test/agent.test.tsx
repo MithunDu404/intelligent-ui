@@ -75,7 +75,7 @@ test("a reply shows the message, the words, the visual with its source, and a wa
   assert.match(stopped, /Stopped early/);
   assert.match(stopped, /Draw again/);
   const left = await render({ entry: first, moved: [item("a", 1)], movedTo: [4] });
-  assert.match(left, /Plans[\s\S]*It is further down now/);
+  assert.match(left, /aria-label="Plans is further down now/);
 });
 
 test("words and visuals keep the order they were written in", () => {

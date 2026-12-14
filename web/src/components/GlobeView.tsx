@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { partsOf } from "../edit-spec.ts";
+import { IconButton } from "../icons.tsx";
 import { CannotDraw } from "../kinds.ts";
 import { still } from "../motion.ts";
 import { pointAt, usePicking } from "../pick.ts";
@@ -483,12 +484,12 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
           <span style={{ gridColumn: "1 / -1", textAlign: "center" }}>{mark(scale.marks[0])}</span>
         </div>
       ))}
-      <p className="plane-zoom">
-        {!streaming && <button type="button" className="link scene3d-play" onClick={() => { setTurning(!turning); movedRef.current = true; setMoved(true); }}>{turning ? "Stop turning" : "Turn it"}</button>}
-        <button type="button" className="link" onClick={() => look(0, 0, 1.35)}>Closer</button>
-        <button type="button" className="link" onClick={() => look(0, 0, 1 / 1.35)}>Further</button>
-        <button type="button" className="link" disabled={!moved} onClick={() => { setTurning(false); fly(start, 1); movedRef.current = false; setMoved(false); }}>Start view</button>
-      </p>
+      <div className="plane-zoom">
+        {!streaming && <IconButton icon={turning ? "pause" : "spin"} label={turning ? "Hold still" : "Turn it"} className="scene3d-play" onClick={() => { setTurning(!turning); movedRef.current = true; setMoved(true); }} />}
+        <IconButton icon="plus" label="Zoom in" onClick={() => look(0, 0, 1.35)} />
+        <IconButton icon="minus" label="Zoom out" onClick={() => look(0, 0, 1 / 1.35)} />
+        {moved && <IconButton icon="reset" label="Start view" onClick={() => { setTurning(false); fly(start, 1); movedRef.current = false; setMoved(false); }} />}
+      </div>
       <span className="sr-only" aria-live="polite">{say}</span>
       <p className="stage-note" aria-live="polite">{about ? <><b>{about.name}</b>{about.detail && <>. {about.detail}</>}</> : <span className="quiet">Drag to turn it{!few || !behind ? `. ${pointAt()} a place to read about it` : behind === 1 ? ": one more is on the other side" : `: ${behind} more are on the other side`}</span>}</p>
       {!streaming && shown.lost.length > 0 && <p className="problem" role="status">Not found on the globe: {shown.lost.join(", ")}.</p>}

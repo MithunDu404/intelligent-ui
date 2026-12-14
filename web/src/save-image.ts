@@ -112,10 +112,17 @@ export const saveImage = async (svg: SVGSVGElement, caption: Caption) => downloa
 /** The clipboard takes a promise, so the copy still counts as part of the click that asked for it. */
 export const copyImage = (svg: SVGSVGElement, caption: Caption) => navigator.clipboard.write([new ClipboardItem({ "image/png": png(svg, caption) })]);
 
+/** Phones hand a picture to other apps. */
+export const canShare = () => matchMedia("(pointer: coarse)").matches && !!navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] });
+export async function shareImage(svg: SVGSVGElement, caption: Caption) {
+  await navigator.share({ files: [new File([await png(svg, caption)], `${fileName(caption.title)}.png`, { type: "image/png" })] });
+}
+
+const fileName = (title: string) => title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "visual";
 export function download(blob: Blob, title: string, kind: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "visual"}.${kind}`;
+  link.download = `${fileName(title)}.${kind}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }

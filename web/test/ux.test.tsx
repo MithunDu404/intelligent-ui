@@ -8,7 +8,7 @@ import { checkNumbers, doubtful, numbersIn } from "../src/check-numbers.ts";
 import { pressed } from "../src/components/line-press.ts";
 import { badCell, canNarrow, change, changesBetween, factsOf, fromGrid, partLabel, partsOf, pasteInto, progressOf, sharedScale, toGrid, totalsOf } from "../src/edit-spec.ts";
 import { entriesFrom, outdated, placesOf, showVersion, touch, withVersion, without, type Item } from "../src/entries.ts";
-import { sourceText } from "../src/Figure.tsx";
+import { sourceTag, sourceText } from "../src/Figure.tsx";
 import { searcher } from "../src/search.ts";
 import { loadTalks, renumber, saveTalks } from "../src/saved.ts";
 import { csvText } from "../src/spec-text.ts";
@@ -94,6 +94,8 @@ test("numbers the user never gave are found, whatever the model claims", () => {
   assert.equal(sourceText("user", { total: 4, missing: new Set(), worked: 1 }), "3 numbers came from you, and 1 is worked out from them");
   assert.match(sourceText("memory", made), /AI's memory, not checked/);
   assert.equal(sourceText("sample", null), "Sample data");
+  assert.deepEqual(["user", "memory", "estimate"].map((o) => sourceTag(o as "user", made).text), ["AI filled 1 of 3", "AI memory", "AI estimate"]);
+  assert.deepEqual(sourceTag("both", { total: 2, missing: new Set(), worked: 0 }), { icon: "check", text: "Your numbers" });
 });
 
 test("data edited by hand goes back exactly, and bad numbers are caught", () => {

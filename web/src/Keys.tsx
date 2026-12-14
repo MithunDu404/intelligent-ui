@@ -1,24 +1,24 @@
 import { useId, useState } from "react";
+import { Icon, IconButton } from "./icons.tsx";
 import { deleteKey, saveKey, type KeyName, type KeyState, type SettingsState } from "./settings-client.ts";
 
 const KEYS: { name: KeyName; title: string; does: string; get: string; contact?: boolean }[] = [
-  { name: "openrouter", title: "OpenRouter", does: "Writes the answers and the visuals. This is the one you need.", get: "https://openrouter.ai/settings/keys" },
-  { name: "deepgram", title: "Deepgram", does: "Hears you, for Talk and Dictate.", get: "https://console.deepgram.com" },
-  { name: "sarvam", title: "Sarvam", does: "Speaks the answers aloud.", get: "https://dashboard.sarvam.ai" },
-  { name: "youtube", title: "YouTube", does: "Finds videos. Free, about 100 searches a day. Optional.", get: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
-  { name: "wikimedia", title: "Wikimedia", does: "Finds free videos when there is no YouTube key. It needs no key, but asks for a way to reach you. Optional.", get: "https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy", contact: true },
+  { name: "openrouter", title: "OpenRouter", does: "Answers and visuals. The one you need.", get: "https://openrouter.ai/settings/keys" },
+  { name: "deepgram", title: "Deepgram", does: "Writes down what you say. Your voice goes there.", get: "https://console.deepgram.com" },
+  { name: "sarvam", title: "Sarvam", does: "Speaks the answers.", get: "https://dashboard.sarvam.ai" },
+  { name: "youtube", title: "YouTube", does: "Finds videos. Optional.", get: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
+  { name: "wikimedia", title: "Wikimedia", does: "Finds free videos. It only asks for a way to reach you. Optional.", get: "https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy", contact: true },
 ];
 
-const whereFrom = ({ source, ends }: KeyState) => (!source ? "Not added" : `${source === "env" ? "From server/.env" : "Added here"}${ends ? `, ends in ${ends}` : ""}`);
+const whereFrom = ({ source, ends }: KeyState) => (source ? `${ends ? `•••• ${ends}` : "Added"}${source === "env" ? ", from server/.env" : ""}` : "");
 
 /** Your API keys. They go to this app's server and stay there; a saved key is never shown again. */
 export function Keys({ state, onState }: { state: SettingsState; onState: (s: SettingsState) => void }) {
   return (
-    <section className="settings-section" aria-labelledby="api-keys-h">
-      <h3 id="api-keys-h">Keys</h3>
+    <>
+      <p className="muted small">They stay on the computer running this app.</p>
       <ul className="keys-list">{KEYS.map((k) => <Key key={k.name} {...k} now={state.keys[k.name]} editable={state.editable} onState={onState} />)}</ul>
-      <p className="muted small">Kept in a file on the computer running this app, outside Git. A saved key is never shown again, not even here.</p>
-    </section>
+    </>
   );
 }
 
@@ -48,7 +48,7 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
         <div>
           <b>{title}</b>
           <p className="small muted">{does}</p>
-          <p className="small"><span className={now.source ? "muted" : undefined}>{whereFrom(now)}</span></p>
+          {now.source && <p className="small muted key-ends"><Icon name="check" size={14} />{whereFrom(now)}</p>}
         </div>
         {sure ? (
           <div className="key-acts" role="group" aria-label={`Remove the ${title} ${what}?`}>
@@ -57,8 +57,9 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
           </div>
         ) : editable && !open && (
           <div className="key-acts">
-            <button type="button" className={now.source ? "link" : "btn btn-sm"} aria-label={`${now.source ? "Change" : "Add"} the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }}>{now.source ? "Change" : `Add ${what}`}</button>
-            {now.source === "settings" && <button type="button" className="link" disabled={busy} aria-label={`Remove the ${title} ${what}`} onClick={() => { setTold(null); setSure(true); }}>Remove</button>}
+            {now.source ? <IconButton icon="pen" label={`Change the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }} />
+              : <button type="button" className="btn btn-sm" aria-label={`Add the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }}>Add</button>}
+            {now.source === "settings" && <IconButton icon="trash" label={`Remove the ${title} ${what}`} disabled={busy} onClick={() => { setTold(null); setSure(true); }} />}
           </div>
         )}
       </div>

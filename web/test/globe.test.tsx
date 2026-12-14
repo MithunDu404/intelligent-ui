@@ -147,7 +147,7 @@ test("interaction, picking, arc labels, and keyboard announcement", async () => 
   });
   const live = dom.window.document.querySelector(".sr-only[aria-live='polite']")?.textContent ?? "";
   assert.match(live, /Facing/);
-  const startBtn = [...dom.window.document.querySelectorAll("button")].find((b) => b.textContent === "Start view")!;
+  const startBtn = [...dom.window.document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Start view")!;
   assert.equal(startBtn.disabled, false);
 
   await act(async () => {

@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { langOf, type Entry, type Item } from "./entries.ts";
-import { COMPONENT_META, Icon } from "./icons.tsx";
+import { COMPONENT_META, Icon, IconButton, Kind } from "./icons.tsx";
 import { closedStill } from "./late.tsx";
 import { searcher } from "./search.ts";
 import { useDialog } from "./use-dialog.ts";
@@ -11,7 +11,7 @@ const SEARCH_FROM = 7;
 export const CompareWith = memo(function CompareWith({ open, choices: now, talk, onClose, onPick }: {
   open: boolean; choices: { item: Item; entry: Entry }[]; talk: number; onClose: () => void; onPick: (id: string) => void;
 }) {
-  const dialog = useDialog(open, onClose);
+  const dialog = useDialog(open, onClose, "down");
   const last = useRef(now);
   if (open) last.current = now;
   const choices = last.current;   // still there while it fades away
@@ -25,7 +25,7 @@ export const CompareWith = memo(function CompareWith({ open, choices: now, talk,
       <div className="sheet-inner">
         <header className="sheet-head">
           <h2 id="compare-title">Compare with</h2>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button>
+          <IconButton icon="close" size={20} label="Close" onClick={onClose} />
         </header>
         {choices.length >= SEARCH_FROM && (
           <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search</span>
@@ -40,8 +40,9 @@ export const CompareWith = memo(function CompareWith({ open, choices: now, talk,
                 return (
                   <li key={item.id}>
                     <button type="button" className="past-pick" onClick={() => onPick(item.id)}>
+                      <Kind of={item.component} />
                       <span className="past-q" lang={langOf(title ?? entry.question)}>{title ?? entry.question}</span>
-                      <span className="past-a" lang={langOf(entry.question)}>{COMPONENT_META[item.component ?? ""]?.label}. {entry.question}</span>
+                      {title && title !== entry.question && <span className="past-a" lang={langOf(entry.question)}>{entry.question}</span>}
                     </button>
                   </li>
                 );

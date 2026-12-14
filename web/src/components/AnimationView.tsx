@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { listed, partsOf } from "../edit-spec.ts";
+import { IconButton } from "../icons.tsx";
 import { keep, onStill, recall, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
@@ -109,9 +110,9 @@ export default function AnimationView({ spec, streaming }: { spec: Scene; stream
         </ol>
         <p className="sr-only" aria-live={playing && until === null ? "off" : "polite"}>{spec.steps[step]?.caption}</p>
         <div className="scene-bar">
-          {!calm && <button type="button" className="btn" onClick={play}>{playing ? "Pause" : !spec.loop && at >= whole - 0.01 ? "Play again" : "Play"}</button>}
-          <button type="button" className="link" aria-disabled={step === 0 && (calm || into <= 1 || times[0].motion - into <= 0.01)} onClick={back}>Back</button>
-          <button type="button" className="link" aria-disabled={step === count - 1} onClick={() => go(step + 1)}>Next</button>
+          {!calm && <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause" : !spec.loop && at >= whole - 0.01 ? "Play again" : "Play"} className="play-btn" onClick={play} />}
+          <IconButton icon="left" label="Back" aria-disabled={step === 0 && (calm || into <= 1 || times[0].motion - into <= 0.01)} onClick={back} />
+          <IconButton icon="right" label="Next" aria-disabled={step === count - 1} onClick={() => go(step + 1)} />
           <span className="scene-track">
             <input type="range" min={0} max={whole} step="any" value={Math.min(at, whole)} aria-label="Where the animation is" aria-valuetext={`Step ${step + 1} of ${count}`}
               onKeyDown={onScrubKey} onChange={(e) => { setPlaying(false); setAt(Number(e.target.value)); }} />

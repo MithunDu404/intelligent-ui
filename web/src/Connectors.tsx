@@ -4,8 +4,8 @@ import {
   type Connector, type ConnectorList, type Mode,
 } from "./connectors.ts";
 import { langOf } from "./entries.ts";
-import { Icon } from "./icons.tsx";
-import { useDialog } from "./use-dialog.ts";
+import { Icon, IconButton } from "./icons.tsx";
+import { Choice, Menu } from "./Menu.tsx";
 
 const MODES: [Mode, string][] = [["free", "Runs at once"], ["ask", "Asks first"], ["off", "Off"]];
 const MANY_TOKENS = 4000;
@@ -13,9 +13,7 @@ const SIGN_IN_LOOK_MS = 2000;
 const MANY_TOOLS = 8;
 
 /** The apps the agent can use. Any app with an MCP server at a web address can be added. */
-export function Connectors({ open, onClose, list, onList }: { open: boolean; onClose: () => void; list: ConnectorList | null; onList: (l: ConnectorList) => void }) {
-  const dialog = useDialog(open, onClose);
-  const titleId = useId();
+export function Connectors({ list, onList }: { list: ConnectorList | null; onList: (l: ConnectorList) => void }) {
   const [adding, setAdding] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
@@ -26,7 +24,7 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
     setProblem("");
     getConnectors().then(onList).catch((e) => setProblem(`The connectors couldn't be read (${(e as Error).message}).`));
   }
-  useEffect(() => { if (open) load(); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!signing) return;
     const t = setInterval(() => { getConnectors().then(onList).catch((e) => setProblem((e as Error).message)); }, SIGN_IN_LOOK_MS);
@@ -34,17 +32,11 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
   }, [signing]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <dialog {...dialog} className="settings" aria-labelledby={titleId} onClose={onClose}>
-      <div className="settings-inner">
-        <header className="settings-head">
-          <h2 id={titleId}>Connectors</h2>
-          <button type="button" className="icon-btn" aria-label="Close connectors" onClick={onClose}><Icon name="close" /></button>
-        </header>
         <section className="connectors">
-          <p className="muted">Connect any app that has an MCP server. It gets its own channel, and Main can give that channel work.</p>
+          {!connectors.length && <p className="muted small">Let the AI use your apps. Any app with an MCP server works.</p>}
           {problem && <p className="problem" role="alert">{problem} <button type="button" className="link" onClick={load}>Try again</button></p>}
           {!list && !problem && <p className="muted small" aria-busy="true">Loading…</p>}
-          {list && !list.allowed && <div className="notice notice-warn" role="status"><Icon name="alert" /><span>Connectors only work on the computer running the server, since they reach your own apps.</span></div>}
+          {list && !list.allowed && <div className="notice notice-warn" role="status"><Icon name="alert" /><span>Connectors only work on the computer running the server.</span></div>}
           {connectors.length > 0 && (
             <ul className="keys-list">
               {connectors.map((c) => <Row key={c.id} c={c} onList={onList} open={shown === c.id} onOpen={(on) => setShown(on ? c.id : null)} />)}
@@ -53,10 +45,7 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
           {list?.allowed && (adding || !connectors.length
             ? <Add onCancel={connectors.length ? () => setAdding(false) : undefined} onAdded={(l) => { onList(l); setAdding(false); setShown(l.id); }} />
             : <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Add a connector</button>)}
-          <p className="muted small">Keys and sign-ins stay on this computer, outside Git. What a tool finds goes to your conversation model, so it can answer.</p>
         </section>
-      </div>
-    </dialog>
   );
 }
 
@@ -136,18 +125,24 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
       <div className="key-row">
         <div>
           <b lang={langOf(c.name)}>{c.name}</b>
-          <p className="small muted connector-url">{c.url}</p>
           {told ? <p className="small problem" role={problem ? "alert" : undefined}>{told}</p>
-            : <p className="small muted">{c.signing_in ? "Finish signing in, in the other tab." : !c.on ? "Switched off" : used === c.tools.length ? count(used, "tool") : `${used} of ${count(c.tools.length, "tool")}`}</p>}
+            : <p className="small muted">{c.signing_in ? "Finish signing in, in the other tab." : !c.on ? "Off" : used === c.tools.length ? count(used, "tool") : `${used} of ${count(c.tools.length, "tool")}`}</p>}
         </div>
         <div className="key-acts">
           {c.must_sign_in && !c.has_key && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => void enter()}>{c.signing_in ? "Open it again" : "Sign in"}</button>}
-          <button type="button" className="link" aria-expanded={open} aria-controls={`${id}-more`} aria-label={`${open ? "Close" : "Manage"} ${c.name}`} onClick={() => onOpen(!open)}>{open ? "Close" : "Manage"}</button>
-          <label className="check"><input type="checkbox" checked={c.on} disabled={!!busy} aria-label={`Use ${c.name}`} onChange={(e) => { const on = e.target.checked; void run("on", () => changeConnector(c.id, { on })); }} />On</label>
+          <label className="toggle"><input type="checkbox" role="switch" checked={c.on} disabled={!!busy} aria-label={`Use ${c.name}`} onChange={(e) => { const on = e.target.checked; void run("on", () => changeConnector(c.id, { on })); }} /></label>
+          <IconButton icon="right" className="chevron" label={`${open ? "Close" : "Manage"} ${c.name}`} aria-expanded={open} aria-controls={`${id}-more`} onClick={() => onOpen(!open)} />
         </div>
       </div>
       {open && (
         <div id={`${id}-more`} className="connector-more">
+          <div className="connector-at"><span className="small muted connector-url">{busy === "check" ? "Checking…" : c.url}</span>
+            <Menu label={`More for ${c.name}`} about={c.name}>
+              <Choice icon="retry" disabled={!!busy} onClick={() => void run("check", () => checkConnector(c.id))}>Check again</Choice>
+              <Choice icon="key" disabled={!!busy} onClick={() => setAsking("key")}>{c.has_key ? "Change key" : "Add key"}</Choice>
+              <Choice icon="pen" disabled={!!busy} onClick={() => { setName(c.name); setAsking("name"); }}>Rename</Choice>
+              <Choice icon="trash" disabled={!!busy} onClick={() => setAsking("remove")}>Remove</Choice>
+            </Menu></div>
           {c.tools.length > MANY_TOOLS && (
             <div className="model-tools">
               <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search the tools of {c.name}</span>
@@ -172,7 +167,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
               ))}
             </ul>
           )}
-          {tokens > MANY_TOKENS && <p className="muted small">These tools add about {tokens.toLocaleString("en")} tokens to every question in this channel. Switch off the ones you don't need to make answers cheaper and quicker.</p>}
+          {tokens > MANY_TOKENS && <p className="muted small">These tools add about {tokens.toLocaleString("en")} tokens to every question here. Switch off what you don't need.</p>}
           {asking === "name" && (
             <form className="key-form" onSubmit={(e) => { e.preventDefault(); void run("name", () => changeConnector(c.id, { name })); }}>
               <label htmlFor={`${id}-name`} className="small">Its new name</label>
@@ -193,15 +188,9 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
               </div>
             </form>
           )}
-          {asking === "remove"
-            ? <p className="connector-acts" role="alert"><span>Remove {c.name}, with its key and sign-in?</span>
-                <button type="button" className="btn btn-sm" autoFocus onClick={() => setAsking(null)}>Keep it</button>
-                <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void run("remove", () => removeConnector(c.id))}>Remove</button></p>
-            : asking === null && <p className="connector-acts">
-                <button type="button" className="link" disabled={!!busy} onClick={() => void run("check", () => checkConnector(c.id))}>{busy === "check" ? "Checking…" : "Check again"}</button>
-                <button type="button" className="link" disabled={!!busy} onClick={() => setAsking("key")}>{c.has_key ? "Change key" : "Add key"}</button>
-                <button type="button" className="link" disabled={!!busy} onClick={() => { setName(c.name); setAsking("name"); }}>Rename</button>
-                <button type="button" className="link" disabled={!!busy} onClick={() => setAsking("remove")}>Remove</button></p>}
+          {asking === "remove" && <p className="connector-acts" role="alert"><span>Remove {c.name}, with its key and sign-in?</span>
+            <button type="button" className="btn btn-sm" autoFocus onClick={() => setAsking(null)}>Keep it</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void run("remove", () => removeConnector(c.id))}>Remove</button></p>}
         </div>
       )}
     </li>

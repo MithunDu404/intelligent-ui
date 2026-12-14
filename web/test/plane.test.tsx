@@ -235,7 +235,7 @@ test("D6 & Di1 & Di2 & Di7 & Di11 & Di12: PlotView DOM interactions, wheel/keybo
   const readout = m.container.querySelector(".plot-readout")!;
   assert.equal(readout.getAttribute("aria-hidden"), null);
   assert.equal(readout.getAttribute("aria-live"), "polite");
-  assert.match(m.container.querySelector("button[aria-label^='Closer']")!.getAttribute("aria-label")!, /^Closer/);
+  assert.match(m.container.querySelector("button[aria-label^='Zoom in']")!.getAttribute("aria-label")!, /^Zoom in/);
 
   const plainWheel = new m.dom.window.WheelEvent("wheel", { deltaY: -100, cancelable: true });
   svg.dispatchEvent(plainWheel);
@@ -279,7 +279,7 @@ test("D6 & Di1 & Di2 & Di7 & Di11 & Di12: PlotView DOM interactions, wheel/keybo
     </PickContext.Provider>,
   );
   assert.ok(m2.container.querySelector("button")?.textContent !== undefined);
-  assert.match(m2.container.querySelector(".plane-zoom")!.textContent ?? "", /Reset/);
+  assert.match(m2.container.querySelector(".plane-zoom")!.innerHTML, /Start view/);
   await m2.cleanup();
 
   // D10: all-NaN curve throws CannotDraw when not streaming

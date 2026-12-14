@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { IconButton } from "../icons.tsx";
 import { startsPlaying, stopsPlaying } from "../playing.ts";
 import { clock } from "./sound.ts";
 
@@ -32,7 +33,7 @@ export function usePlayer(url: string | undefined, known: number, stops: number[
   const bar = (more?: ReactNode) => (
     <>
       <div className="scene-bar">
-        <button type="button" className="btn" disabled={!url} onClick={play}>{playing ? "Pause" : "Play"}</button>
+        <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause" : "Play"} className="play-btn" disabled={!url} onClick={play} />
         <span className="scene-track"><input type="range" min={0} max={length} step={0.01} value={Math.min(at, length)} disabled={!url} aria-label="Where the sound is" aria-valuetext={clock(at)} onChange={(e) => seek(Number(e.target.value))} onKeyDown={onKey} /></span>
         <span className="quiet scene-count">{clock(at)} of {clock(length)}</span>
         {more}

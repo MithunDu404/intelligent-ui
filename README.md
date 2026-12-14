@@ -145,7 +145,7 @@ A chatbot that answers in words, with a visual, or with both. The page is descri
 
 | Dark | Phone | Talking |
 | --- | --- | --- |
-| ![Dark theme](docs/screenshots/dark.png) | ![Phone layout](docs/screenshots/mobile.png) | ![The line moving while it hears Hindi](docs/screenshots/voice.png) |
+| ![Dark theme](docs/screenshots/dark.png) | ![Phone layout](docs/screenshots/mobile.png) | ![The line moving while it listens](docs/screenshots/voice.png) |
 
 Comparing two answers: [compare.png](docs/screenshots/compare.png). The first version, for comparison: [before.png](docs/screenshots/before.png).
 
@@ -153,14 +153,14 @@ For a single-server setup, run `npm run build` in `web/`; the FastAPI app then s
 
 ### Choosing models
 
-Open **Settings** at the top right. There are two choices, one for each part of the app:
+Open **Settings**, at the bottom of the sidebar, then **Models**. There is one model for each part of the app:
 
-- **Visuals:** the model that makes diagrams, drawings, maps, 3D, formulas, widgets and anything from a file.
-- **Conversation:** the model you type and talk to, which decides when to show a visual. It also makes charts, tables and timelines, which is fastest.
+- **Chat:** answers you and decides when to show a visual. It also makes charts and tables along with the answer, which is fastest.
+- **Visuals:** makes diagrams, drawings, maps, 3D, formulas, widgets and anything from a file.
 
-To have the visuals model make those too, change **Who makes charts, tables and timelines**, just above them.
+To have the visuals model make the charts too, change **Charts and tables** below them.
 
-For each one you see what it uses now and where that came from, our picks with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering.
+For each one you see our picks, with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering.
 
 Our picks, read from OpenRouter on 12 Dec 2026:
 
@@ -173,23 +173,27 @@ Our picks, read from OpenRouter on 12 Dec 2026:
 
 They come from OpenRouter's listings and its tool-calling test, not from live runs, so a few real requests with your own key are the real test.
 
-Saving writes `server/settings.json` (git-ignored). Both switch from the next question; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Reset to defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
+A choice is saved at once, in `server/settings.json` (git-ignored). Both switch from the next question; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Use the defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
 
 | Picking a model | Every OpenRouter model |
 | --- | --- |
-| ![Settings: our picks](docs/screenshots/settings.png) | ![Settings: the model list](docs/screenshots/settings-models.png) |
+| ![Settings: one model for each part](docs/screenshots/settings.png) | ![Settings: the model list](docs/screenshots/settings-models.png) |
 
 ### 3. Voice (optional)
 
-Add a Deepgram key (hears you) and a Sarvam key (speaks the answers) in **Settings**, then press **Talk** and ask something like "compare the three phone plans". The microphone button next to it only dictates into the text box, so you can correct it before sending. There is no second server to start. It understands and speaks English, Hindi and the two mixed.
+Add a Deepgram key (hears you) and a Sarvam key (speaks the answers) in **Settings**, then press **Talk** and ask something like "compare the three phone plans". The microphone next to it only dictates into the text box, so you can correct it before sending. There is no second server to start. It understands and speaks English, Hindi and the two mixed.
 
 Your voice goes from the browser straight to Deepgram, with a token that lasts 60 seconds. Only sound around speech is sent.
 
 Text longer than 1,200 characters skips the agent and goes straight to the visual writer, as everything does in demo mode.
 
+### On your phone
+
+Open the app's address in the phone's browser and choose **Add to Home Screen**: it then opens like an app. Browsers allow the microphone, sharing a picture and copying one only over `https`, so a plain `http://192.168…` address can type but not talk. Chats are kept per browser, so the phone has its own. Keys and models can be changed only on the computer running the server.
+
 ### Connectors
 
-**Connectors**, at the bottom of the sidebar, lets the agent use any app that has an MCP server. Give it a name, the address of the server (it usually ends in `/mcp`) and a key if it needs one, then ask things like "what did I spend this week?" or "add 20 for tea", typed or spoken.
+**Connectors**, in **Settings**, lets the agent use any app that has an MCP server. Give it a name, the address of the server (it usually ends in `/mcp`) and a key if it needs one, then ask things like "what did I spend this week?" or "add 20 for tea", typed or spoken.
 
 - **Key or sign-in.** A key goes along as `Authorization: Bearer …`, or in a header you name. An app that has its own sign-in (OAuth with automatic registration) shows a **Sign in** button, and the sign-in renews itself.
 - **What a tool may do.** Tools the app marks as only reading run at once. All others ask first, with everything they would be given. You can change that for each tool, for all that a search finds, or switch it off.
@@ -199,7 +203,7 @@ Text longer than 1,200 characters skips the agent and goes straight to the visua
 
 ### Your chats
 
-Chats are kept in this browser only. The pen beside one gives it a name. **Settings**, under **Your chats**, saves a copy of all of them to a file and puts one back, here or in another browser.
+Chats are kept in this browser only. The "…" beside one renames or deletes it. **Settings**, under **General**, saves a copy of all of them to a file and puts one back, here or in another browser.
 
 ### Channels and memory
 

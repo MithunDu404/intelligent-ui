@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { LONG_PASTE, sizeOf, type Attached } from "./attach.ts";
 import { appendSpoken, type VoicePhase } from "voice-agent";
 import { VoiceNotice, useDictation, useServerAbilities, type UseVoiceAgent } from "voice-agent/react";
 import type { Draft } from "./draft.ts";
 import { langOf } from "./entries.ts";
-import { Icon } from "./icons.tsx";
+import { Icon, IconButton } from "./icons.tsx";
 import { MAX_TEXT } from "./text-client.ts";
 import { VoiceLine } from "./VoiceLine.tsx";
 
+const ONE_LINE = 52;   // pixels, with its padding
 const PHASE_TEXT: Record<VoicePhase, string> = {
   off: "",
   starting: "Starting the microphone",
@@ -31,6 +32,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
   const server = useServerAbilities();
   const chooser = useRef<HTMLInputElement>(null);
   const [needs, setNeeds] = useState("");
+  const [tall, setTall] = useState(false);   // more than one line, which then gets the whole width
   const [quietForTyping, setQuietForTyping] = useState(false);
   const dictation = useDictation((words) => onText(appendSpoken(text, words)));
   const dictating = dictation.state !== "off";
@@ -42,6 +44,10 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [text, start, on, input]);
+  useLayoutEffect(() => {
+    if (!text) setTall(false);
+    else if (!tall && input.current!.scrollHeight > ONE_LINE) setTall(true);
+  }, [text, tall, input]);
   useEffect(() => setNeeds(""), [text, working]);
 
   // Keys are loud, so the microphone is off while you type in a live conversation, and on again once you send.
@@ -84,7 +90,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
         <p className="say">
           <span className="say-phase" role="status">
             {on ? (quietForTyping && phase === "muted" ? "Microphone off while you type" : PHASE_TEXT[phase])
-              : dictation.state === "starting" ? PHASE_TEXT.starting : "Writing down what you say. Nothing is sent until you send it"}</span>
+              : dictation.state === "starting" ? PHASE_TEXT.starting : "Writing down what you say"}</span>
           {hearing && <span className="say-heard" lang={langOf(hearing)}><span>{hearing}</span></span>}
         </p>
       )}
@@ -99,14 +105,14 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
         </p>
       )}
       {file && (
-        <p className="attached"><Icon name="clip" size={16} /><b>{file.name}</b><span className="quiet">{sizeOf(file)}</span>
-          <button type="button" className="icon-btn" aria-label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }}><Icon name="close" size={16} /></button></p>
+        <p className="attached"><Icon name="clip" size={16} /><b title={sizeOf(file)}>{file.name}</b>
+          <IconButton icon="close" size={16} label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }} /></p>
       )}
-      <div className="box" data-stay="box" data-from="bottom" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
+      <div className={`box${tall || on ? " box-tall" : ""}`} data-stay="box" data-from="bottom" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
         <VoiceLine agent={agent} />
         <label htmlFor="prompt" className="sr-only">Your question</label>
         <textarea id="prompt" ref={input} value={text} rows={1} enterKeyHint="send" lang={langOf(text)}
-          placeholder={file ? "What do you want to know about it?" : on ? "Or type" : hint}
+          placeholder={file ? "Ask about it" : on ? "Or type" : hint}
           onChange={(e) => type(e.target.value)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text/plain");
@@ -117,21 +123,19 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             if (e.key === "ArrowUp" && !text && last) { e.preventDefault(); onText(last); }
           }} />
-        <div className="box-row">
-          {!dictating && (
-            <button type="button" className="round round-plain" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={20} /></button>
-          )}
-          <input ref={chooser} type="file" hidden accept=".csv,.tsv,.txt,.md,.json,.log,text/*" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
-          <span className="box-gap" />
-          {on && <button type="button" className="btn" onClick={() => agent.setMuted(!muted)}>{muted ? "Unmute" : "Mute"}</button>}
-          {on && <button type="button" className="btn" onClick={agent.stopVoice}>End<span className="sr-only"> the voice conversation</span></button>}
-          {!on && (
-            <button type="button" className={dictating ? "round round-live" : "round round-plain"} onClick={dictate} aria-pressed={dictating}
+        {!dictating && <button type="button" className="round round-plain box-clip" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={20} /></button>}
+        <input ref={chooser} type="file" hidden accept=".csv,.tsv,.txt,.md,.json,.log,text/*" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+        <div className="box-acts">
+          {on ? <>
+            <button type="button" className={`round ${muted ? "round-live" : "round-plain"}`} onClick={() => agent.setMuted(!muted)} aria-pressed={muted} aria-label="Mute" title={muted ? "Unmute" : "Mute"}><Icon name={muted ? "micOff" : "mic"} size={20} /></button>
+            <button type="button" className="round round-plain" onClick={agent.stopVoice} aria-label="End the voice conversation" title="End the voice conversation"><Icon name="close" size={20} /></button>
+          </> : (!filled || dictating || !busy) && (
+            <button type="button" className={`round ${dictating ? "round-live" : "round-plain"}${filled && !dictating ? " wide-only" : ""}`} onClick={dictate} aria-pressed={dictating}
               aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
           )}
-          {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation"><Icon name="talk" size={18} />{phase === "starting" ? "Starting…" : "Talk"}</button>}
           {busy && <button type="button" className={filled ? "round" : "round round-solid"} onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>}
-          {(!busy || filled) && <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}
+          {filled ? <button type="submit" className="round round-solid" disabled={over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>
+            : !busy && !on && !dictating && <button type="button" className="round round-solid" onClick={talk} disabled={phase === "starting"} aria-label="Talk" title="Talk instead of typing"><Icon name="talk" size={20} /></button>}
         </div>
       </div>
       {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}

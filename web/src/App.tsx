@@ -6,7 +6,7 @@ import { AGENT_MAX_CHARS, SPEC_CHARS, askUserTool, changeVisualTool, screenConte
 import { attach, readFile, type Attached } from "./attach.ts";
 import { Before } from "./Before.tsx";
 import { channelTools, Desk, now as timeNow, aboutChannels, type Ask, type Handed } from "./channels.ts";
-import { Chats } from "./Chats.tsx";
+import { Chats, chatsOf } from "./Chats.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
@@ -16,7 +16,7 @@ import { aboutApp, appTools, checkConnector, getConnectors, type ConnectorList }
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
 import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
-import { Icon, Kind } from "./icons.tsx";
+import { Icon, IconButton, Kind } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
 import { getMemory, memoryTools, rememberedIn, type Memory } from "./memory.ts";
 import { glide, leave, notice, travel, type Places } from "./motion.ts";
@@ -24,7 +24,7 @@ import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
 import { newId, Sketches } from "./sketches.ts";
-import { Shortcuts } from "./Shortcuts.tsx";
+import type { Page } from "./SettingsDialog.tsx";
 import { copyText, type AnySpec } from "./spec-text.ts";
 import type { VisualState } from "./store.ts";
 import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client.ts";
@@ -39,8 +39,6 @@ import { alikeIn, useNarrow, useSame, useSettled } from "./use-settled.ts";
 import { validateSpec } from "./validate.ts";
 import { ReplyNet } from "./WholePage.tsx";
 
-const Connectors = late(async () => (await import("./Connectors.tsx")).Connectors);
-const MemoryDialog = late(async () => (await import("./MemoryDialog.tsx")).MemoryDialog);
 const SettingsDialog = late(async () => (await import("./SettingsDialog.tsx")).SettingsDialog);
 
 /** One for each way of answering. Without the AI, only the ones with a `kind` work. */
@@ -134,7 +132,9 @@ export function App() {
   const [dropping, setDropping] = useState(false);
   const [problems, setProblems] = useState<Record<string, string>>({ read: saved.problem });   // what is wrong now, by what it is about
   const wrong = useCallback((about: "apps" | "memory" | "handed" | "kept" | "draft" | "save", why = "") => setProblems((prev) => ((prev[about] ?? "") === why ? prev : { ...prev, [about]: why })), []);
-  const [panel, setPanel] = useState<"chats" | "settings" | "connectors" | "memory" | "keys" | null>(null);
+  const [panel, setPanel] = useState<"chats" | "settings" | null>(null);
+  const [page, setPage] = useState<Page | null>(null);      // of the settings
+  const settings = useCallback((at: Page | null = null) => { setPage(at); setPanel("settings"); }, []);
   const [apps, setApps] = useState<ConnectorList | null>(null);
   const details = useRef<string[]>([]);                    // all that the action waiting for a yes would do
   const [memory, setMemory] = useState<Memory | null>(null);
@@ -186,7 +186,7 @@ export function App() {
   }, [wrong]);
   const refreshMemory = useCallback(() => { getMemory().then((m) => { setMemory(m); wrong("memory"); }).catch((e) => wrong("memory", `What is remembered couldn't be loaded (${(e as Error).message}).`)); }, [wrong]);
   useEffect(() => {   // what is likely to be wanted next comes while the page is quiet
-    const t = setTimeout(() => { void getReady(); for (const dialog of [SettingsDialog, Connectors, MemoryDialog]) void dialog.get(); }, QUIET_MS);
+    const t = setTimeout(() => { void getReady(); void SettingsDialog.get(); }, QUIET_MS);
     return () => clearTimeout(t);
   }, []);
   useEffect(() => { if (health) { void refreshApps(true); refreshMemory(); } }, [!!health]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -784,7 +784,7 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && !filled && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); keys.current.fresh(); }
       if ((e.ctrlKey || e.metaKey) && !filled && !e.shiftKey && e.key.toLowerCase() === "b") { e.preventDefault(); keys.current.side(); }
       if (e.key === "/" && !writing && !filled) { e.preventDefault(); input.current?.focus(); }
-      if (e.key === "?" && !writing && !filled) { e.preventDefault(); setPanel("keys"); }
+      if (e.key === "?" && !writing && !filled) { e.preventDefault(); settings("shortcuts"); }
       if ((e.ctrlKey || e.metaKey) && !writing && /^[zy]$/i.test(e.key)) { e.preventDefault(); keys.current.step(e.shiftKey || e.key.toLowerCase() === "y" ? 1 : -1); }
       if (e.key === "Escape" && !filled) { if (keys.current.busy) keys.current.stop(); else if (keys.current.picking) setPicked(null); }
     };
@@ -835,7 +835,7 @@ export function App() {
     compare: (id, withBefore) => (withBefore ? setBeside({ to: id, with: BEFORE }) : setChoosing(id)),
     stopCompare: () => setBeside(null),
     askAbout: () => { focusNext.current = true; },
-    settings: () => setPanel("settings"),
+    settings: () => settings("keys"),
     confirm: async (yes, id) => {
       if (!id) return agent.answerConfirm(yes);
       if (!desk.asks().some((a) => a.channel === id)) return;   // pressed twice
@@ -873,8 +873,8 @@ export function App() {
   const lately = handed.filter((h) => h.channel === channel).slice(-SHOW_HANDED).reverse();
   const coarse = matchMedia("(pointer: coarse)").matches;
   const here = connectors.find((c) => c.id === channel);
-  const hint = !shown.length ? (here ? `Ask ${here.name}` : "Ask anything") : picked ? "Ask about it, or say what to change"
-    : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} to ask about it` : "Reply";
+  const hint = !shown.length ? (here ? `Ask ${here.name}` : "Ask anything") : picked ? "Ask about it"
+    : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}` : "Reply";
 
   const dock = useRef<HTMLDivElement>(null);
   const fitDock = useCallback(() => document.querySelector<HTMLElement>(".thread")?.style.setProperty("--dock", `${dock.current!.offsetHeight}px`), []);   // only there, as all that inherits it is styled again
@@ -905,12 +905,12 @@ export function App() {
     try { localStorage.setItem(SIDE, on ? "on" : "off"); wrong("kept"); } catch (e) { wrong("kept", `This browser isn't keeping anything: ${(e as Error).message}`); }
   }
   const inDrawer = narrow && panel === "chats";
-  const drawer = useDialog(inDrawer, () => setPanel(null));
+  const drawer = useDialog(inDrawer, () => setPanel(null), "left");
   const newChat = (into = channel) => { startNew(into); requestAnimationFrame(() => input.current?.focus()); };   // once the drawer is closed
   const channels = useMemo(() => [{ id: "", name: "Main" }, ...connectors], [connectors]);
   const ofSide = useSettled({
-    owner: homeOf, channelOf, onChannel: newChat, onNew: () => newChat(), onOpen: openChat, onRename: rename, onDelete: forget, onClear: clearAll,
-    onSettings: () => setPanel("settings"), onConnectors: () => setPanel("connectors"), onMemory: () => setPanel("memory"), onHide: () => (narrow ? setPanel(null) : showSide(false)),
+    owner: homeOf, channelOf, onChannel: newChat, onNew: () => newChat(), onOpen: openChat, onRename: rename, onDelete: forget, onSettings: () => settings(),
+    onHide: () => (narrow ? setPanel(null) : showSide(false)),
   });
   const listed = useSame(alive, sameChats);
   const drawn = useSame(items, sameVisuals);
@@ -931,17 +931,17 @@ export function App() {
         <div className="page">
           {(narrow || !side) && (
             <header data-stay="bar" className="bar" inert={!!big}>
-              <button type="button" className="icon-btn" aria-label="Show your chats" title="Your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))}><Icon name="menu" size={20} /></button>
+              <IconButton icon="menu" size={20} label="Show your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))} />
               <span className={name ? "bar-name" : "wordmark"} lang={langOf(name ?? here?.name ?? "")}>{name ?? here?.name ?? "Intelligent UI"}</span>
-              <button type="button" className="icon-btn" aria-label="New chat" title="New chat" onClick={() => newChat()}><Icon name="plus" size={20} /></button>
+              <IconButton icon="compose" size={20} label="New chat" className={shown.length ? undefined : "unused"} onClick={() => newChat()} />
             </header>
           )}
-          {!online ? <p className="banner" role="alert">You're offline. Your chats still open; new questions need a connection.</p>
+          {!online ? <p className="banner" role="alert">You're offline</p>
             : health === null && (
-              <p className="banner problem" role="alert">The server is not running, so new questions won't work.{" "}
+              <p className="banner problem" role="alert">The server is not running.{" "}
                 <button type="button" className="link" disabled={looking} onClick={refreshHealth}>{looking ? "Checking…" : "Check again"}</button></p>
             )}
-          {health?.mode === "demo" && <p className="banner quiet">Demo mode: every visual is a sample. <button type="button" className="link" onClick={() => setPanel("settings")}>Add your key</button></p>}
+          {health?.mode === "demo" && <p className="banner quiet">Samples only. <button type="button" className="link" onClick={() => settings("keys")}>Add your key</button></p>}
           {Object.entries(problems).map(([about, why]) => why && <p key={about} className="banner problem" role="alert">{why}</p>)}
 
           <main>
@@ -962,7 +962,7 @@ export function App() {
             {view !== null && newest && <p className="toast" role="status">{working ? "Your other question is still being answered." : "Your other answer is ready."} <button type="button" className="link" onClick={() => openChat(talk.current)}>Show it</button></p>}
             {pickBar}
             {replacing !== null && <p className="toast" role="status">This replaces that message{shown.at(-1)?.order !== replacing && " and everything after it"}. <button type="button" className="link" onClick={() => { setReplacing(null); draft.set(""); setFile(null); input.current?.focus(); }}>Cancel</button></p>}
-            <Composer agent={agent} draft={draft} onTyped={() => setNote("")} note={note} last={shown.at(-1)?.question} onSend={(t) => void send(t)} onStop={stop} onSettings={() => setPanel("settings")}
+            <Composer agent={agent} draft={draft} onTyped={() => setNote("")} note={note} last={shown.at(-1)?.question} onSend={(t) => void send(t)} onStop={stop} onSettings={() => settings("keys")}
               working={working} input={input} start={!shown.length} hint={hint}
               file={file} onFiles={(f) => void take(f)} onPaste={(t) => setFile(attach("Pasted text", t))} onDropFile={() => setFile(null)} />
           </div>
@@ -970,7 +970,7 @@ export function App() {
           {!shown.length && here && (
             <div data-stay="examples" className="examples">
               {here.problem || !here.on
-                ? <p className="small">{here.on ? here.problem : "This app is switched off."} <button type="button" className="link" onClick={() => setPanel("connectors")}>Open Connectors</button></p>
+                ? <p className="small">{here.on ? here.problem : "This app is switched off."} <button type="button" className="link" onClick={() => settings("connectors")}>Open Connectors</button></p>
                 : <p className="quiet small">It can: {here.tools.filter((t) => t.mode !== "off").map((t) => t.title).join(", ").slice(0, 300)}.</p>}
               {lately.length > 0 && <>
                 <h2>Done for Main</h2>
@@ -983,7 +983,6 @@ export function App() {
               <ul aria-label="Examples">
                 {EXAMPLES.map(({ text, kind }) => <li key={text}><button type="button" lang={langOf(text)} onClick={() => void askIfPossible(text, { kind })}><Kind of={kind} />{text}</button></li>)}
               </ul>
-              <p className="quiet small">When you talk or dictate, your voice goes to Deepgram to be written down.<span className="wide-only"> Press ? for shortcuts.</span></p>
             </div>
           )}
         </div>
@@ -991,10 +990,8 @@ export function App() {
       <CompareWith open={choosing !== null} onClose={() => setChoosing(null)} talk={open}
         choices={choosing === null ? NONE : finished.filter((it) => it.id !== choosing).map((item) => ({ item, entry: homeOf(item)! })).sort((a, b) => b.entry.order - a.entry.order)}
         onPick={(id) => { setBeside({ to: choosing!, with: id }); setChoosing(null); }} />
-      <Shortcuts open={panel === "keys"} onClose={() => setPanel(null)} />
-      <Connectors open={panel === "connectors"} onClose={() => setPanel(null)} list={apps} onList={setApps} />
-      <MemoryDialog open={panel === "memory"} onClose={() => setPanel(null)} memory={memory} onMemory={setMemory} channels={connectors} />
-      <SettingsDialog open={panel === "settings"} onClose={() => setPanel(null)} onSaved={refreshHealth} themePref={pref} onThemePref={setPref} />
+      <SettingsDialog open={panel === "settings"} page={page} onPage={setPage} onClose={() => setPanel(null)} onSaved={refreshHealth} themePref={pref} onThemePref={setPref}
+        chats={panel === "settings" ? chatsOf(alive).length : 0} onClearChats={clearAll} apps={apps} onApps={setApps} memory={memory} onMemory={setMemory} />
     </ThemeContext>
   );
 }

@@ -1,6 +1,7 @@
 import { memo, useMemo, useState, type ReactNode } from "react";
 import { langOf, nameOf, type Entry, type Item } from "./entries.ts";
-import { Icon, Kind } from "./icons.tsx";
+import { Icon, IconButton, Kind } from "./icons.tsx";
+import { Choice, Menu } from "./Menu.tsx";
 import { searcher } from "./search.ts";
 
 const SEARCH_FROM = 7;
@@ -56,25 +57,27 @@ const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, 
         {answering && <span className="chat-more">Answering</span>}
       </button>
       <span className="chat-acts">
-        <button type="button" className="icon-btn" aria-label={`Rename: ${name.slice(0, 60)}`} title="Rename" onClick={() => setNaming(true)}><Icon name="pen" size={15} /></button>
-        <button type="button" className="icon-btn" aria-label={`Delete: ${name.slice(0, 60)}`} title="Delete" onClick={() => onDelete(talk)}><Icon name="close" size={16} /></button>
+        <Menu label={`More: ${name.slice(0, 60)}`} about={name.slice(0, 200)}>
+          <Choice icon="pen" onClick={() => setNaming(true)}>Rename</Choice>
+          <Choice icon="trash" onClick={() => onDelete(talk)}>Delete</Choice>
+        </Menu>
       </span></>}
     </li>
   );
 });
 
 /** The sidebar: every chat kept in this browser, and the ways into the app. */
-export const Chats = memo(function Chats({ entries, items, owner, open, answering, channels, channel, channelOf, onChannel, onNew, onOpen, onRename, onDelete, onClear, onSettings, onConnectors, onMemory, onHide, hideLabel, children }: Doings & {
+export const Chats = memo(function Chats({ entries, items, owner, open, answering, channels, channel, channelOf, onChannel, onNew, onOpen, onRename, onDelete, onSettings, onHide, hideLabel, children }: Doings & {
   entries: Entry[]; items: Item[]; owner: (item: Item) => Entry | undefined;
   /** The chat on the page, and the one being answered. */
   open: number; answering: number;
   /** Main ("") and one for each connected app, the one on the page, and the one an entry is in. */
   channels: Channel[]; channel: string; channelOf: (e: Entry) => string; onChannel: (id: string) => void;
-  onNew: () => void; onClear: () => void; onSettings: () => void; onConnectors: () => void; onMemory: () => void;
+  onNew: () => void; onSettings: () => void;
   onHide: () => void; hideLabel: string; children?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
-  const [sure, setSure] = useState(false);
+  const [finding, setFinding] = useState(false);
   const all = useMemo(() => chatsOf(entries), [entries]);
   const matches = query.trim() ? searcher(query, items, owner) : null;
   const found = matches ? all.map((c) => ({ ...c, hit: c.entries.filter(matches).at(-1) })).filter((c) => c.hit) : all.filter((c) => channelOf(c.entries[0]) === channel).map((c) => ({ ...c, hit: undefined }));
@@ -86,8 +89,14 @@ export const Chats = memo(function Chats({ entries, items, owner, open, answerin
   return (
     <div className="chats">
       <div className="chats-head">
-        <span className="wordmark">Intelligent UI</span>
-        <button type="button" className="icon-btn" aria-label={hideLabel} title={hideLabel} onClick={onHide}><Icon name="menu" size={20} /></button>
+        {finding ? (
+          <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search your chats</span>
+            <input type="search" placeholder="Search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setQuery(""); setFinding(false); } }} /></label>
+        ) : <span className="wordmark">Intelligent UI</span>}
+        {finding ? <IconButton icon="close" label="Close the search" size={20} onClick={() => { setQuery(""); setFinding(false); }} />
+          : <>{all.length >= SEARCH_FROM && <IconButton icon="search" label="Search your chats" size={19} onClick={() => setFinding(true)} />}
+            <IconButton icon="menu" label={hideLabel} size={20} onClick={onHide} /></>}
       </div>
       {channels.length > 1 && (
         <nav className="channels" aria-label="Channels">
@@ -98,11 +107,7 @@ export const Chats = memo(function Chats({ entries, items, owner, open, answerin
           ))}</ul>
         </nav>
       )}
-      <button type="button" className="chats-new" onClick={onNew}><Icon name="plus" size={18} /> New chat</button>
-      {all.length >= SEARCH_FROM && (
-        <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search your chats</span>
-          <input type="search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-      )}
+      <button type="button" className="chats-new" onClick={onNew}><Icon name="compose" size={18} /> New chat</button>
       <nav className="chats-list" aria-label="Your chats">
         <p className="sr-only" role="status">{matches && `${found.length} chat${found.length === 1 ? "" : "s"} found`}</p>
         {[...new Set(daysUsed)].map((day) => (
@@ -121,12 +126,7 @@ export const Chats = memo(function Chats({ entries, items, owner, open, answerin
       </nav>
       <div className="chats-foot">
         {children}
-        {sure
-          ? <p className="small">Delete {all.length === 1 ? "this chat" : `all ${all.length} chats`}{all.length > 1 && channels.length > 1 && ", in every channel"}?<br /><button type="button" className="link" autoFocus onClick={() => { setSure(false); onClear(); }}>Delete</button> <button type="button" className="link" onClick={() => setSure(false)}>Keep</button></p>
-          : <p className="quiet small">Kept in this browser only. {all.length > 0 && <button type="button" className="link" onClick={() => setSure(true)}>Delete all</button>}</p>}
-        <button type="button" className="link" onClick={onConnectors}>Connectors</button>
-        <button type="button" className="link" onClick={onMemory}>Memory</button>
-        <button type="button" className="link" onClick={onSettings}>Settings</button>
+        <button type="button" className="chats-settings" onClick={onSettings}><Icon name="settings" size={18} /> Settings</button>
       </div>
     </div>
   );

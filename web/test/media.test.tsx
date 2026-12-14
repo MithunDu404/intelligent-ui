@@ -53,7 +53,7 @@ test("a photo that failed doesn't spoil the one that takes its place", async () 
   assert.match(m.box.textContent!, /didn't load/);
   await fire(m.box.querySelector("button.photo")!, "click");
   assert.equal(m.box.querySelector("dialog")!.open, true);
-  assert.equal([...m.box.querySelectorAll("button")].some((b) => b.textContent === "Next"), false, "there is no other one to go to");
+  assert.equal([...m.box.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "Next"), false, "there is no other one to go to");
   await m.show(<PhotosView spec={spec("/api/media?u=b", 1)} streaming={false} />);
   assert.doesNotMatch(m.box.textContent!, /didn't load/);
   assert.equal(m.box.querySelector("dialog")!.open, false);

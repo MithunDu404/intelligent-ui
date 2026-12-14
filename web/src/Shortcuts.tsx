@@ -1,7 +1,4 @@
-import { Icon } from "./icons.tsx";
-import { useDialog } from "./use-dialog.ts";
-
-export const KEYS: [string, string][] = [
+const KEYS: [string, string][] = [
   ["Enter", "Send the question"],
   ["Shift Enter", "Start a new line"],
   ["↑", "Bring back your last question, in an empty text box"],
@@ -17,18 +14,6 @@ export const KEYS: [string, string][] = [
   ["?", "Show this list"],
 ];
 
-export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <dialog {...useDialog(open, onClose)} className="sheet" aria-labelledby="keys-title" onClose={onClose}>
-      <div className="sheet-inner">
-        <header className="sheet-head">
-          <h2 id="keys-title">Keys</h2>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button>
-        </header>
-        <dl className="keys">
-          {KEYS.map(([key, what]) => <div key={what}><dt>{key.split(" ").map((k) => <kbd key={k}>{k}</kbd>)}</dt><dd>{what}</dd></div>)}
-        </dl>
-      </div>
-    </dialog>
-  );
-}
+export const Shortcuts = () => (
+  <dl className="keys">{KEYS.map(([key, what]) => <div key={what}><dt>{what}</dt><dd>{key.split(" ").map((k) => <kbd key={k}>{k}</kbd>)}</dd></div>)}</dl>
+);

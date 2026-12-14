@@ -136,7 +136,7 @@ test("4. GeometryView lets drag on non-draggable point pan, keeps click-to-pick,
     oEl.dispatchEvent(new m.dom.window.MouseEvent("pointerup", { clientX: 90, clientY: 50, bubbles: true }));
   });
   assert.equal(picked, "");
-  assert.match(m.container.querySelector(".plane-zoom")!.textContent ?? "", /Reset/);
+  assert.match(m.container.querySelector(".plane-zoom")!.innerHTML, /Start view/);
 
   await act(async () => {
     oEl.dispatchEvent(new m.dom.window.MouseEvent("pointerdown", { clientX: 50, clientY: 50, bubbles: true }));

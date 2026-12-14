@@ -32,23 +32,19 @@ export interface ModelInfo {
 export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
 
 export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
-  visuals: { title: "Visuals", does: "Makes the visuals: diagrams, drawings, maps, 3D, formulas, widgets, and anything from a file.",
+  visuals: { title: "Visuals", does: "Draws diagrams, maps, 3D, widgets and files",
     needs: "structured", needsText: "structured outputs" },
-  voice: { title: "Conversation", does: "The model you type and talk to. It answers you and decides when to show a visual.",
+  voice: { title: "Chat", does: "Answers you and decides what to show",
     needs: "tools", needsText: "tool calling" },
 };
 
 export const CHARTS_TEXT: Record<Role, { label: string; does: string }> = {
-  voice: { label: "Conversation model", does: "Fastest: it makes them along with its answer. The visuals model makes everything else, and steps in when a chart doesn't come out right." },
-  visuals: { label: "Visuals model", does: "It makes every visual. Slower, since it starts only after the conversation model has asked for one." },
-};
-
-export const SOURCE_TEXT: Record<Source, string> = {
-  settings: "Chosen here", env: "From server/.env", default: "App default",
+  voice: { label: "Chat", does: "Made along with the answer. Fastest." },
+  visuals: { label: "Visuals", does: "Made after the answer is planned. Slower." },
 };
 
 export const THINKING_TEXT: Record<Thinking, string> = {
-  auto: "Model's default", off: "Off (fastest)", low: "Low", medium: "Medium", high: "High (slowest)",
+  auto: "Auto", off: "Off", low: "Low", medium: "Medium", high: "High",
 };
 
 const MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*(:[a-z0-9-]+)?$/;

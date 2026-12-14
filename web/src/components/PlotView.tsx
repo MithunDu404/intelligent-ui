@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import katex from "katex";
 import { partsOf } from "../edit-spec.ts";
 import { BadFormula, readFormula } from "../formula.ts";
+import { IconButton } from "../icons.tsx";
 import { CannotDraw } from "../kinds.ts";
 import { keep, recall } from "../motion.ts";
 import { usePicking } from "../pick.ts";
@@ -281,11 +282,11 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
         <p className="plot-readout" aria-live="polite">{readings.length > 0 && (readings.every((r) => r.kind === "y")
           ? <>x {plainNumber(at!, xStep)}{readings.map((r) => <span key={r.i} style={{ borderColor: color(r.i) }}>{plainNumber(r.y, yStep)}</span>)}</>
           : <>{readings.map((r) => <span key={r.i} style={{ borderColor: color(r.i) }}>({plainNumber(r.x, xStep)}, {plainNumber(r.y, yStep)})</span>)}</>)}</p>
-        <p className="plane-zoom">
-          <button type="button" className="link" aria-label="Closer, zoom in" onClick={() => frame && show(zoomAt(frame, 0.6))}>Closer</button>
-          <button type="button" className="link" aria-label="Further, zoom out" onClick={() => frame && show(zoomAt(frame, 1 / 0.6))}>Further</button>
-          {(seen || Object.keys(moved).length > 0) && <button type="button" className="link" onClick={() => { show(null); setMoved({}); setPlaying(null); }}>Reset</button>}
-        </p>
+        <div className="plane-zoom">
+          <IconButton icon="plus" label="Zoom in" onClick={() => frame && show(zoomAt(frame, 0.6))} />
+          <IconButton icon="minus" label="Zoom out" onClick={() => frame && show(zoomAt(frame, 1 / 0.6))} />
+          {(seen || Object.keys(moved).length > 0) && <IconButton icon="reset" label="Start view" onClick={() => { show(null); setMoved({}); setPlaying(null); }} />}
+        </div>
       </div>
       {read.sliders.length > 0 && (
         <div className="plot-sliders">
@@ -293,7 +294,7 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
             <div key={s.name}>
               <span>
                 <i dangerouslySetInnerHTML={tex(s.name)} />{s.label && ` ${s.label}`}
-                {!s.bad && <button type="button" className="link" aria-label={`${playing === s.name ? "Pause" : "Play"} ${s.name}`} onClick={() => setPlaying(playing === s.name ? null : s.name)}>{playing === s.name ? "Pause" : "Play"}</button>}
+                {!s.bad && <IconButton icon={playing === s.name ? "pause" : "play"} label={`${playing === s.name ? "Pause" : "Play"} ${s.name}`} onClick={() => setPlaying(playing === s.name ? null : s.name)} />}
                 <b>{editing?.name === s.name
                   ? <input type="text" className="plot-number" autoFocus aria-label={`Value of ${s.name}`} aria-invalid={!!editing.wrong} value={editing.text}
                       onChange={(e) => setEditing({ name: s.name, text: e.target.value })} onBlur={(e) => take(s, e.currentTarget.value)}

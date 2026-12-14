@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Piece } from "./highlight.ts";
+import { copyWords } from "./copy.ts";
+import { IconButton } from "./icons.tsx";
 import { Sideways } from "./Sideways.tsx";
 import type { Code } from "./visual-spec.gen.ts";
 
@@ -44,14 +46,14 @@ export function CodeBlock({ code, mark }: { code: string; mark: string }) {
   const quiet = useRef(0);
   useEffect(() => () => clearTimeout(quiet.current), []);
   async function copy() {
-    try { await navigator.clipboard.writeText(code); setTold("Copied"); }
+    try { await copyWords(code); setTold("Copied"); }
     catch (e) { setTold(`Couldn't copy: ${(e as Error).message}`); }
     clearTimeout(quiet.current);
     quiet.current = window.setTimeout(() => setTold(""), 2500);
   }
   return (
     <figure className="code-block">
-      <figcaption>{language === "text" ? mark.trim() || "Text" : NAMES[language]}<button type="button" className="link" onClick={() => void copy()} aria-live="polite">{told || "Copy code"}</button></figcaption>
+      <figcaption>{language === "text" ? mark.trim() || "Text" : NAMES[language]}<IconButton icon={told === "Copied" ? "check" : "copy"} label={told === "Copied" ? "Copied" : "Copy code"} onClick={() => void copy()} />{told && told !== "Copied" && <span>{told}</span>}<span className="sr-only" role="status">{told}</span></figcaption>
       <Sideways className="code-lines" label="Code"><pre><code>{lines.map((l, i) => [i > 0 && "\n", <span key={i}>{inColour(l)}</span>])}</code></pre></Sideways>
     </figure>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Box3, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3 } from "three";
+import { IconButton } from "../icons.tsx";
 import { still } from "../motion.ts";
 import { pointAt, usePicking } from "../pick.ts";
 import { CHART_COLORS, useTheme } from "../theme.ts";
@@ -262,12 +263,12 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
         </>}
       </div>
       {world && <>
-        <p className="plane-zoom">
-          {world.moves && <button type="button" className="link scene3d-play" onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play"}</button>}
-          <button type="button" className="link" onClick={() => look(0, 0, 0.8)}>Closer</button>
-          <button type="button" className="link" onClick={() => look(0, 0, 1.25)}>Further</button>
-          <button type="button" className="link" disabled={!moved} onClick={() => { eye.current = { ...start }; setMoved(false); redraw(); }}>Start view</button>
-        </p>
+        <div className="plane-zoom">
+          {world.moves && <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause" : "Play"} className="scene3d-play" onClick={() => setPlaying(!playing)} />}
+          <IconButton icon="plus" label="Zoom in" onClick={() => look(0, 0, 0.8)} />
+          <IconButton icon="minus" label="Zoom out" onClick={() => look(0, 0, 1.25)} />
+          {moved && <IconButton icon="reset" label="Start view" onClick={() => { eye.current = { ...start }; setMoved(false); redraw(); }} />}
+        </div>
         <p className="stage-note" aria-live="polite">{told ? <><b>{told.name}</b>{told.note && <>. {told.note}</>}</> : <span className="quiet">Drag to turn it{world.bodies.some((b) => b.note) ? `. ${pointAt()} a part to read about it` : ""}</span>}</p>
         {world.broken.length > 0 && <p className="problem" role="status">Left out, because the shape isn't complete: {world.broken.join(", ")}.</p>}
         {world.more > 0 && <p className="problem" role="status">{world.more} more parts don't fit and are left out.</p>}

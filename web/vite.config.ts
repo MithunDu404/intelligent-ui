@@ -8,7 +8,7 @@ import react from "@vitejs/plugin-react";
 const packed: Plugin = {
   name: "packed", apply: "build",
   async writeBundle({ dir }) {
-    const files = (await readdir(dir!, { recursive: true })).filter((f) => /\.(js|css|html|json|svg)$/.test(f));
+    const files = (await readdir(dir!, { recursive: true })).filter((f) => /\.(js|css|html|json|svg|webmanifest)$/.test(f));
     await Promise.all(files.map(async (f) => {
       const raw = await readFile(`${dir}/${f}`);
       await writeFile(`${dir}/${f}.br`, await promisify(brotliCompress)(raw, { params: { [constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }));

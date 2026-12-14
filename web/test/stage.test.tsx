@@ -381,14 +381,14 @@ test("AnimationView fixes slider step, live captions, paused stepping, keyboard 
   fire(nextBtn, "click");
   assert.equal(live.textContent, "Step two caption.");
   assert.equal(live.getAttribute("aria-live"), "polite");
-  assert.equal(playBtn.textContent, "Pause", "one step plays, then it stops by itself");
+  assert.equal(playBtn.getAttribute("aria-label"), "Pause", "one step plays, then it stops by itself");
 
   fire(backBtn, "click");
   assert.equal(live.textContent, "Step one caption.");
   assert.equal(backBtn.getAttribute("aria-disabled"), "true");
 
   fire(slider, "keydown", { key: "End" });
-  assert.equal(playBtn.textContent, "Play");
+  assert.equal(playBtn.getAttribute("aria-label"), "Play");
   assert.equal(live.textContent, "Step two caption.");
 
   fire(slider, "keydown", { key: "Home" });

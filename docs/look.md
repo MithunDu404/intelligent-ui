@@ -29,11 +29,19 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 5. **Controls are 32px with a mouse and 44px with a finger** (`--tap`).
 6. **No** gradients, glass, coloured panels, big display type, or decoration that says nothing.
 
+7. **An icon for an action everyone knows, words for the rest.** Every icon button is an `IconButton` with a name, which is also
+   its tooltip. One set, drawn in `icons.tsx`; never an emoji.
+8. **Say a fact once, in two or three words.** Where the numbers come from is a tag under the visual ("AI memory"); the full
+   sentence opens from it. No line on the page explains how the app works.
+9. **Two tools on a visual, the rest behind "…"** (`Menu.tsx`). On a phone that menu, and any other, is a sheet at the bottom
+   that closes with a swipe down.
+10. **On a phone**, tap a question for its time, Copy and Edit. Tools of older answers wait for the same tap.
+
 ## Where we go further
 
 - Pointing at a number or a name in an answer marks its part in the visual (`use-said.ts`).
 - The list of chats shows what each one drew last (`Kind` in `icons.tsx`).
-- Every visual says how many of its numbers the AI filled in.
+- Every visual says, in its tag, how many of its numbers the AI filled in. Opening the tag marks them.
 - Comparing two visuals uses the width of the window instead of the column.
 
 ## Colours

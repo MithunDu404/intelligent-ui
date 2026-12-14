@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { partsOf } from "../edit-spec.ts";
+import { IconButton } from "../icons.tsx";
 import { CannotDraw, shapeNames } from "../kinds.ts";
 import { keep, recall } from "../motion.ts";
 import { usePicking } from "../pick.ts";
@@ -228,13 +229,13 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
         )}
         <p className="sr-only" aria-live="polite">{liveMsg}</p>
         {!streaming && (
-          <p className="plane-zoom">
-            {free && <button type="button" className="link" aria-pressed={snap} onClick={() => setSnap((s) => !s)}>Snap</button>}
-            <button type="button" className="link" aria-label="Closer, zoom in" onClick={() => frame && show(zoomAt(frame, 0.6))}>Closer</button>
-            <button type="button" className="link" aria-label="Further, zoom out" onClick={() => frame && show(zoomAt(frame, 1 / 0.6))}>Further</button>
-            {(dragged.size > 0 || seen) ? <button type="button" className="link" onClick={() => { setDragged(new Map()); show(null); }}>Reset</button>
-              : free && <span className="quiet">Drag a round point</span>}
-          </p>
+          <div className="plane-zoom">
+            {free && <IconButton icon="snap" label="Snap to the grid" aria-pressed={snap} onClick={() => setSnap((s) => !s)} />}
+            <IconButton icon="plus" label="Zoom in" onClick={() => frame && show(zoomAt(frame, 0.6))} />
+            <IconButton icon="minus" label="Zoom out" onClick={() => frame && show(zoomAt(frame, 1 / 0.6))} />
+            {(dragged.size > 0 || seen) ? <IconButton icon="reset" label="Start view" onClick={() => { setDragged(new Map()); show(null); }} />
+              : free && <span className="quiet">Drag a point</span>}
+          </div>
         )}
       </div>
       {spec.note && <p className="geometry-note">{spec.note}</p>}

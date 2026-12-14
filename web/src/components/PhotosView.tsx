@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { partsOf } from "../edit-spec.ts";
+import { IconButton } from "../icons.tsx";
 import { CannotDraw } from "../kinds.ts";
 import { usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
@@ -48,9 +49,9 @@ export default function PhotosView({ spec, streaming }: { spec: Photos; streamin
           <div>
             <p>{spec.photos[big].caption} <Credit file={shown} /></p>
             <p className="photo-acts">
-              {ready.length > 1 && <><button type="button" className="link" onClick={() => step(-1)}>Back</button><button type="button" className="link" onClick={() => step(1)}>Next</button></>}
+              {ready.length > 1 && <><IconButton icon="left" label="Back" onClick={() => step(-1)} /><IconButton icon="right" label="Next" onClick={() => step(1)} /></>}
               {toggle && <button type="button" className="link" onClick={() => { if (!picked.includes(names[big])) toggle(names[big]); close(); }}>Ask about it</button>}
-              <button type="button" className="link" onClick={close}>Close</button>
+              <IconButton icon="close" label="Close" onClick={close} />
             </p>
           </div>
         </>}

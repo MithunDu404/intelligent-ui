@@ -132,7 +132,7 @@ test("the sidebar lists the chats of one channel", async () => {
   const show = async (channel: string, channels = [{ id: "", name: "Main" }, { id: "shop", name: "Shop" }]) => {
     let out = ""; const none = () => {};
     for await (const c of (await prerenderToNodeStream(<Chats entries={[entry(1, "in main"), entry(2, "in shop", "shop")]} items={[]} owner={() => undefined} open={0} answering={0} channels={channels} channel={channel}
-      channelOf={(e) => e.channel ?? ""} onChannel={none} onNew={none} onOpen={none} onRename={none} onDelete={none} onClear={none} onSettings={none} onConnectors={none} onMemory={none} onHide={none} hideLabel="Hide" />)).prelude) out += c;
+      channelOf={(e) => e.channel ?? ""} onChannel={none} onNew={none} onOpen={none} onRename={none} onDelete={none} onSettings={none} onHide={none} hideLabel="Hide" />)).prelude) out += c;
     return out;
   };
   const main = await show(""); const other = await show("shop");
