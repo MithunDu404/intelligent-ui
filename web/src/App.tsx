@@ -274,7 +274,7 @@ export function App() {
         if (m.type === "none") { onNone(); if (noneIsWrong) why = "no visual fits this"; }
         if (m.type === "error") why = plain(m.message);
         if (m.type === "done" || m.type === "none" || m.type === "error") ended = true;
-      }, (store) => store.subscribe((_, v) => { newest = v; frame ||= requestAnimationFrame(draw); }), fetch, ctrl.signal, req.data);
+      }, (store) => store.subscribe((_, v) => { newest = v; frame ||= requestAnimationFrame(draw); }), fetch, ctrl.signal, req.data, req.simple);
       if (!ended) why = "the connection closed early";
     } catch (e) {
       why = ctrl.signal.aborted ? "Stopped" : `the connection failed (${plain((e as Error).message)})`;

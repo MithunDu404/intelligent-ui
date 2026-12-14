@@ -1,7 +1,7 @@
 """The settings page's API.
 
 GET  /api/settings   which model each role uses, where that choice came from, and our picks
-PUT  /api/settings   save your choice for visuals, medium, complex, voice and/or who makes charts (only from this computer)
+PUT  /api/settings   save your choice for any of the roles and/or who makes charts (only from this computer)
 PUT  /api/keys/{name}     keep an API key, after asking its service whether it is good (only from this computer)
 DELETE /api/keys/{name}  forget it, so .env applies again
 GET  /api/models     every model OpenRouter lists, trimmed and marked, for the model picker

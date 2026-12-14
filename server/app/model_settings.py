@@ -1,10 +1,12 @@
 """Which OpenRouter model each part of the app uses, chosen by you on the settings page.
 
-Four roles, each with its own model:
-- "visuals": writes the visuals where the page does the drawing (maps, flowcharts, graphs, music, ...), and
-  picks the visual when the rules router can't.
-- "medium" and "complex": write the ones the model makes up itself (ROLE_OF). Until a model is chosen, "complex"
-  uses the one for visuals and "medium" the one for complex (FOLLOWS).
+Six roles, each with its own model. Five make visuals, by what a model finds hard, easiest first:
+- "visuals": names, numbers and search words; the app does the rest. Also picks the visual when the rules router can't.
+- "exact": facts and logic that must be right, laid out by the app (maps, flowcharts, geometry, music, ...).
+- "interactive": code, and 3D made of a few separate solids.
+- "drawing": a believable shape for every part, without seeing it.
+- "complex": the same, with parts that move together or join in 3D.
+ROLE_OF says which kind is whose. Until a model is chosen, a role uses that of another (FOLLOWS).
 - "voice": the model you type and talk to. It decides when to call `show_visual`.
 
 `charts` says whether "voice" or "visuals" makes charts, tables and timelines. The conversation model does it along
@@ -30,10 +32,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
-ROLES = ("visuals", "medium", "complex", "voice")
-Role = Literal["visuals", "medium", "complex", "voice"]
-ROLE_OF: dict[str, Role] = {"drawing": "medium", "widget": "medium", "animation": "complex", "scene3d": "complex"}   # the rest: "visuals"
-FOLLOWS: dict[Role, Role] = {"medium": "complex", "complex": "visuals"}
+ROLES = ("visuals", "exact", "interactive", "drawing", "complex", "voice")
+Role = Literal["visuals", "exact", "interactive", "drawing", "complex", "voice"]
+ROLE_OF: dict[str, Role] = {   # the rest: "visuals"
+    **dict.fromkeys(("map", "globe", "diagram", "network", "plot", "geometry", "score"), "exact"),
+    "widget": "interactive", "drawing": "drawing", "animation": "complex", "scene3d": "complex",
+}
+FOLLOWS: dict[Role, Role] = {"exact": "visuals", "interactive": "drawing", "drawing": "complex", "complex": "visuals"}
 Thinking = Literal["auto", "off", "low", "medium", "high"]
 Charts = Literal["voice", "visuals"]
 
@@ -42,11 +47,11 @@ Charts = Literal["voice", "visuals"]
 # `best_for` is where one is what we recommend, `thinking` the level we recommend and `levels` the ones it takes.
 RECOMMENDED: list[dict] = [
     {"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5", "badge": "Best value",
-     "roles": ["visuals", "medium", "complex", "voice"], "best_for": ["visuals", "voice"], "price_in": 0.10, "price_out": 0.50,
+     "roles": [*ROLES], "best_for": ["visuals", "exact", "interactive", "voice"], "price_in": 0.10, "price_out": 0.50,
      "thinking": "off", "levels": ["off", "low", "medium", "high"],
      "why": "Best balance: reliable tool calls and valid specs at a low price. Use with thinking off."},
     {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash", "badge": "Cheapest",
-     "roles": ["visuals", "voice"], "best_for": [], "price_in": 0.036, "price_out": 0.082,
+     "roles": ["visuals", "exact", "interactive", "voice"], "best_for": [], "price_in": 0.036, "price_out": 0.082,
      "thinking": "low", "levels": ["low", "high"],
      "why": "Low price; results depend on which provider serves it."},
     {"id": "openai/gpt-6-luna", "name": "GPT-6 Luna", "badge": "Fastest for voice",
@@ -54,13 +59,13 @@ RECOMMENDED: list[dict] = [
      "thinking": "off", "levels": ["off", "low", "medium", "high"],
      "why": "Quickest first word on a call, but weaker at deciding when to show a visual."},
     {"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5", "badge": "Best quality",
-     "roles": ["visuals", "medium", "complex"], "best_for": ["medium"], "price_in": 2.00, "price_out": 10.00,
+     "roles": ["visuals", "exact", "interactive", "drawing", "complex"], "best_for": ["drawing"], "price_in": 2.00, "price_out": 10.00,
      "thinking": "low", "levels": ["low", "medium", "high"],
-     "why": "Strong at drawings and widgets, and good at the rest."},
+     "why": "Accurate, believable drawings. Good at everything else too."},
     {"id": "google/gemini-4-neon", "name": "Gemini 4 Neon", "badge": "Best for 3D",
-     "roles": ["medium", "complex"], "best_for": ["complex"], "price_in": 3.00, "price_out": 15.00,
+     "roles": ["drawing", "complex"], "best_for": ["complex"], "price_in": 3.00, "price_out": 15.00,
      "thinking": "low", "levels": ["low", "medium", "high"],
-     "why": "Rated best for 3D and animation below $4, at the highest price here."},
+     "why": "Parts stay joined when they move. Slow: up to a minute for one visual."},
 ]
 # The thinking levels a model takes besides "auto": ours above, and the rest once OpenRouter's list has been read.
 LEVELS: dict[str, list[str]] = {m["id"]: m["levels"] for m in RECOMMENDED}
@@ -85,7 +90,9 @@ class RoleChoice(BaseModel):
 
 class SavedSettings(BaseModel):
     visuals: RoleChoice | None = None
-    medium: RoleChoice | None = None
+    exact: RoleChoice | None = None
+    interactive: RoleChoice | None = None
+    drawing: RoleChoice | None = None
     complex: RoleChoice | None = None
     voice: RoleChoice | None = None
     charts: Charts | None = None
@@ -109,6 +116,7 @@ def _read() -> tuple[SavedSettings, list[str]]:
         return SavedSettings(), [f"{path.name} can't be read ({type(e).__name__}), so the models saved in it are not used."]
     if not isinstance(raw, dict):
         return SavedSettings(), [f"{path.name} doesn't hold settings, so it is not used."]
+    raw.setdefault("drawing", raw.get("medium"))   # what it was called at first
     good, bad = {}, []
     for role in ROLES:
         try:
@@ -193,6 +201,11 @@ def resolve(role: Role) -> dict:
     if env:
         return {"model": env, "thinking": default_thinking(env), "source": "env"}
     return {"model": DEFAULT_MODEL, "thinking": "off", "source": "default"}
+
+
+def role_of(component: str, simple: bool = False) -> Role:
+    """`simple`: a 3D scene of separate solids, which needs no strong model."""
+    return "interactive" if simple and component == "scene3d" else ROLE_OF.get(component, "visuals")
 
 
 def charts_by() -> Charts:

@@ -84,10 +84,17 @@ def test_the_harder_visuals_follow_another_role_until_chosen(monkeypatch):
     assert ms.resolve("complex") == {"model": "a/b", "thinking": "low", "source": "visuals"}
     got = c.put("/api/settings", json={"complex": {"model": "c/d", "thinking": "high"}}).json()["roles"]
     assert got["complex"] == {"model": "c/d", "thinking": "high", "source": "settings"} and got["visuals"]["model"] == "a/b"
-    assert got["medium"] == {"model": "c/d", "thinking": "high", "source": "complex"}
-    got = c.put("/api/settings", json={"medium": {"model": "e/f"}}).json()["roles"]
-    assert got["medium"]["model"] == "e/f" and got["complex"]["model"] == "c/d"
+    assert got["drawing"] == got["interactive"] | {"source": "complex"} == {"model": "c/d", "thinking": "high", "source": "complex"}
+    got = c.put("/api/settings", json={"drawing": {"model": "e/f"}}).json()["roles"]
+    assert got["drawing"]["model"] == got["interactive"]["model"] == "e/f" and got["exact"]["model"] == "a/b" and got["complex"]["model"] == "c/d"
     assert c.put("/api/settings", json={"complex": None}).json()["roles"]["complex"]["source"] == "visuals"
+
+
+def test_the_model_saved_for_medium_visuals_is_now_for_drawings():
+    ms.settings_path().write_text('{"medium": {"model": "a/b"}}')
+    assert ms.resolve("drawing")["model"] == ms.resolve("interactive")["model"] == "a/b"
+    ms.save(ms.load_saved())
+    assert json.loads(ms.settings_path().read_text()) == {"drawing": {"model": "a/b", "thinking": "auto"}}
 
 
 def test_who_makes_charts_is_saved_beside_the_models(monkeypatch):

@@ -156,11 +156,18 @@ For a single-server setup, run `npm run build` in `web/`; the FastAPI app then s
 Open **Settings**, at the bottom of the sidebar, then **Models**. There is one model for each part of the app:
 
 - **Chat:** answers you and decides when to show a visual. It also makes charts and tables along with the answer, which is fastest.
-- **Simple visuals:** maps, flowcharts, networks, graphs of formulas, geometry, music, photos, molecules. The page does the drawing, so a fast, cheap model is enough.
-- **Medium visuals:** drawings and widgets (calculators, simulations, small games). The model makes these up itself, so a stronger one shows. Until you choose one it is the same as for complex visuals.
-- **Complex visuals:** animations and 3D scenes, the hardest. Until you choose one it is the same as for simple visuals.
 
-To have the simple visuals model make the charts too, change **Charts and tables** below them.
+The visuals are in five groups, by how much is left to the model, easiest first:
+
+| Group | What | What is hard about it |
+| --- | --- | --- |
+| **Basic** | Charts from files, photos, videos, sounds, formulas, code, molecules | Nothing: names and numbers, and the app does the rest |
+| **Exact** | Maps, globe, flowcharts, networks, graphs, geometry, sheet music | The facts and the logic have to be right; the app lays them out |
+| **Interactive** | Calculators, small games, 3D made of separate solids (planets, vectors) | Short code, which most models write well |
+| **Drawings** | Labelled pictures | Every shape has to look right and be in its place, drawn without seeing it |
+| **Animation and detailed 3D** | Engines, machines, bridges | The same, with parts that stay joined while they move, or meet in space |
+
+The agent says whether a 3D scene is simple or detailed. A group without a model of its own uses that of another, which the page names. To have the basic model make all charts, change **Charts and tables**.
 
 For each one you see our picks, with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering. Only the levels that model takes are offered; some can't stop thinking, and **Auto** is the model's own default, often a high one.
 
@@ -168,13 +175,13 @@ Our picks, read from OpenRouter on 12 Dec 2026:
 
 | Badge | Model | Price per 1M tokens (in / out) | Why |
 | --- | --- | --- | --- |
-| Recommended for chat and simple visuals | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | Reliable tool calls and valid specs at a low price. The default when nothing is chosen. |
+| Recommended for chat and the first three groups | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | Reliable tool calls and valid specs at a low price. The default when nothing is chosen. |
 | Cheapest | `z-ai/glm-5.3-flash` | $0.036 / $0.082 | Low price; quality depends on which provider serves it. |
 | Fastest for voice | `openai/gpt-6-luna` | $0.10 / $0.50 | Quickest first word on a call, weaker at deciding when to show a visual. |
-| Recommended for medium visuals | `anthropic/claude-sonnet-5.5` | $2.00 / $10.00 | Strong at drawings and widgets, at about 20 times Haiku's cost. |
-| Recommended for complex visuals | `google/gemini-4-neon` | $3.00 / $15.00 | Rated best for 3D and animation below $4, at about 30 times Haiku's cost. |
+| Recommended for drawings | `anthropic/claude-sonnet-5.5` | $2.00 / $10.00 | Accurate, believable drawings, at about 20 times Haiku's cost. |
+| Recommended for animation and detailed 3D | `google/gemini-4-neon` | $3.00 / $15.00 | Parts stay joined when they move, at about 30 times Haiku's cost. Slow: up to a minute. |
 
-They come from OpenRouter's listings, its tool-calling test and the Design Arena votes it shows (read on 14 Dec 2026), not from live runs, so a few real requests with your own key are the real test.
+They come from OpenRouter's listings, its tool-calling test and the Design Arena votes it shows (read on 14 Dec 2026), and from 13 live runs that day: Haiku got a calculator, a game and the solar system right but not a heart, Sonnet got the heart right, and of the three only Neon got a four-stroke engine right. One run each is little to go by, so a few real requests with your own key are the real test.
 
 A choice is saved at once, in `server/settings.json` (git-ignored). They switch from the next question; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Use the defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
 

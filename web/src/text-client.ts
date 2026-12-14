@@ -18,7 +18,7 @@ export type KindHint = "auto" | "chart" | "widget" | VisualSpec["component"];
  *  would from the voice bot; meta events (which component, done, errors) go to onMeta. */
 export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m: Meta) => void,
                                     onStore: (s: VisualStore) => void = () => {},
-                                    fetchImpl: typeof fetch = fetch, signal?: AbortSignal, data = ""): Promise<VisualStore> {
+                                    fetchImpl: typeof fetch = fetch, signal?: AbortSignal, data = "", simple = false): Promise<VisualStore> {
   let token = "";
   const store = new VisualStore(
     () => {},   // the text path has no back channel; a gap just leaves the visual stale
@@ -28,7 +28,7 @@ export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m
   const res = await fetchImpl("/api/visualize", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, kind_hint: kindHint, data }),
+    body: JSON.stringify({ text, kind_hint: kindHint, data, simple }),
     signal,
   });
   if (!res.ok || !res.body) {

@@ -1,14 +1,14 @@
 /** Talks to /api/settings and /api/models, plus the pure helpers the settings page uses. */
 
-export type Role = "visuals" | "medium" | "complex" | "voice";
-export type ChartsBy = Exclude<Role, "medium" | "complex">;
+export type Role = "visuals" | "exact" | "interactive" | "drawing" | "complex" | "voice";
+export type ChartsBy = "visuals" | "voice";
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
 export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "wikimedia";
 /** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
 export interface KeyState { source: "settings" | "env" | null; ends: string | null }
 /** A role: nothing was chosen, so it uses the model of that one. */
-export type Source = "settings" | "env" | "default" | "visuals" | "complex";
-export const FOLLOWS: Partial<Record<Role, "visuals" | "complex">> = { medium: "complex", complex: "visuals" };
+export type Source = "settings" | "env" | "default" | Role;
+export const FOLLOWS: Partial<Record<Role, Role>> = { exact: "visuals", interactive: "drawing", drawing: "complex", complex: "visuals" };
 
 export interface RoleState { model: string; thinking: Thinking; source: Source }
 export interface Pick {
@@ -37,11 +37,15 @@ export interface ModelInfo {
 export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
 
 export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
-  visuals: { title: "Simple visuals", does: "Maps, flowcharts, graphs, photos, music",
+  visuals: { title: "Basic", does: "Charts from files, photos, sounds, formulas, molecules",
     needs: "structured", needsText: "structured outputs" },
-  medium: { title: "Medium visuals", does: "Drawings, calculators, small games",
+  exact: { title: "Exact", does: "Maps, flowcharts, graphs, geometry, sheet music",
     needs: "structured", needsText: "structured outputs" },
-  complex: { title: "Complex visuals", does: "Animations and 3D. The best model shows here.",
+  interactive: { title: "Interactive", does: "Calculators, small games, simple 3D",
+    needs: "structured", needsText: "structured outputs" },
+  drawing: { title: "Drawings", does: "Labelled pictures, such as a heart or a cell",
+    needs: "structured", needsText: "structured outputs" },
+  complex: { title: "Animation and detailed 3D", does: "Engines, machines, bridges. The best model shows here.",
     needs: "structured", needsText: "structured outputs" },
   voice: { title: "Chat", does: "Answers you and decides what to show",
     needs: "tools", needsText: "tool calling" },
@@ -49,7 +53,7 @@ export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "stru
 
 export const CHARTS_TEXT: Record<ChartsBy, { label: string; does: string }> = {
   voice: { label: "Chat", does: "Made along with the answer. Fastest." },
-  visuals: { label: "Simple visuals", does: "Made after the answer is planned. Slower." },
+  visuals: { label: "Basic", does: "Made after the answer is planned. Slower." },
 };
 
 export const THINKING_TEXT: Record<Thinking, string> = {

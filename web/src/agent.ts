@@ -18,7 +18,7 @@ export interface Picked { id: string; component: string }
 /** Where the facts in a visual come from. "sample" is demo mode. */
 export type Origin = "user" | "memory" | "both" | "estimate" | "apps" | "sample";
 const ORIGINS: Origin[] = ["user", "memory", "both", "estimate", "apps"];
-export interface DrawRequest { text: string; kind: KindHint; data?: string; origin: Origin; assumed?: string; withFile?: boolean }
+export interface DrawRequest { text: string; kind: KindHint; data?: string; origin: Origin; assumed?: string; withFile?: boolean; simple?: boolean }
 /** What the agent wrote itself. `spec` is the finished visual, when it didn't leave that to the visual writer. */
 export interface Made { call?: string; spec?: AnySpec }
 /** Starts a visual, or a new version of the one called `replaces`. Resolves once its type is known (null when none fits); it goes on streaming after that. */
@@ -103,7 +103,7 @@ export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
   auto: "let the app choose",
 };
 
-interface ShowArgs extends Record<string, unknown> { intent: string; kind: KindHint; data?: string; title?: string; unit?: string; look?: string; columns?: string[]; rows?: string[][]; origin: Origin; replaces?: string; assumed?: string; use_file?: boolean; alone?: boolean }
+interface ShowArgs extends Record<string, unknown> { intent: string; kind: KindHint; data?: string; title?: string; unit?: string; look?: string; columns?: string[]; rows?: string[][]; origin: Origin; replaces?: string; assumed?: string; use_file?: boolean; alone?: boolean; simple?: boolean }
 type ShowResult = { shown: true; id: string; visual: string; note: string } | { shown: false; reason: string };
 
 const named = (component: string) => (COMPONENT_META[component]?.label ?? "Visual").toLowerCase().replace("3d", "3D");
@@ -129,6 +129,7 @@ export function showVisualTool(draw: Draw, ownRows = true): AgentTool<ShowArgs, 
         replaces: { type: "string", description: "Only when redrawing a visual on screen: its id. The old version can be brought back." },
         assumed: { type: "string", description: "Only when you had to assume something that changes the result: what, in a few words, in the user's language. Example: 20 years at 8.5% interest." },
         alone: { type: "boolean", description: "true when this visual is the whole answer and words would add nothing." },
+        simple: { type: "boolean", description: "Only for scene3d. true when a few separate solids are enough: planets, vectors, basic shapes, a surface. false when parts must join into a real thing: a bridge, a building, a machine, an organ." },
         use_file: { type: "boolean", description: `Only when a file is attached: true when the visual is made from it.${ownRows ? " Then leave out columns and rows." : ""}` },
         data: { type: "string", description: `${ownRows ? "Only for a kind that takes no rows: every" : "Every"} fact and number the visual needs, as plain text. Leave it out when intent already says it all.` },
         ...(ownRows && {
@@ -145,14 +146,14 @@ export function showVisualTool(draw: Draw, ownRows = true): AgentTool<ShowArgs, 
     label: (_args, r) => (r.shown ? `Showing a ${named(r.visual)}` : "No visual fits this"),
     last: ({ alone }, r, { spoken }) => !!alone && r.shown && !spoken,
     run: async (args, { spoken, callId }) => {
-      const { intent, kind, data, origin, replaces, assumed, use_file, alone } = args;
+      const { intent, kind, data, origin, replaces, assumed, use_file, alone, simple } = args;
       if (!intent.trim()) throw new Error("intent is empty");
       if (!(kind in KINDS)) throw new Error(`kind must be one of ${Object.keys(KINDS).join(", ")}`);
       if (!ORIGINS.includes(origin)) throw new Error(`origin must be one of ${ORIGINS.join(", ")}`);
       const rows = use_file ? null : rowsIn(args);
       const facts = [data?.trim(), rows && asText(rows)].filter(Boolean).join("\n\n");
       const spec = ownRows && rows && fromRows(kind, { ...rows, title: rows.title || intent });
-      const picked = await draw({ text: intent, kind, data: facts, origin, ...(assumed?.trim() && { assumed: assumed.trim() }), ...(use_file && { withFile: true }) },
+      const picked = await draw({ text: intent, kind, data: facts, origin, ...(assumed?.trim() && { assumed: assumed.trim() }), ...(use_file && { withFile: true }), ...(simple && { simple }) },
         replaces?.trim() || undefined, { ...(callId && { call: callId }), ...(spec && { spec }) });
       return picked
         ? { shown: true, id: picked.id, visual: picked.component, note: spoken ? "It is being drawn now. Say one short line about it." : alone ? "It is the whole answer. Reply with nothing." : spec ? "It is on the page now." : "It is being drawn now and appears in a few seconds." }

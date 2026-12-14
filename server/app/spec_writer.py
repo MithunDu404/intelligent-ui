@@ -364,8 +364,9 @@ class OpenRouterSpecWriter:
     structured-output support at all, in plain JSON mode with the schema in the prompt."""
 
     def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None,
-                 extra: dict | None = None):
+                 extra: dict | None = None, simple: bool = False):
         self.client = client or shared_client()
+        self.simple = simple
         self.given = model is not None or extra is not None
         if model is None:   # the model chosen on the settings page, in .env, or our default
             chosen = model_settings.resolve("visuals")
@@ -425,8 +426,8 @@ class OpenRouterSpecWriter:
                     raise
 
     def _chosen_for(self, component: str) -> OpenRouterSpecWriter:
-        role = model_settings.ROLE_OF.get(component)
-        if self.given or role is None:
+        role = model_settings.role_of(component, self.simple)
+        if self.given or role == "visuals":
             return self
         return OpenRouterSpecWriter(self.client, model_settings.resolve(role)["model"], self.docs, model_settings.extra_body(role))
 
@@ -461,9 +462,9 @@ def llm_available() -> bool:
     return bool(keys.get("openrouter")) and os.getenv("INTELLIGENT_UI_DEMO") != "1"
 
 
-def make_writer(docs: DocStore | None = None) -> tuple[Callable, Callable, str]:
+def make_writer(docs: DocStore | None = None, simple: bool = False) -> tuple[Callable, Callable, str]:
     """Return (write_spec, classify, mode). mode is "openrouter" or "demo"."""
     if llm_available():
-        w = OpenRouterSpecWriter(docs=docs)
+        w = OpenRouterSpecWriter(docs=docs, simple=simple)
         return w, w.classify, "openrouter"
     return demo_write_spec, demo_classify, "demo"

@@ -39,6 +39,7 @@ class VisualizeRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     kind_hint: str = "auto"
     data: str = Field(default="", max_length=20_000)   # facts for the writer; never used to pick the visual
+    simple: bool = False   # a 3D scene of a few separate solids
 
     @field_validator("kind_hint")
     @classmethod
@@ -72,7 +73,7 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
     began = time.monotonic()
     component = None
     if writer is None:
-        writer, classify, mode = make_writer(docs)
+        writer, classify, mode = make_writer(docs, req.simple)
     else:
         docs = getattr(writer, "docs", docs)
     session = uuid.uuid4().hex                       # the token for any by-reference envelopes
