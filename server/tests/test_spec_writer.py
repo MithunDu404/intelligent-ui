@@ -114,7 +114,7 @@ async def test_falls_back_to_json_mode_when_model_lacks_json_schema():
 async def test_writer_raises_when_cut_off():
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(200, ['{"component":'], "length")], seen))
-    with pytest.raises(RuntimeError, match="length limit"):
+    with pytest.raises(RuntimeError, match="stopped before the end"):
         _ = [c async for c in w("table", "x", [])]
 
 

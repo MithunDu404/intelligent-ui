@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "voice-agent/react";
 import { sizeOf } from "./attach.ts";
 import { CodeBlock, splitCode } from "./CodeBlock.tsx";
@@ -9,6 +9,7 @@ import { COMPONENT_META } from "./icons.tsx";
 import type { AnySpec } from "./spec-text.ts";
 import { Ripple } from "./Ripple.tsx";
 import { useInk } from "./use-ink.ts";
+import { useSaid } from "./use-said.ts";
 import { validateSpec } from "./validate.ts";
 
 const SLOW_MS = 10_000;
@@ -27,10 +28,10 @@ function Waiting({ status }: { status: string }) {
   return <p className="waiting quiet"><Ripple /><span>{status}…{slow && " This is taking longer than usual."}</span></p>;
 }
 
-function Words({ text, arriving, stay, inert }: { text: string; arriving: boolean; stay: string; inert: boolean }) {
+function Words({ text, arriving, stay, inert, on }: { text: string; arriving: boolean; stay: string; inert: boolean; on?: ReturnType<typeof useSaid>["on"] }) {
   const shown = arriving ? closed(text) : text;
   const el = useInk<HTMLDivElement>(shown, arriving);
-  return <div ref={el} data-stay={stay} className="words" inert={inert} lang={langOf(text)}>
+  return <div ref={el} data-stay={stay} className="words" inert={inert} lang={langOf(text)} {...(!arriving && on)}>
     {splitCode(shown).map((p, i) => (typeof p === "string" ? <Markdown key={i} text={p} /> : <CodeBlock key={i} code={p.code} mark={p.mark} />))}
   </div>;
 }
@@ -77,7 +78,7 @@ function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; in
   useEffect(() => {
     const el = box.current!;
     if (whole) return;
-    const ro = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + 4));
+    const ro = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + parseFloat(getComputedStyle(el).lineHeight) / 2));
     ro.observe(el);
     return () => ro.disconnect();
   }, [whole]);
@@ -110,6 +111,9 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
   const failed = entry.error || entry.note || (entry.stopped && !entry.text);
   const toChange = old && last && !last.streaming && last.changing === undefined ? last : undefined;
 
+  const linkable = useMemo(() => (old || beside ? [] : visuals.flatMap((item) => { const spec = item.streaming ? null : specOf(item); return spec ? [{ id: item.id, spec }] : []; })), [visuals, old, beside]);
+  const pointed = useSaid(linkable);
+
   async function copy() {
     try { await navigator.clipboard.writeText(entry.text.replace(/\*\*/g, "")); setCopied("Copied"); }
     catch (e) { setCopied(`Couldn't copy: ${(e as Error).message}`); }
@@ -118,11 +122,11 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
 
   const figure = (item: Item, scale: number[] | null = null) => (
     <div key={item.id} data-stay={`figure-${item.id}`} className="figure-box" inert={!!big && big !== item.id}>
-      <Figure item={item} scale={scale} said={said} picked={pickedIn === item.id ? picked : undefined} linked={pickedIn === item.id ? undefined : linked}
+      <Figure item={item} scale={scale} said={said} picked={pickedIn === item.id ? picked : undefined} linked={pickedIn === item.id ? undefined : pointed.said?.item === item.id ? [pointed.said.part] : linked}
         pickBar={pickedIn === item.id ? pickBar : undefined} onBig={(on) => act.big(item.id, on)}
         onPick={act.toggler(item.id)} onEditing={(on) => act.editing(item.id, on)} onChange={(c) => act.change(item.id, c)}
         onStep={(at) => act.step(item.id, at)} onEdited={(spec) => act.edited(item, spec)}
-        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout}
+        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout} onSettings={act.settings}
         onCompare={canCompare ? () => act.compare(item.id) : undefined} onCompareBefore={item.at ? () => act.compare(item.id, true) : undefined} />
     </div>
   );
@@ -152,7 +156,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
       <div className="reply">
         {parts.map((p, i) => (typeof p !== "string"
           ? (beside?.to === p.id && !p.streaming ? pair(p, beside) : figure(p))
-          : <Words key={`words-${nth(i)}`} text={p} arriving={entry.pending && i === parts.length - 1} stay={`words-${entry.order}-${nth(i)}`} inert={!!big} />))}
+          : <Words key={`words-${nth(i)}`} text={p} arriving={entry.pending && i === parts.length - 1} stay={`words-${entry.order}-${nth(i)}`} inert={!!big} on={pointed.on} />))}
         {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={entry.status} />}
         {moved.map((it, i) => (
           <p key={it.id} data-stay={`away-${entry.order}-${it.id}`} className="quiet small away">{kindOf(it)}{titleOf(it) && <>, <span lang={langOf(titleOf(it)!)}>{titleOf(it)}</span></>}.{" "}

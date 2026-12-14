@@ -27,8 +27,9 @@ GUIDES: dict[str, str] = {
     "map": ("Markers: well known places, or coordinates you were given. note is one short line about the place, or null. "
             "For directions or a way between places, fill route with the stops in order, each as a full name with its city and country "
             "(\"Howrah Station, Howrah, India\"), and leave markers empty: the app finds the real road. Never draw a road with lines. "
+            "A flight or a voyage never goes in route: give markers and lines, with only the places it stops at as points, since the app bends the line itself. "
             "lines are for anything else that joins places: look flight for flights, dashed for borders or plans, solid for rivers and railways. "
-            "areas: center and radius_km for a circle, or points for another shape. Use null for what you don't need."),
+            "areas: center and radius_km for a circle, or points for another shape. At most 40 points in a line or shape. Use null for what you don't need."),
     "timeline": ("start and end: a year (\"1947\"), \"1969-07\", \"1969-07-20\" or \"1969-07-20 20:17\". Years before the common era are negative: \"-44\" is 44 BCE, "
                  "\"-66000000\" is 66 million years ago. end only for something that lasted, otherwise null, and \"present\" when it still goes on. Write \"c. 1500\" when the year isn't certain. lane only to set things side by side, such as two countries, "
                  "otherwise null. Labels under 40 letters; note is one short sentence. At most 25 events."),

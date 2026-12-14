@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { seat, shortName } from "../src/components/map-land.ts";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
@@ -183,4 +184,14 @@ test("arc segment distance, ground vs flight, opposite arcs, and country aliases
   assert.equal(findCountry({ code: "", name: "DR Congo" })?.id, "COD");
   assert.equal(findCountry({ code: "", name: "Türkiye" })?.id, "TUR");
   assert.equal(findCountry({ code: "", name: "UK" })?.id, "GBR");
+});
+
+test("labels on a map stay inside it, and off each other and the pins", () => {
+  const size = { x: 400, y: 300 };
+  const pins = [{ x: 20, y: 150, w: 120, h: 30 }, { x: 385, y: 60, w: 120, h: 30 }, { x: 200, y: 8, w: 100, h: 30 }, { x: 200, y: 60, w: 100, h: 30 }];
+  const boxes = seat(size, pins).map((s) => s.box);
+  for (const b of boxes) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= size.x && b.y + b.h <= size.y, JSON.stringify(b));
+  for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+  assert.equal(shortName("Daniel K. Inouye International Airport, Honolulu, Hawaii"), "Daniel K. Inouye International Airport");
+  assert.equal(shortName("Kolkata, India"), "Kolkata, India");
 });

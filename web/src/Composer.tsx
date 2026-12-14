@@ -125,7 +125,7 @@ export function Composer({ agent, text, onText, onSend, onStop, onSettings, work
             <button type="button" className={dictating ? "round round-live" : "round round-plain"} onClick={dictate} aria-pressed={dictating}
               aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
           )}
-          {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation">Talk</button>}
+          {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation"><Icon name="talk" size={18} />Talk</button>}
           {busy && !filled
             ? <button type="button" className="round round-solid" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>
             : <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}

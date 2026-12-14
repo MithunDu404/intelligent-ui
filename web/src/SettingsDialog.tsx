@@ -104,6 +104,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
     finally { setSaving(false); }
   }
 
+  const keys = state && <Keys state={state} onState={(s) => { setState(s); onSaved(); }} />;
   return (
     <dialog {...dialog} className="settings" aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); close(); }}>
       <div className="settings-inner">
@@ -128,7 +129,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
               <div className="notice notice-warn" role="status"><Icon name="alert" />
                 <span>You can look, but only the computer running the server can change keys and models, since they spend your credit.</span></div>
             )}
-            <Keys state={state} onState={(s) => { setState(s); onSaved(); }} />
+            {!state.keys.openrouter.source && keys}
             <section className="settings-section"><h3>Models</h3><Demo state={state} /></section>
 
             <div className="switch settings-tabs" role="tablist" aria-label="Which part of the app" onKeyDown={moveTab}>
@@ -149,7 +150,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
                   onChange={(c) => { setMessage(null); setDraft({ ...draft, [r]: c }); }} />
               </div>
             ))}
-
+            {state.keys.openrouter.source && keys}
           </>}
         <Shortcuts />
 
@@ -249,6 +250,7 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
           {selected && <span className="price">{formatPrice(selected.price_in)} in, {formatPrice(selected.price_out)} out <span className="muted">per 1M tokens</span></span>}
         </div>
         {unsupported && <p className="warn-text small"><Icon name="alert" size={14} /> OpenRouter doesn't list {info.needsText} for this model, which this part of the app needs.</p>}
+        {/(:|\/)free$/.test(choice.model) && <p className="warn-text small"><Icon name="alert" size={14} /> Free models often stop halfway or get bigger visuals wrong. Claude Haiku below costs very little and rarely does.</p>}
         {unknown && <p className="warn-text small"><Icon name="alert" size={14} /> This id isn't in OpenRouter's list right now. Check the spelling.</p>}
       </section>
 

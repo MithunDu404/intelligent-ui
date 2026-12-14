@@ -4,6 +4,7 @@ import { CURVE, after, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
 import { uniqueNames } from "../spec-text.ts";
 import type { MapView as Spec } from "../visual-spec.gen.ts";
+import { DETAIL, drawLand, setLabels, shortName } from "./map-land.ts";
 import { distance, flight, minutes, onward, together, type Spot } from "./map-text.ts";
 
 type Leaflet = typeof import("leaflet");
@@ -18,10 +19,10 @@ const text = (words: string, more?: string | null) => {
   return el;
 };
 
-/** Leaflet with OpenStreetMap tiles. Everything comes from the spec; names are set as text, never HTML. */
+/** Leaflet: our own countries from far away, OpenStreetMap's streets from near. Everything comes from the spec; names are set as text, never HTML. */
 export default function MapView({ spec, streaming }: { spec: Spec; streaming: boolean }) {
   const el = useRef<HTMLDivElement>(null);
-  const [made, setMade] = useState<{ L: Leaflet; map: LeafletMap; shapes: LayerGroup; pins: LayerGroup } | null>(null);
+  const [made, setMade] = useState<{ L: Leaflet; map: LeafletMap; shapes: LayerGroup; pins: LayerGroup; countries: LayerGroup } | null>(null);
   const [noTiles, setNoTiles] = useState(false);
   const [failed, setFailed] = useState<Error | null>(null);
   if (failed) throw failed;
@@ -41,15 +42,22 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
       const L = (await import("leaflet")).default as unknown as Leaflet;
       if (!live || !el.current) return;
       // The page scrolls, not the map: on a touch screen it takes two fingers, with a mouse the buttons zoom.
-      map = L.map(el.current, { scrollWheelZoom: false, dragging: !matchMedia("(pointer: coarse)").matches }).setView([20, 0], 2);
+      map = L.map(el.current, { scrollWheelZoom: false, dragging: !matchMedia("(pointer: coarse)").matches, minZoom: 1, zoomSnap: 0.25 }).setView([20, 0], 2);
       map.attributionControl.setPrefix(false);
+      drawLand(L, map);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        minZoom: DETAIL, maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).on("tileerror", () => setNoTiles(!loaded)).on("tileload", () => { loaded = true; setNoTiles(false); }).addTo(map);
       ro.observe(el.current);
-      setMade({ L, map, shapes: L.layerGroup().addTo(map), pins: L.layerGroup().addTo(map) });
+      setMade({ L, map, shapes: L.layerGroup().addTo(map), pins: L.layerGroup().addTo(map), countries: L.layerGroup().addTo(map) });
     })().catch((e: Error) => { if (live) setFailed(e); });
-    return () => { live = false; ro.disconnect(); map?.remove(); setMade(null); };
+    return () => {
+      live = false;
+      ro.disconnect();
+      if (map) (map as unknown as { _animatingZoom: boolean })._animatingZoom = false;   // or Leaflet ends the zoom on a map that is gone
+      map?.remove();
+      setMade(null);
+    };
   }, []);
 
   const { found, route, markers } = spec;
@@ -96,12 +104,13 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
     halts.current = stops.map((s) => {
       bounds.extend([s.lat, seat(s.lon)]);
       return L.circleMarker([s.lat, seat(s.lon)], { radius: 7, weight: 3, className: "map-stop" })
-        .bindTooltip(text(s.name.split(",")[0]), { permanent: stops.length <= MAX_NAMED, direction: "top", offset: [0, -7] }).addTo(shapes);
+        .bindTooltip(text(s.name.split(",")[0]), { permanent: stops.length <= MAX_NAMED, direction: "top", offset: [0, -12], opacity: 1 }).addTo(shapes);
     });
     drawn.current = markers.map((m, i) => {
       bounds.extend([m.lat, seat(m.lon)]);
       return L.circleMarker([m.lat, seat(m.lon)], { radius: 8, weight: 2.5, className: "pin" })
-        .bindTooltip(text(m.name, m.note), { permanent: markers.length <= MAX_NAMED, direction: "top", offset: [0, -8] }).on("click", () => press.current?.(names[i])).addTo(pins);
+        .bindTooltip(text(shortName(m.name), m.note), { permanent: markers.length <= MAX_NAMED, direction: "top", offset: [0, -12], opacity: 1, className: markers.length > 1 ? "label-short" : "" })
+        .on("click", () => press.current?.(names[i])).on("mouseover mouseout", (e) => { e.target.getTooltip().getElement()?.classList.toggle("label-open", e.type === "mouseover"); }).addTo(pins);
     });
     for (const [i, name] of fresh.entries()) {
       const pin = drawn.current[names.indexOf(name)].getElement() as SVGElement;
@@ -111,7 +120,10 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
     // It moves only when something would be out of sight, or when something was taken away.
     const grown = was.length > 0 && was.every((n) => all.includes(n));
     const drawing = road.length > 0 && !!live && !was.includes("the road") && !still();
-    if (bounds.isValid() && !(grown && map.getBounds().contains(bounds))) map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: was.length > 0 && !drawing && !still() });
+    if (bounds.isValid() && !(grown && map.getBounds().contains(bounds))) {
+      const zoom = map.getBoundsZoom(bounds, false, L.point(112, 112));
+      map.fitBounds(bounds, { padding: [56, 56], maxZoom: zoom < DETAIL ? zoom : Math.min(14, Math.floor(zoom)), animate: was.length > 0 && !drawing && !still() });   // streets are only sharp at whole steps
+    }
     if (drawing) {
       const path = el.current!.querySelector<SVGPathElement>(".map-road")!;
       const length = path.getTotalLength();
@@ -119,11 +131,22 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
     }
   }, [made, contents]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!made) return;
+    const place = () => {
+      made.map.options.zoomSnap = made.map.getZoom() < DETAIL - 1 ? 0.25 : 1;
+      setLabels(made.L, made.map, [...drawn.current, ...halts.current], made.countries);
+    };
+    place();
+    made.map.on("moveend resize", place);
+    return () => { made.map.off("moveend resize", place); };
+  }, [made, contents]);
+  useEffect(() => {
     const on = picked.length ? picked : marked;
     drawn.current.forEach((pin, i) => {
       const name = names[i];
       pin.getElement()?.classList.toggle("pin-quiet", on.length > 0 && !on.includes(name));
       pin.getElement()?.classList.toggle("pin-on", picked.includes(name));
+      pin.getTooltip()?.getElement()?.classList.toggle("label-on", picked.includes(name));
     });
   }, [made, contents, picked, marked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -138,9 +161,8 @@ export default function MapView({ spec, streaming }: { spec: Spec; streaming: bo
   return (
     <div className="map" role="group" aria-label={spec.title}>
       <div ref={el} className="map-canvas" role="group" aria-label="Map" />
-      {noTiles && <p className="quiet small" role="status">The map's background couldn't load. The places are still in the right spots.</p>}
+      {noTiles && <p className="quiet small" role="status">The streets couldn't load. The places are still in the right spots.</p>}
       {route && !found && streaming && <p className="quiet small" role="status">Finding the way…</p>}
-      {route && !found && !streaming && <p className="problem" role="status">The way was never looked up. Draw it again to find it.</p>}
       {route && found?.problem && <p className="problem" role="status">The way couldn't be found: {found.problem}.</p>}
       {route && found && found.km !== null && found.minutes !== null && (
         <p className="map-way"><b>{distance(found.km, navigator.language)}, about {minutes(found.minutes)} {HOW[route.mode]}</b> <span className="quiet small">without traffic</span></p>

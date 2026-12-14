@@ -161,7 +161,7 @@ test("names beside a picture never touch, and the AI is not sent the drawing", (
   }
   const dots = spread([[5, 5], [5, 5], [6, 5]], 20);
   assert.ok(far(dots[0], dots[1]) > 15);
-  assert.match(decodeURIComponent(inTheme('<rect fill="var(--mark)" stroke="var(--nothing, red)"/>', CHART_COLORS.light)), /fill="#0e8f93" stroke="#101e24"/);
+  assert.match(decodeURIComponent(inTheme('<rect fill="var(--mark)" stroke="var(--nothing, red)"/>', CHART_COLORS.light)), /fill="#005ed4" stroke="#1b1d1b"/);
   const told = screenContext([{ id: "v1", component: "animation", prompt: "a ball", spec: scene, streaming: false } as never]);
   assert.ok(told.includes("Ball") && !told.includes("<circle"));
 });

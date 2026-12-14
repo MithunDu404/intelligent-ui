@@ -38,6 +38,7 @@ from app.router import route
     ("something vague", "table", "table"),
     ("Magellan's voyage around the world", "auto", "globe"),
     ("flights from London to Tokyo, New York and Sydney", "auto", "globe"),
+    ("Flight path: Tokyo → Honolulu → San Francisco", "map", "globe"),
     ("structure of caffeine", "auto", "molecule"),
     ("show the DNA double helix", "auto", "molecule"),
     ("the structure of the company", "auto", None),

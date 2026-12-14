@@ -89,7 +89,7 @@ test("numbers the user never gave are found, whatever the model claims", () => {
   assert.deepEqual([made.total, ...made.missing], [3, "1,1"]);
   assert.deepEqual([...checkNumbers(table, numbersIn("Basic 299 with 2 GB, Plus 449, Max 699"))!.missing], ["1,1"]);
   assert.equal(checkNumbers({ component: "math", latex: "2" }, said), null);
-  assert.equal(sourceText("user", made), "1 of 3 numbers didn't come from you");
+  assert.equal(sourceText("user", made), "The AI filled in 1 of the 3 numbers");
   assert.equal(sourceText("user", { total: 3, missing: new Set(), worked: 0 }), "All 3 numbers came from you");
   assert.equal(sourceText("user", { total: 4, missing: new Set(), worked: 1 }), "3 numbers came from you, and 1 is worked out from them");
   assert.match(sourceText("memory", made), /AI's memory, not checked/);

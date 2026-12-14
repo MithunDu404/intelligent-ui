@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { langOf, type Entry, type Item } from "./entries.ts";
-import { Icon } from "./icons.tsx";
+import { Icon, Kind } from "./icons.tsx";
 import { searcher } from "./search.ts";
 
 const SEARCH_FROM = 7;
@@ -39,6 +39,8 @@ export function Chats({ entries, items, owner, open, answering, onNew, onOpen, o
   const matches = query.trim() ? searcher(query, items, owner) : null;
   const found = matches ? all.map((c) => ({ ...c, hit: c.entries.filter(matches).at(-1) })).filter((c) => c.hit) : all.map((c) => ({ ...c, hit: undefined }));
   const days = [...new Set(found.map((c) => dayOf(c.used)))];
+  const drew = new Map<number, string>();   // what each chat drew last
+  for (const it of items) { const home = owner(it); if (home && !it.removed && it.component) drew.set(home.talk, it.component); }
 
   return (
     <div className="chats">
@@ -59,6 +61,7 @@ export function Chats({ entries, items, owner, open, answering, onNew, onOpen, o
               {found.filter((c) => dayOf(c.used) === day).map(({ talk, entries: [first], hit }) => (
                 <li key={talk} data-stay={`chat-${talk}`}>
                   <button type="button" className="chat-pick" aria-current={talk === open ? "page" : undefined} title={first.question.slice(0, 200)} onClick={() => onOpen(talk, hit?.order)}>
+                    <Kind of={drew.get(talk)} />
                     <span className="chat-name" lang={langOf(first.question)}>{first.question}</span>
                     {hit && hit !== first && <span className="chat-more" lang={langOf(hit.question)}>{hit.question}</span>}
                     {talk === answering && <span className="chat-more">Answering</span>}

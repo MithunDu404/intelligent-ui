@@ -33,8 +33,8 @@ export function sourceText(origin: Origin, checked: Checked | null, typed = fals
   const { total, missing: { size }, worked } = checked;
   if (!size && worked) return `${total - worked} numbers came from you, and ${worked} ${worked === 1 ? "is" : "are"} worked out from them`;
   if (!size) return total === 1 ? "The number came from you" : `All ${total} numbers came from you`;
-  if (size === total) return total === 1 ? "The number didn't come from you. Check it" : `None of the ${total} numbers came from you. Check them`;
-  return `${size} of ${total} numbers didn't come from you`;
+  if (size === total) return total === 1 ? "The AI filled in the number. Check it" : `The AI filled in all ${total} numbers. Check them`;
+  return `The AI filled in ${size} of the ${total} numbers`;
 }
 
 /** Photos, videos and recordings are found by name, so nobody has looked whether they fit. */
@@ -65,6 +65,7 @@ export interface FigureActions {
   onStopCompare?: () => void;
   /** Leaves full screen for the text box. */
   onAsk?: () => void;
+  onSettings?: () => void;
   /** What can be done with the picked parts, for full screen, where the rest of the page is hidden. */
   pickBar?: ReactNode;
   /** Parts picked in the visual next to this one. */
@@ -72,7 +73,7 @@ export interface FigureActions {
 }
 
 /** The frame every visual sits in: its title, the visual, where it came from and what can be done with it. */
-export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, onBig, onPick, onStep, onEdited, onEditing, onChange, onCompare, onCompareBefore, onStopCompare, onAsk, pickBar, linked }: FigureActions & {
+export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, onBig, onPick, onStep, onEdited, onEditing, onChange, onCompare, onCompareBefore, onStopCompare, onAsk, onSettings, pickBar, linked }: FigureActions & {
   item: Item; picked?: string[]; said?: Set<number>; scale?: number[] | null;
 }) {
   const titleId = `figure-${item.id}`;
@@ -120,7 +121,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const chart = spec && isChart(spec) ? spec : null;
   const other = useMemo(() => (chart && !item.streaming ? otherChart(chart) : null), [chart, item.streaming]);
   const complete = !!spec || (item.component === "widget" && typeof (item.spec as { html?: unknown } | undefined)?.html === "string");
-  const broken = item.failed ?? (item.streaming ? "" : unshown || (item.stale || !complete ? "part of it didn't arrive" : ""));
+  const broken = item.failed ?? (item.streaming ? "" : unshown || (item.stale || !complete ? "part of it didn't arrive" : spec?.component === "map" && spec.route && !spec.found ? "the way was never looked up" : ""));
   const usable = !item.streaming && complete && !unshown;
   const formOf = (v: View) => (v === "table" && chart ? chartAsTable(chart) : v === "other" && other ? other : item.spec) as AnySpec;
   const shown = useMemo(() => formOf(view), [view, chart, other, item.spec]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -235,9 +236,9 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
           : item.changing !== undefined ? <span role="status">Changing it. This version stays until the new one is ready</span>
           : broken ? (
             <span className="problem">{broken === "Stopped" ? "Stopped early. " : `This didn't work: ${broken}. `}
-              <button type="button" className="link" onClick={onRedraw}>Draw again</button></span>
+              <button type="button" className="link" onClick={onRedraw}>Draw again</button>{onSettings && /Settings/.test(broken) && <> <button type="button" className="link" onClick={onSettings}>Open Settings</button></>}</span>
           ) : (
-            <span>{marking ? (chart && view !== "table" ? "The outlined ones didn't come from you" : "The dotted ones didn't come from you") : source}{someMissing && <>.{" "}
+            <span>{marking ? (chart && view !== "table" ? "The AI filled in the outlined ones" : "The AI filled in the dotted ones") : source}{someMissing && <>.{" "}
               <button type="button" className="link" aria-pressed={marking} onClick={() => setDoubting(!marking)}>{marking ? "Done" : "Show them"}</button></>}</span>
           )}
         <span className="figure-actions">

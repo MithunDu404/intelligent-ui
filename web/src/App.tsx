@@ -12,7 +12,7 @@ import { Composer } from "./Composer.tsx";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
 import { entriesFrom, langOf, outdated, ownerOf, placesOf, showVersion, touch, withVersion, without, type Entry, type Item } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
-import { Icon } from "./icons.tsx";
+import { Icon, Kind } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
 import { glide, leave, notice, travel, type Places } from "./motion.ts";
 import { getReady } from "./registry.tsx";
@@ -33,11 +33,12 @@ import { useNarrow, useSettled } from "./use-settled.ts";
 import { validateSpec } from "./validate.ts";
 
 /** One for each way of answering. Without the AI, only the ones with a `kind` work. */
-const EXAMPLES: { text: string; kind?: KindHint }[] = [
-  { text: "Why is the sky blue?" },
-  { text: "Show monthly signups: Jul 120, Aug 180, Sep 240, Oct 310, Nov 390. What stands out?", kind: "bar_chart" },
-  { text: "Compare three phone plans: Basic ₹299 with 2 GB a day, Plus ₹449 with 3 GB, Max ₹699 with no limit", kind: "table" },
+const EXAMPLES: { text: string; kind: KindHint }[] = [
+  { text: "Show a flight from Delhi to Tokyo on the globe", kind: "globe" },
+  { text: "What stands out? Signups: Jul 120, Aug 180, Sep 240, Oct 310, Nov 390", kind: "bar_chart" },
   { text: "लोन की EMI निकालने का कैलकुलेटर बनाओ", kind: "widget" },
+  { text: "What does a caffeine molecule look like?", kind: "molecule" },
+  { text: "Play Twinkle Twinkle and show me the notes", kind: "score" },
 ];
 const SHORT_QUESTION = 200;
 const HISTORY_TURNS = 30;
@@ -676,7 +677,6 @@ export function App() {
   const coarse = matchMedia("(pointer: coarse)").matches;
   const hint = !shown.length ? "Ask anything" : picked ? "Ask about it, or say what to change"
     : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} to ask about it` : "Reply";
-  const examples = health?.mode === "demo" ? EXAMPLES.filter((ex) => ex.kind) : EXAMPLES;
 
   const dock = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -749,7 +749,6 @@ export function App() {
                 </>
               : <div data-stay="hello" className="hello">
                   <h1>What do you want to know?</h1>
-                  <p>Ask in English, Hindi or a mix. You get words, and a chart, table, map, diagram or small tool when that says it better.</p>
                 </div>}
           </main>
 
@@ -767,7 +766,7 @@ export function App() {
           {!shown.length && (
             <div data-stay="examples" className="examples">
               <ul aria-label="Examples">
-                {examples.map((ex) => <li key={ex.text}><button type="button" lang={langOf(ex.text)} onClick={() => void ask(ex.text, { kind: ex.kind })}>{ex.text}</button></li>)}
+                {EXAMPLES.map(({ text, kind }) => <li key={text}><button type="button" lang={langOf(text)} onClick={() => void ask(text, { kind })}><Kind of={kind} />{text}</button></li>)}
               </ul>
               <p className="quiet small">When you talk or dictate, your voice goes to Deepgram to be written down.<span className="wide-only"> Press ? for shortcuts.</span></p>
             </div>

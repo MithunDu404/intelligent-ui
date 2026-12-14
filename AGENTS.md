@@ -32,6 +32,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - The kit forgets a chat that is reopened or edited. `systemFor` tells the model what was said before.
 - Agent tools run between React renders, so read and change visuals through `itemsNow`/`setItems` in `App.tsx`, never the `items` state.
 - History lives in the browser: one `localStorage` key per conversation (`iui-talk-<time>`). Saved answers get orders below zero, new ones start at 1 (`web/src/saved.ts`). Anything on an entry or visual that points at a question's order must be shifted in `renumber`.
+- Colours and type: `docs/look.md`. Inside a visual `--page` is its sheet; `theme.ts` repeats the colours for the drawing libraries, so change both.
 - Motion (`web/src/motion.ts`): anything marked `data-stay="key"` travels from its old place to its new one when the `when` string in `App.tsx` changes. New state that moves things on the page must be part of `when`.
 - Bars and lines share `ChartView`. Give every axis option explicitly (also `null`), because updates are merged into the last one.
 - A part of a visual is known by its name from `partsOf`, not its label: two rows called Delhi are "Delhi (1)" and "Delhi (2)".

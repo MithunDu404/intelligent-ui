@@ -417,6 +417,6 @@ test("motion.ts caps kept cache and notifies onStill; sandbox-doc.ts aligns --qu
   stop();
 
   const doc = buildSrcDoc("<p>hi</p>", "dark");
-  assert.match(doc, /--quiet:#92a8b2/);
-  assert.match(doc, /--page:#0b1317/);
+  assert.match(doc, /--quiet:#a1a59f/);
+  assert.match(doc, /--page:#1a1b1a/);
 });

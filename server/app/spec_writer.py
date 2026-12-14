@@ -367,7 +367,8 @@ class OpenRouterSpecWriter:
             if choice.delta and choice.delta.content:
                 yield choice.delta.content
             if choice.finish_reason == "length":
-                raise RuntimeError("the visual was cut off at the model's length limit")
+                raise RuntimeError("the AI model stopped before the end"
+                                   + (". Free models often do; a better one can be chosen in Settings" if "free" in self.model else ""))
             if choice.finish_reason == "content_filter":
                 raise RuntimeError("the model declined to write this visual")
 

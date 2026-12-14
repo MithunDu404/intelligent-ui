@@ -15,7 +15,7 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("treemap", re.compile(r"\b(tree ?map)\b", re.I), "treemap"),
     ("box",   re.compile(r"\b(box ?plot|quartiles?|spread of)\b", re.I), "box_plot"),
     ("candle", re.compile(r"\b(candle ?sticks?|ohlc)\b", re.I), "candlestick"),
-    ("globe", re.compile(r"\b(globe|world map|around the world|across (the )?continents|(flights?|flying) from .+ to)\b", re.I), "globe"),
+    ("globe", re.compile(r"\b(globe|world map|around the world|across (the )?continents|(flights?|flying) (path|route|map|from .+ to)|air route)\b", re.I), "globe"),
     ("score", re.compile(r"\b(sheet music|(musical|staff) notation|music(al)? score|on (a|the) sta(ff|ve)|time signature|key signature|(melody|tune) (of|to|for) \S+|how (does|do) .{2,40} go (on|in) (the )?(piano|notes|music)"
               r"|[a-g]( |-)?(sharp|flat)? (major|minor) (scale|arpeggio)|chord progression)\b", re.I), "score"),
     ("molecule", re.compile(r"\b(molecul\w+|(chemical|protein|molecular|skeletal) (structure|formula)|(3 ?-?d|three.dimension\w*) structure of (?!(a|an|the|my|our)\b)\w+|structure of \w+(ine|ol|ide|ene|ane|yne|ose|globin|sulin)\b|pdb|double helix)\b", re.I), "molecule"),

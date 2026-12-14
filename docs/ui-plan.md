@@ -1,5 +1,7 @@
 # UI plan
 
+> Colours, type and the start page are now set in [look.md](look.md).
+
 > The page is now a scrolling chat: [chat-plan.md](chat-plan.md) replaces what is said here about one answer at a time,
 > the headline question and History. Colours, type and charts still hold.
 

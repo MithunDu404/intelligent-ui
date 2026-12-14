@@ -10,7 +10,7 @@ import { mix } from "./charts/drawing.ts";
 
 const look = (c: ChartColors) => ({
   fontFamily: FONT, fontSize: "16px",
-  background: c.page, mainBkg: c.surface, textColor: c.text, titleColor: c.text, lineColor: c.muted,
+  background: c.page, mainBkg: mix(c.page, c.palette[0], 0.09), textColor: c.text, titleColor: c.text, lineColor: c.muted,
   quadrant1Fill: mix(c.page, c.palette[0], 0.2), quadrant2Fill: mix(c.page, c.palette[0], 0.08), quadrant3Fill: c.page, quadrant4Fill: mix(c.page, c.palette[0], 0.08),
   quadrantPointFill: c.palette[0], quadrantPointTextFill: c.text, quadrantTitleFill: c.text, quadrantXAxisTextFill: c.muted, quadrantYAxisTextFill: c.muted, quadrantInternalBorderStrokeFill: c.border, quadrantExternalBorderStrokeFill: c.border,
   ...Object.fromEntries([1, 2, 3, 4].map((i) => [`quadrant${i}TextFill`, c.muted])),
