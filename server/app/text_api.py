@@ -134,5 +134,5 @@ async def visualize(req: VisualizeRequest):
 async def health():
     warm_up()
     if not llm_available():
-        return {"ok": True, "mode": "demo", "model": None}
-    return {"ok": True, "mode": "openrouter", "model": model_settings.resolve("visuals")["model"]}
+        return {"ok": True, "mode": "demo", "model": None, "charts": "visuals"}
+    return {"ok": True, "mode": "openrouter", "model": model_settings.resolve("visuals")["model"], "charts": model_settings.charts_by()}

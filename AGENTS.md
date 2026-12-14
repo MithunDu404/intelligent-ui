@@ -15,7 +15,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - What the schema can't say about a finished visual (a list that must not be empty, a place on the earth, numbers that can't be drawn) goes in `server/schemas/check.py`, in step with `problemOf`; the model is asked once more with that reason.
 - Throw `CannotDraw` (with words for the user) when numbers can't be drawn that way. Never draw something wrong.
 - A visual the app lays out itself draws into an `<svg className="picture">`; saving as an image looks for that class. A colour key beside it is found by its class in `keyOf` (`save-image.ts`).
-- A kind made of rows is drawn from what the agent writes in `show_visual` (`web/src/rows.ts`), without the visual writer. A new one needs its columns in `COLUMNS` and words for the model in `ROW_GUIDE`.
+- A kind made of rows is drawn from what the agent writes in `show_visual` (`web/src/rows.ts`), without the visual writer, unless `charts` in Settings is `visuals`. A new one needs its columns in `COLUMNS` and words for the model in `ROW_GUIDE`.
 - The page checks visuals with `web/src/fits.ts`, our own small reading of the schema; `test/fits.test.ts` holds it against Ajv. It and `VisualStore` rely on specs never being changed in place.
 - Every word of an answer renders `App`. What the sidebar and earlier replies get must stay the same object when nothing in it changed (`useSame`, `useSettled`, `merged`). The typed text is in `Draft`, not in state.
 - The model never writes the address of a file. It writes search words; `server/app/media.py` finds the file and the page opens it through `/api/media` (`ours()` in `Credit.tsx`).

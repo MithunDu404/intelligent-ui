@@ -155,8 +155,10 @@ For a single-server setup, run `npm run build` in `web/`; the FastAPI app then s
 
 Open **Settings** at the top right. There are two choices, one for each part of the app:
 
-- **Visuals:** the model that writes every chart, table, diagram, map, formula and widget.
-- **Conversation:** the model you type and talk to, which decides when to show a visual.
+- **Visuals:** the model that makes diagrams, drawings, maps, 3D, formulas, widgets and anything from a file.
+- **Conversation:** the model you type and talk to, which decides when to show a visual. It also makes charts, tables and timelines, which is fastest.
+
+To have the visuals model make those too, change **Who makes charts, tables and timelines**, just above them.
 
 For each one you see what it uses now and where that came from, our picks with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering.
 
@@ -254,7 +256,7 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 
 ## Speed
 
-- **One model where one is enough.** For charts, tables and timelines the agent writes the rows itself, and the page draws them as they arrive (`web/src/rows.ts`, `sketches.ts`). Only other visuals, and any made from a file, wait for the visual writer. So the model for the **conversation** decides how fast a chart is, and the one for **visuals** how fast a drawing, map or widget is. Free models can take 10 to 25 seconds.
+- **One model where one is enough.** For charts, tables and timelines the agent writes the rows itself (unless Settings gives them to the visuals model), and the page draws them as they arrive (`web/src/rows.ts`, `sketches.ts`). Only other visuals, and any made from a file, wait for the visual writer. So the model for the **conversation** decides how fast a chart is, and the one for **visuals** how fast a drawing, map or widget is. Free models can take 10 to 25 seconds.
 - **Warm connections.** The server connects to OpenRouter when the page opens or you start typing, and keeps the connection for five minutes.
 - **Less to send.** Claude keeps the instructions and tools between questions (prompt caching), which makes follow-up questions several times cheaper. `npm run build` packs every file, and the browser keeps them.
 - **Less to draw.** Typing redraws only the text box, charts out of sight wait until the page is idle, and a save writes only the chat that changed.

@@ -379,7 +379,7 @@ export function App() {
       return `${told}\n` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
     },
     tools: [
-      showVisualTool((req, replaces, made) => (replaces ? redrawAs(req, askedNow(), replaces, made) : place(req, askedNow(), made))),
+      showVisualTool((req, replaces, made) => (replaces ? redrawAs(req, askedNow(), replaces, made) : place(req, askedNow(), made)), health?.charts !== "visuals"),
       changeVisualTool((id, kind, names, title) => changeItem(id, kind, names, title, askedNow())),
       askUserTool((choices) => { const order = askedNow(); setExtras((prev) => ({ ...prev, [order]: { ...prev[order], choices } })); }, () => agentNow.current!.on),
       ...(app ? own : channelTools(connectors, desk, askedNow, () => fileAt(Infinity))),

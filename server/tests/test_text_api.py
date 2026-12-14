@@ -76,7 +76,7 @@ def test_http_endpoint_in_demo_mode(monkeypatch):
     monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
     from app.main import app
     c = TestClient(app)
-    assert c.get("/api/health").json() == {"ok": True, "mode": "demo", "model": None}
+    assert c.get("/api/health").json() == {"ok": True, "mode": "demo", "model": None, "charts": "visuals"}
     r = c.post("/api/visualize", json={"text": "how the login flow works", "kind_hint": "auto"})
     assert r.headers["content-type"].startswith("text/event-stream")
     assert '"component":"diagram"' in r.text and '"type":"done"' in r.text
@@ -90,7 +90,7 @@ def test_health_names_the_openrouter_model(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     monkeypatch.setenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")
     body = TestClient(app).get("/api/health").json()
-    assert body == {"ok": True, "mode": "openrouter", "model": "google/gemini-2.5-flash"}
+    assert body == {"ok": True, "mode": "openrouter", "model": "google/gemini-2.5-flash", "charts": "voice"}
 
 
 @pytest.mark.asyncio

@@ -16,6 +16,8 @@ export interface SettingsState {
   mode: "openrouter" | "demo";
   keys: Record<KeyName, KeyState>;
   roles: Record<Role, RoleState>;
+  /** Whose model makes charts, tables and timelines. */
+  charts: Role;
   recommended: Pick[];
   default_model: string;
   editable: boolean;
@@ -30,10 +32,15 @@ export interface ModelInfo {
 export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
 
 export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
-  visuals: { title: "Visuals", does: "Writes every chart, table, diagram, map, formula and widget, for typed and spoken questions.",
+  visuals: { title: "Visuals", does: "Makes the visuals: diagrams, drawings, maps, 3D, formulas, widgets, and anything from a file.",
     needs: "structured", needsText: "structured outputs" },
   voice: { title: "Conversation", does: "The model you type and talk to. It answers you and decides when to show a visual.",
     needs: "tools", needsText: "tool calling" },
+};
+
+export const CHARTS_TEXT: Record<Role, { label: string; does: string }> = {
+  voice: { label: "Conversation model", does: "Fastest: it makes them along with its answer. The visuals model makes everything else, and steps in when a chart doesn't come out right." },
+  visuals: { label: "Visuals model", does: "It makes every visual. Slower, since it starts only after the conversation model has asked for one." },
 };
 
 export const SOURCE_TEXT: Record<Source, string> = {
@@ -97,7 +104,7 @@ export async function json<T>(r: Response): Promise<T> {
 export const getSettings = (f: typeof fetch = fetch) => f("/api/settings").then((r) => json<SettingsState>(r));
 export const getModels = (refresh = false, f: typeof fetch = fetch) =>
   f(`/api/models${refresh ? "?refresh=1" : ""}`).then((r) => json<ModelList>(r));
-export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking }>>, f: typeof fetch = fetch) =>
+export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking }> & { charts: Role }>, f: typeof fetch = fetch) =>
   f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => json<SettingsState>(r));
 export const saveKey = (name: KeyName, key: string, f: typeof fetch = fetch) =>

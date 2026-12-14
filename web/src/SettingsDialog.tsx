@@ -7,13 +7,13 @@ import { KEYS } from "./Shortcuts.tsx";
 import type { ThemePref } from "./theme.ts";
 import { useDialog } from "./use-dialog.ts";
 import {
-  ROLE_TEXT, SOURCE_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatContext, formatPrice,
+  CHARTS_TEXT, ROLE_TEXT, SOURCE_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatContext, formatPrice,
   getModels, getSettings, isModelId, resetSettings, saveSettings,
   type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
 } from "./settings-client.ts";
 
 type Choice = { model: string; thinking: Thinking };
-type Draft = Record<Role, Choice>;
+type Draft = Record<Role, Choice> & { charts: Role };
 const ROLES: Role[] = ["visuals", "voice"];
 const SHOW_MAX = 150;
 const THEMES: [ThemePref, string][] = [["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]];
@@ -21,6 +21,7 @@ const THEMES: [ThemePref, string][] = [["system", "Match my device"], ["light", 
 const fromState = (s: SettingsState): Draft => ({
   visuals: { model: s.roles.visuals.model, thinking: s.roles.visuals.thinking },
   voice: { model: s.roles.voice.model, thinking: s.roles.voice.thinking },
+  charts: s.charts,
 });
 const same = (a: Choice, b: Choice) => a.model === b.model && a.thinking === b.thinking;
 
@@ -62,7 +63,8 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
 
   const saved = state ? fromState(state) : null;
   const changed = !!(draft && saved) && ROLES.filter((r) => !same(draft[r], saved[r]));
-  const dirty = !!changed && changed.length > 0;
+  const chartsMoved = !!(draft && saved) && draft.charts !== saved.charts;
+  const dirty = chartsMoved || !!changed && changed.length > 0;
 
   function leave() {
     onClose();
@@ -86,16 +88,18 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
   }
 
   async function save() {
-    if (!draft || !changed || !changed.length) return;
+    if (!draft || !changed || !dirty) return;
     setSaving(true); setMessage(null);
     try {
       const body: Partial<Draft> = {};
       for (const r of changed) body[r] = draft[r];
+      if (chartsMoved) body.charts = draft.charts;
       const s = await saveSettings(body);
       setState(s); setDraft(fromState(s)); onSaved();
       const parts = changed.map((r) => r === "visuals"
         ? `visuals use ${s.roles.visuals.model} from your next request`
         : `answers use ${s.roles.voice.model} from your next question`);
+      if (chartsMoved) parts.push(`charts come from the ${CHARTS_TEXT[s.charts].label.toLowerCase()}`);
       setMessage({ tone: "ok", text: `Saved. ${cap(parts.join(", and "))}.` });
     } catch (e) {
       setMessage({ tone: "error", text: `Not saved: ${(e as Error).message}` });
@@ -138,6 +142,16 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
                 <span>You can look, but only the computer running the server can change keys and models, since they spend your credit.</span></div>
             )}
             {!state.keys.openrouter.source && keys}
+            <section className="settings-section">
+              <h3 id="charts-h">Who makes charts, tables and timelines</h3>
+              <div className="switch" role="radiogroup" aria-labelledby="charts-h">
+                {(Object.keys(CHARTS_TEXT) as Role[]).map((r) => (
+                  <label key={r}><input type="radio" name="charts" checked={draft.charts === r} disabled={!state.editable || saving}
+                    onChange={() => { setMessage(null); setDraft({ ...draft, charts: r }); }} />{CHARTS_TEXT[r].label}</label>
+                ))}
+              </div>
+              <p className="muted small">{CHARTS_TEXT[draft.charts].does}</p>
+            </section>
             <section className="settings-section"><h3>Models</h3><Demo state={state} />
               {state.problems.map((p) => <div key={p} className="notice notice-warn" role="status"><Icon name="alert" /><span>{p}</span></div>)}</section>
 
@@ -166,7 +180,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
 
         <footer className="settings-foot">
           {asking ? <>
-            <div className="settings-status" role="alert">{asking === "discard" ? "Leave without saving the model change?" : "Forget the models chosen here and use the defaults?"}</div>
+            <div className="settings-status" role="alert">{asking === "discard" ? "Leave without saving the change?" : "Forget the models chosen here and use the defaults?"}</div>
             <button type="button" className="btn btn-sm" autoFocus onClick={() => setAsking(null)}>{asking === "discard" ? "Keep editing" : "Keep them"}</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => { if (asking === "reset") void reset(); else { setDraft(saved); leave(); } }}>
               {asking === "discard" ? "Leave" : "Reset"}</button>
@@ -175,7 +189,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
             {message ? <span className={message.tone === "ok" ? "ok-text" : "danger-text"}>{message.text}</span>
               : dirty ? <span className="muted">Unsaved changes</span> : null}
           </div>
-          {state?.editable && (state.roles.visuals.source === "settings" || state.roles.voice.source === "settings") &&
+          {state?.editable && (state.charts === "visuals" || state.roles.visuals.source === "settings" || state.roles.voice.source === "settings") &&
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsking("reset")} disabled={saving}>Reset to defaults</button>}
           <button type="button" className="btn btn-secondary btn-sm" onClick={close}>{dirty ? "Cancel" : "Close"}</button>
           {state?.editable && (

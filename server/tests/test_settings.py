@@ -77,6 +77,21 @@ def test_settings_api_round_trip(monkeypatch):
     assert c.delete("/api/settings").json()["roles"]["voice"]["source"] == "default"
 
 
+def test_who_makes_charts_is_saved_beside_the_models(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-secret-value")
+    monkeypatch.delenv("INTELLIGENT_UI_DEMO", raising=False)
+    c = local()
+    assert c.get("/api/settings").json()["charts"] == "voice"
+    c.put("/api/settings", json={"voice": {"model": "a/b"}})
+    got = c.put("/api/settings", json={"charts": "visuals"}).json()
+    assert got["charts"] == "visuals" and got["roles"]["voice"]["model"] == "a/b"
+    assert c.get("/api/health").json()["charts"] == "visuals"
+    assert c.put("/api/settings", json={"charts": "nobody"}).status_code == 422
+    ms.settings_path().write_text('{"charts": "nobody", "voice": {"model": "a/b"}}')
+    got = c.get("/api/settings").json()
+    assert got["charts"] == "voice" and got["roles"]["voice"]["model"] == "a/b" and "charts" in got["problems"][0]
+
+
 def test_only_this_computer_can_change_settings(monkeypatch):
     remote = TestClient(app, client=("203.0.113.9", 50000))
     assert remote.get("/api/settings").json()["editable"] is False

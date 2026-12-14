@@ -3,7 +3,10 @@
 Two roles, each with its own model:
 - "visuals": writes the chart, table, diagram, map, math or widget spec, and picks the visual
   when the rules router can't.
-- "voice": the model you talk to on a voice call. It decides when to call `show_visual`.
+- "voice": the model you type and talk to. It decides when to call `show_visual`.
+
+`charts` says which of the two makes charts, tables and timelines. The conversation model does it along with its
+answer, which is fastest. Everything else always comes from the visuals model.
 
 Where a choice comes from, first match wins:
 1. the settings page, saved to `server/settings.json` (git-ignored; set
@@ -28,6 +31,7 @@ from pydantic import BaseModel, Field, TypeAdapter, field_validator
 ROLES = ("visuals", "voice")
 Role = Literal["visuals", "voice"]
 Thinking = Literal["auto", "off", "low", "medium", "high"]
+Charts = Literal["voice", "visuals"]
 
 # Our picks, read from OpenRouter's model pages on 12 Dec 2026. Prices are USD per million
 # tokens. They are suggestions shown with a badge on the settings page, never forced.
@@ -68,6 +72,7 @@ class RoleChoice(BaseModel):
 class SavedSettings(BaseModel):
     visuals: RoleChoice | None = None
     voice: RoleChoice | None = None
+    charts: Charts | None = None
 
 
 def settings_path() -> pathlib.Path:
@@ -94,6 +99,10 @@ def _read() -> tuple[SavedSettings, list[str]]:
             good[role] = RoleChoice.model_validate(raw[role]) if raw.get(role) is not None else None
         except ValueError:
             bad.append(f"The model saved for {role} in {path.name} is not valid, so it is not used.")
+    try:
+        good["charts"] = TypeAdapter(Charts | None).validate_python(raw.get("charts"))
+    except ValueError:
+        bad.append(f"Who makes charts in {path.name} is neither voice nor visuals, so it is not used.")
     return SavedSettings(**good), bad
 
 
@@ -156,6 +165,10 @@ def resolve(role: Role) -> dict:
     if env:
         return {"model": env, "thinking": default_thinking(env), "source": "env"}
     return {"model": DEFAULT_MODEL, "thinking": "off", "source": "default"}
+
+
+def charts_by() -> Charts:
+    return load_saved().charts or "voice"
 
 
 def reasoning_param(model: str, thinking: str) -> dict | None:

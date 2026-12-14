@@ -41,7 +41,7 @@ A visual alone:
 When unsure between words and a visual, ask yourself whether the user would miss the visual. If not, use words.
 
 Making and changing visuals:
-- Charts, tables and timelines appear at once when you fill columns and rows yourself, so always do, and leave data out. Anything else is made by a visual writer that cannot see this conversation: put every fact and number it needs in data.
+- A visual you give no rows for is made by a visual writer that cannot see this conversation: put every fact and number it needs in data.
 - Use numbers the user gave or that are widely known, say so when they are approximate, and never make up the user's own figures.
 - To change a visual in the conversation (its type, order, title, or which parts are shown or highlighted), call change_visual. It is instant and keeps the numbers exact. The user can undo it.
 - For a change that change_visual cannot make, such as new numbers or a redrawn diagram, call show_visual with replaces set to the id of that visual and everything the new version needs. Leave replaces out when the user asks about something new.
@@ -108,10 +108,12 @@ type ShowResult = { shown: true; id: string; visual: string; note: string } | { 
 
 const named = (component: string) => (COMPONENT_META[component]?.label ?? "Visual").toLowerCase().replace("3d", "3D");
 
-export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
+/** `ownRows`: the agent writes the rows of charts, tables and timelines itself, instead of leaving them to the visual writer. */
+export function showVisualTool(draw: Draw, ownRows = true): AgentTool<ShowArgs, ShowResult> {
   return {
     name: "show_visual",
-    description: "Shows one visual in your reply, after the words you have written so far, or redraws one that is in the conversation.",
+    description: "Shows one visual in your reply, after the words you have written so far, or redraws one that is in the conversation."
+      + (ownRows ? " Charts, tables and timelines appear at once when you fill columns and rows yourself, so always do, and leave data out." : ""),
     parameters: {
       type: "object",
       properties: {
@@ -127,13 +129,15 @@ export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
         replaces: { type: "string", description: "Only when redrawing a visual on screen: its id. The old version can be brought back." },
         assumed: { type: "string", description: "Only when you had to assume something that changes the result: what, in a few words, in the user's language. Example: 20 years at 8.5% interest." },
         alone: { type: "boolean", description: "true when this visual is the whole answer and words would add nothing." },
-        use_file: { type: "boolean", description: "Only when a file is attached: true when the visual is made from it. Then leave out columns and rows." },
-        data: { type: "string", description: "Only for a kind that takes no rows: every fact and number the visual needs, as plain text. Leave it out when intent already says it all." },
-        title: { type: "string", description: "With rows: a short title, in the user's language." },
-        unit: { type: "string", description: "With rows: what the numbers count, such as %, ₹ or km. Never part of a name or a cell." },
-        look: { type: "string", enum: LOOKS, description: "Only for line_chart. lines for change over time, area when the amount itself matters, stacked_area when the series add up to a whole, bars for several series side by side in each category, stacked_bars when they add up." },
-        columns: { type: "array", items: { type: "string" }, description: `The column headings. ${Object.entries(ROW_GUIDE).map(([kind, what]) => `${kind}: ${what}.`).join(" ")} Other kinds take no rows.` },
-        rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "The cells of each row, in the order of columns. An empty string where there is nothing. Numbers are plain digits. Write title, unit and columns before the rows: the visual grows on the page while you write them." },
+        use_file: { type: "boolean", description: `Only when a file is attached: true when the visual is made from it.${ownRows ? " Then leave out columns and rows." : ""}` },
+        data: { type: "string", description: `${ownRows ? "Only for a kind that takes no rows: every" : "Every"} fact and number the visual needs, as plain text. Leave it out when intent already says it all.` },
+        ...(ownRows && {
+          title: { type: "string", description: "With rows: a short title, in the user's language." },
+          unit: { type: "string", description: "With rows: what the numbers count, such as %, ₹ or km. Never part of a name or a cell." },
+          look: { type: "string", enum: LOOKS, description: "Only for line_chart. lines for change over time, area when the amount itself matters, stacked_area when the series add up to a whole, bars for several series side by side in each category, stacked_bars when they add up." },
+          columns: { type: "array", items: { type: "string" }, description: `The column headings. ${Object.entries(ROW_GUIDE).map(([kind, what]) => `${kind}: ${what}.`).join(" ")} Other kinds take no rows.` },
+          rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "The cells of each row, in the order of columns. An empty string where there is nothing. Numbers are plain digits. Write title, unit and columns before the rows: the visual grows on the page while you write them." },
+        }),
       },
       required: ["kind", "intent", "origin"],
     },
@@ -147,7 +151,7 @@ export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
       if (!ORIGINS.includes(origin)) throw new Error(`origin must be one of ${ORIGINS.join(", ")}`);
       const rows = use_file ? null : rowsIn(args);
       const facts = [data?.trim(), rows && asText(rows)].filter(Boolean).join("\n\n");
-      const spec = rows && fromRows(kind, { ...rows, title: rows.title || intent });
+      const spec = ownRows && rows && fromRows(kind, { ...rows, title: rows.title || intent });
       const picked = await draw({ text: intent, kind, data: facts, origin, ...(assumed?.trim() && { assumed: assumed.trim() }), ...(use_file && { withFile: true }) },
         replaces?.trim() || undefined, { ...(callId && { call: callId }), ...(spec && { spec }) });
       return picked

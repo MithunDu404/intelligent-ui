@@ -79,6 +79,15 @@ test("show_visual passes on a finished visual, and the same facts as text to dra
   assert.ok(!asked[2][2].spec && asked[2][0].data!.includes("a lot"));
 });
 
+test("charts are left to the visuals model when that is chosen in Settings", async () => {
+  const asked: [DrawRequest, Made][] = [];
+  const tool = showVisualTool(async (req, _r, made) => { asked.push([req, made]); return { id: "v1", component: "bar_chart" }; }, false);
+  const told = JSON.stringify([tool.description, tool.parameters]);
+  assert.ok(!/rows yourself|"columns"|"rows"|"look"/.test(told) && /rows yourself/.test(showVisualTool(async () => null).description));
+  await tool.run({ intent: "Signups", kind: "bar_chart", origin: "user", columns: ["name", "value"], rows: [["Jul", "120"]] }, ctx);
+  assert.ok(!asked[0][1].spec && asked[0][0].data!.includes("120"));
+});
+
 test("a visual shows while its call is written, and one that came to nothing is handed back", async () => {
   (globalThis as { window?: unknown }).window ??= globalThis;
   const items: Item[] = [];
