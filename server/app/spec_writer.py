@@ -359,7 +359,8 @@ class OpenRouterSpecWriter:
 
     It asks for structured output (`response_format` json_schema, strict) and tells OpenRouter to route
     only to providers that support it, so the streamed text is a prefix of JSON that fits the schema.
-    If no provider takes the thinking setting along with that, it asks again without it, and if the model has no
+    If no provider takes the thinking setting along with that, it asks again with little thinking where it was off, then
+    without the setting, and if the model has no
     structured-output support at all, in plain JSON mode with the schema in the prompt."""
 
     def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None,
@@ -375,8 +376,9 @@ class OpenRouterSpecWriter:
         self.extra = dict(extra or {})   # e.g. {"reasoning": {"enabled": False}}
         self.docs = docs or DocStore()
 
-    def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True, think: bool = True) -> dict:
-        extra = {"usage": {"include": True}, **(self.extra if think else {k: v for k, v in self.extra.items() if k != "reasoning"})}
+    def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True, think: bool = True, least: bool = False) -> dict:
+        extra = {"usage": {"include": True}, **(self.extra if think else {k: v for k, v in self.extra.items() if k != "reasoning"}),
+                 **({"reasoning": {"effort": "low"}} if least else {})}
         if strict:
             response_format = {"type": "json_schema",
                                "json_schema": {"name": name, "strict": True, "schema": schema}}
@@ -407,7 +409,9 @@ class OpenRouterSpecWriter:
     async def _ask(self, system: str, user: str, schema: dict, name: str) -> AsyncIterator[str]:
         from openai import BadRequestError, NotFoundError
 
-        ways = [{"strict": True}, *([{"strict": True, "think": False}] if "reasoning" in self.extra else []), {"strict": False}]
+        off = self.extra.get("reasoning") in ({"enabled": False}, {"effort": "none"})
+        ways = [{"strict": True}, *([{"strict": True, "least": True}] if off else []),   # some can't stop thinking
+                *([{"strict": True, "think": False}] if "reasoning" in self.extra else []), {"strict": False}]
         for way in ways:
             sent = False
             text = self._stream(self._request(system, user, schema, name, **way))

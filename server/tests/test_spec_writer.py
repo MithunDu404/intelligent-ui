@@ -95,7 +95,7 @@ async def test_writer_uses_the_saved_visuals_model_and_thinking(monkeypatch):
     w = OpenRouterSpecWriter(client=fake_client([(200, ['{"visual":"none"}'], "stop")], seen))
     await w.classify("hello")
     assert seen[0]["model"] == "anthropic/claude-sonnet-5.5"
-    assert seen[0]["reasoning"] == {"enabled": False}
+    assert seen[0]["reasoning"] == {"effort": "low"}, "it can't stop thinking"
     assert seen[0]["provider"] == {"require_parameters": True}
 
 
@@ -111,6 +111,14 @@ async def test_what_the_model_makes_up_itself_goes_to_the_complex_model(componen
     assert [c async for c in w(component, "x", [])] == ["{}"]
     assert seen[0]["model"] == want
     assert seen[0]["reasoning"] == ({"effort": "high"} if want == "a/complex" else {"enabled": False})
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_refuses_to_stop_thinking_is_asked_to_think_little():
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, ['{"visual":"table"}'], "stop")], seen), model="a/b", extra={"reasoning": {"enabled": False}})
+    assert await w.classify("hello") == "table"
+    assert [r["reasoning"] for r in seen] == [{"enabled": False}, {"effort": "low"}]
 
 
 @pytest.mark.asyncio

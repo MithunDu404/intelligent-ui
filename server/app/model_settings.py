@@ -37,22 +37,27 @@ Charts = Literal["voice", "visuals"]
 
 # Our picks, read from OpenRouter's model pages on 12 Dec 2026. Prices are USD per million
 # tokens. They are suggestions shown with a badge on the settings page, never forced.
-# `best_for` is where one is what we recommend.
+# `best_for` is where one is what we recommend, `thinking` the level we recommend and `levels` the ones it takes.
 RECOMMENDED: list[dict] = [
     {"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5", "badge": "Best value",
      "roles": ["visuals", "complex", "voice"], "best_for": ["visuals", "voice"], "price_in": 0.10, "price_out": 0.50,
+     "thinking": "off", "levels": ["off", "low", "medium", "high"],
      "why": "Best balance: reliable tool calls and valid specs at a low price. Use with thinking off."},
     {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash", "badge": "Cheapest",
      "roles": ["visuals", "voice"], "best_for": [], "price_in": 0.036, "price_out": 0.082,
+     "thinking": "low", "levels": ["low", "high"],
      "why": "Low price; results depend on which provider serves it."},
     {"id": "openai/gpt-6-luna", "name": "GPT-6 Luna", "badge": "Fastest for voice",
      "roles": ["voice"], "best_for": [], "price_in": 0.10, "price_out": 0.50,
+     "thinking": "off", "levels": ["off", "low", "medium", "high"],
      "why": "Quickest first word on a call, but weaker at deciding when to show a visual."},
     {"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5", "badge": "Best quality",
      "roles": ["visuals", "complex"], "best_for": ["complex"], "price_in": 2.00, "price_out": 10.00,
+     "thinking": "low", "levels": ["low", "medium", "high"],
      "why": "The richest drawings, animations, 3D and widgets, at the highest price here."},
 ]
-RECOMMENDED_IDS = {m["id"] for m in RECOMMENDED}
+# The thinking levels a model takes besides "auto": ours above, and the rest once OpenRouter's list has been read.
+LEVELS: dict[str, list[str]] = {m["id"]: m["levels"] for m in RECOMMENDED}
 DEFAULT_MODEL = RECOMMENDED[0]["id"]
 
 # provider/model, optionally :variant (":free", ":nitro", ":batch" ...)
@@ -155,9 +160,18 @@ def save(new: SavedSettings) -> None:
 
 
 def default_thinking(model: str) -> Thinking:
-    """Thinking off for our picks (they answer faster and cheaper without it); the model's own
-    default for anything else."""
-    return "off" if model in RECOMMENDED_IDS else "auto"
+    """As little as our picks allow, which is faster and cheaper; the model's own default for anything else."""
+    return next((m["thinking"] for m in RECOMMENDED if m["id"] == model), "auto")
+
+
+def fit(model: str, thinking: Thinking) -> Thinking:
+    """The nearest level the model takes, rather less than more. One it refuses would leave it at its own default, often high."""
+    takes = LEVELS.get(model)
+    if thinking == "auto" or takes is None or thinking in takes:
+        return thinking
+    order = ["off", "low", "medium", "high"]
+    at = order.index(thinking)
+    return next((t for t in [*reversed(order[:at]), *order[at + 1:]] if t in takes), "auto")
 
 
 def resolve(role: Role) -> dict:
@@ -165,7 +179,7 @@ def resolve(role: Role) -> dict:
     or "visuals" when it follows that role."""
     saved = getattr(load_saved(), role)
     if saved is not None:
-        return {"model": saved.model, "thinking": saved.thinking, "source": "settings"}
+        return {"model": saved.model, "thinking": fit(saved.model, saved.thinking), "source": "settings"}
     if role == "complex":
         return {**resolve("visuals"), "source": "visuals"}
     env = (_from_env("OPENROUTER_VOICE_MODEL") if role == "voice" else None) or _from_env("OPENROUTER_MODEL")

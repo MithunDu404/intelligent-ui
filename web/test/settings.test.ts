@@ -4,7 +4,7 @@ import { filterModels, formatPrice, formatContext, isModelId, defaultThinking, s
   type ModelInfo, type Pick } from "../src/settings-client.ts";
 
 const m = (id: string, name: string, p: [number | null, number | null], extra: Partial<ModelInfo> = {}): ModelInfo =>
-  ({ id, name, context: 128000, price_in: p[0], price_out: p[1], tools: true, structured: true, reasoning: false, badge: null, ...extra });
+  ({ id, name, context: 128000, price_in: p[0], price_out: p[1], tools: true, structured: true, levels: [], default_level: null, badge: null, ...extra });
 const list = [
   m("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", [0.1, 0.5], { badge: "Recommended", context: 200000 }),
   m("meta-llama/llama-4-scout:free", "Llama 4 Scout (free)", [0, 0], { structured: false }),
@@ -46,8 +46,8 @@ test("model ids are checked before they're saved", () => {
   for (const bad of ["", "gpt-4", "openai/", "a/b c", "../x/y", "openai/gpt 6"]) assert.ok(!isModelId(bad), bad);
 });
 
-test("our picks start with thinking off, anything else with the model's default", () => {
-  const picks = [{ id: "anthropic/claude-haiku-5.5" }] as Pick[];
+test("our picks start with the thinking we recommend, anything else with the model's default", () => {
+  const picks = [{ id: "anthropic/claude-haiku-5.5", thinking: "off" }] as Pick[];
   assert.equal(defaultThinking("anthropic/claude-haiku-5.5", picks), "off");
   assert.equal(defaultThinking("zeta/big", picks), "auto");
 });

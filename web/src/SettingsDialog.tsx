@@ -206,9 +206,10 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
   return (
     <>
       {warning && <p className="small warn-text"><Icon name="alert" size={14} />{warning}</p>}
-      <label className="set-row select"><span>Thinking<span className="muted small">Slower, sometimes better</span></span>
+      <label className="set-row select"><span>Thinking<span className="muted small">{now && !now.levels.includes("off") && now.levels.length ? "This model can't turn it off" : "Slower, sometimes better"}</span></span>
         <select value={current.thinking} disabled={disabled} onChange={(e) => onChange({ model: current.model, thinking: e.target.value as Thinking })}>
-          {(Object.keys(THINKING_TEXT) as Thinking[]).map((t) => <option key={t} value={t}>{THINKING_TEXT[t]}</option>)}
+          {(Object.keys(THINKING_TEXT) as Thinking[]).filter((t) => t === "auto" || t === current.thinking || !now || now.levels.includes(t))
+            .map((t) => <option key={t} value={t}>{THINKING_TEXT[t]}{t === "auto" && now?.default_level ? ` (${now.default_level})` : ""}</option>)}
         </select></label>
       <div className="model-tools">
         <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search models, or type the id of any</span>

@@ -25,6 +25,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - SVG from the model goes through `cleanPart` and into an `<image>`, never into the page. Formulas go through `readFormula`.
 - A kind that takes long to write belongs in `GROWS` (`web/src/validate.ts`), so its finished pieces show at once.
 - A kind the model makes up itself (a drawing, code), rather than the page from data, belongs in `COMPLEX` (`server/app/model_settings.py`): it gets its own model.
+- Some models can't stop thinking, and fall back to their own (often high) default when asked to. `fit` in `model_settings.py` keeps a choice to the levels a model takes.
 - What the model is told about one kind goes in `server/app/guides.py`, not in the shared prompt.
 - `voice-agent` is a packed copy in `web/vendor/`. Fix the kit in its own project, then repack (README, "Updating the voice agent"). `server/app/voice_api.py` mirrors its Node routes (`src/server/handler.ts`): keep them in step.
 - Connected apps (MCP): `server/app/connectors.py` keeps and calls them, `web/src/connectors.ts` makes their tools, named `<app>__<tool>`. A tool's mode is set when it is first seen; never let a server loosen it. Its tests run real MCP servers.

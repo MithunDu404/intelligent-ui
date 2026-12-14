@@ -12,7 +12,7 @@ export type Source = "settings" | "env" | "default" | "visuals";
 export interface RoleState { model: string; thinking: Thinking; source: Source }
 export interface Pick {
   id: string; name: string; badge: string; roles: Role[]; best_for: Role[];
-  price_in: number; price_out: number; why: string;
+  price_in: number; price_out: number; why: string; thinking: Thinking;
 }
 export interface SettingsState {
   mode: "openrouter" | "demo";
@@ -29,7 +29,9 @@ export interface SettingsState {
 export interface ModelInfo {
   id: string; name: string; context: number | null;
   price_in: number | null; price_out: number | null;
-  tools: boolean; structured: boolean; reasoning: boolean; badge: string | null;
+  tools: boolean; structured: boolean; badge: string | null;
+  /** The thinking levels it takes besides "auto", and what it does by itself. */
+  levels: Thinking[]; default_level: string | null;
 }
 export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offline"; error?: string }
 
@@ -54,9 +56,9 @@ export const THINKING_TEXT: Record<Thinking, string> = {
 const MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*(:[a-z0-9-]+)?$/;
 export const isModelId = (s: string) => s.length <= 120 && MODEL_ID.test(s.trim());
 
-/** Our picks get thinking off; anything else keeps the model's own default. */
+/** Our picks get the level we recommend; anything else keeps the model's own default. */
 export const defaultThinking = (id: string, picks: Pick[]): Thinking =>
-  picks.some((p) => p.id === id) ? "off" : "auto";
+  picks.find((p) => p.id === id)?.thinking ?? "auto";
 
 export function formatPrice(p: number | null | undefined): string {
   if (p == null) return "?";

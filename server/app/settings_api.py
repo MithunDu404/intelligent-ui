@@ -53,6 +53,16 @@ def per_million(price) -> float | None:
         return None
 
 
+def levels(raw: dict) -> list[str]:
+    """The thinking levels of ours that this model takes, besides its own default."""
+    if "reasoning" not in (raw.get("supported_parameters") or []):
+        return []
+    about = raw.get("reasoning") or {}
+    efforts = about.get("supported_efforts")
+    off = not about.get("mandatory") and (efforts is None or "none" in efforts)
+    return [*(["off"] if off else []), *(t for t in ("low", "medium", "high") if efforts is None or t in efforts)]
+
+
 def trim(raw: dict) -> dict:
     params = set(raw.get("supported_parameters") or [])
     pricing = raw.get("pricing") or {}
@@ -65,7 +75,8 @@ def trim(raw: dict) -> dict:
         "price_out": per_million(pricing.get("completion")),
         "tools": "tools" in params,
         "structured": "structured_outputs" in params,
-        "reasoning": "reasoning" in params,
+        "levels": levels(raw),
+        "default_level": (raw.get("reasoning") or {}).get("default_effort"),
         "badge": rec["badge"] if rec else None,
     }
 
@@ -73,7 +84,7 @@ def trim(raw: dict) -> dict:
 def offline_list() -> list[dict]:
     """Our picks alone, when OpenRouter's list can't be fetched."""
     return [{"id": m["id"], "name": m["name"], "context": None, "price_in": m["price_in"],
-             "price_out": m["price_out"], "tools": True, "structured": True, "reasoning": True,
+             "price_out": m["price_out"], "tools": True, "structured": True, "levels": m["levels"], "default_level": None,
              "badge": m["badge"]} for m in ms.RECOMMENDED]
 
 
@@ -101,6 +112,7 @@ async def models(refresh: bool = False):
     # Recommended first, in our order; then the rest by name.
     order = {m["id"]: i for i, m in enumerate(ms.RECOMMENDED)}
     listed.sort(key=lambda m: (order.get(m["id"], len(order)), (m["name"] or "").lower()))
+    ms.LEVELS.update({m["id"]: m["levels"] for m in listed})
     _cache.update(at=now, models=listed, error=None)
     return {"models": listed, "source": "openrouter", "cached": False}
 

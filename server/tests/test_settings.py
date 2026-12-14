@@ -129,9 +129,29 @@ def test_models_list_is_trimmed_and_marked(monkeypatch):
     first, second = body["models"]
     assert first["id"] == "anthropic/claude-haiku-5.5" and first["badge"] == "Best value"
     assert first["price_in"] == 0.1 and first["price_out"] == 0.5
-    assert first["tools"] and first["structured"] and first["reasoning"]
+    assert first["tools"] and first["structured"] and first["levels"] == ["off", "low", "medium", "high"]
     assert second == {"id": "zeta/some-model", "name": "Zeta", "context": 32000, "price_in": 1.0,
-                      "price_out": 2.0, "tools": True, "structured": False, "reasoning": False, "badge": None}
+                      "price_out": 2.0, "tools": True, "structured": False, "levels": [], "default_level": None, "badge": None}
+
+
+@pytest.mark.parametrize("about,want", [
+    ({"mandatory": True, "supported_efforts": ["max", "high", "low"]}, ["low", "high"]),
+    ({"mandatory": False, "supported_efforts": ["high", "none"]}, ["off", "high"]),
+    ({"mandatory": False}, ["off", "low", "medium", "high"]),
+    ({"mandatory": True}, ["low", "medium", "high"]),
+])
+def test_thinking_levels_a_model_takes(about, want):
+    assert settings_api.levels({"supported_parameters": ["reasoning"], "reasoning": about}) == want
+
+
+def test_thinking_is_fitted_to_the_model(monkeypatch):
+    monkeypatch.setitem(ms.LEVELS, "a/always", ["low", "high"])
+    monkeypatch.setitem(ms.LEVELS, "a/never", [])
+    assert [ms.fit("a/always", t) for t in ("auto", "off", "low", "medium", "high")] == ["auto", "low", "low", "low", "high"]
+    assert ms.fit("a/never", "off") == "auto" and ms.fit("a/unknown", "off") == "off"
+    ms.save(ms.SavedSettings(complex=ms.RoleChoice(model="anthropic/claude-sonnet-5.5", thinking="off")))
+    assert ms.resolve("complex")["thinking"] == "low" and ms.extra_body("complex") == {"reasoning": {"effort": "low"}}
+    assert all(m["thinking"] in m["levels"] for m in ms.RECOMMENDED)
 
 
 def test_models_list_offline_falls_back_to_our_picks(monkeypatch):

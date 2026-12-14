@@ -161,7 +161,7 @@ Open **Settings**, at the bottom of the sidebar, then **Models**. There is one m
 
 To have the simple visuals model make the charts too, change **Charts and tables** below them.
 
-For each one you see our picks, with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering.
+For each one you see our picks, with a badge and a one-line reason, and every model OpenRouter lists, with search, a filter for models that can do the job (structured outputs for visuals, tool calling for voice), sorting by price, name or context, and live prices. You can also type any model id, and set how much the model thinks before answering. Only the levels that model takes are offered; some can't stop thinking, and **Auto** is the model's own default, often a high one.
 
 Our picks, read from OpenRouter on 12 Dec 2026:
 
