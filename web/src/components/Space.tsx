@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Box3, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3 } from "three";
 import { still } from "../motion.ts";
-import { usePicking } from "../pick.ts";
+import { pointAt, usePicking } from "../pick.ts";
 import { CHART_COLORS, useTheme } from "../theme.ts";
 import { measure, useWidth } from "../use-width.ts";
 import type { Point3 } from "../visual-spec.gen.ts";
@@ -198,10 +198,10 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
     return hit ? world.bodies[hit.object.userData.body].name! : "";
   }
   const pointers = useRef(new Map<number, { x: number; y: number }>()).current;
-  const drag = useRef<{ x: number; y: number; far: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; far: number; captured: boolean } | null>(null);
   const hoverAt = useRef(0);
   function move(e: PointerEvent<SVGSVGElement>) {
-    if (!e.buttons) { pointers.delete(e.pointerId); drag.current = null; }   // let go of outside the picture
+    if (!e.buttons) { pointers.delete(e.pointerId); if (drag.current?.id === e.pointerId) drag.current = null; }   // let go of outside the picture
     if (pointers.size >= 2 && pointers.has(e.pointerId)) {
       const [a, b] = [...pointers.values()];
       const [ox, oy, od] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(b.x - a.x, b.y - a.y)];
@@ -212,23 +212,30 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
       return;
     }
     const d = drag.current;
-    if (!d) {
-      if (e.pointerType === "mouse" && performance.now() - hoverAt.current > 32) { hoverAt.current = performance.now(); setOver(under(e)); }
+    if (!d || d.id !== e.pointerId) {
+      if (!d && e.pointerType === "mouse" && performance.now() - hoverAt.current > 32) { hoverAt.current = performance.now(); setOver(under(e)); }
       return;
     }
     const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
-    drag.current = { x: e.clientX, y: e.clientY, far: d.far + Math.hypot(dx, dy) };
-    if (drag.current.far > CLICK) { e.currentTarget.setPointerCapture?.(e.pointerId); look(-dx * TURN, dy * TURN); }
+    const far = d.far + Math.hypot(dx, dy);
+    drag.current = { id: d.id, x: e.clientX, y: e.clientY, far, captured: d.captured || far > CLICK };
+    if (far > CLICK) { if (!d.captured) e.currentTarget.setPointerCapture?.(e.pointerId); look(-dx * TURN, dy * TURN); }
   }
   function up(e: PointerEvent<SVGSVGElement>) {
     pointers.delete(e.pointerId);
-    if (e.type === "pointercancel" || pointers.size > 0) { drag.current = null; return; }
-    const click = !!drag.current && drag.current.far <= CLICK;
+    const d = drag.current;
+    if (e.type === "pointercancel" || pointers.size > 0) { if (d?.id === e.pointerId || pointers.size > 0) drag.current = null; return; }
+    if (!d || d.id !== e.pointerId) return;
     drag.current = null;
-    if (!click) return;
+    if (d.far > CLICK) return;
     const name = under(e);
     if (e.pointerType !== "mouse") setOver(name);
     if (name) toggle?.(name, e.shiftKey);
+  }
+  function leave(e: PointerEvent<SVGSVGElement>) {
+    setOver("");
+    const held = e.currentTarget.hasPointerCapture ? e.currentTarget.hasPointerCapture(e.pointerId) : drag.current?.id === e.pointerId && drag.current.captured;
+    if (!held) { pointers.delete(e.pointerId); if (drag.current?.id === e.pointerId) drag.current = null; }
   }
   function keys(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey) return;
@@ -247,8 +254,8 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
         {width > 0 && stage && <>
           <canvas ref={canvas} width={width * SHARP} height={height * SHARP} />
           <svg className="picture scene3d-over" width={width} height={height} tabIndex={0} role="application" aria-label={`${alt} The arrow keys turn it.`} onKeyDown={keys}
-            onPointerDown={(e) => { if (e.pointerType !== "touch" && e.button !== 0) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag.current = pointers.size === 1 ? { x: e.clientX, y: e.clientY, far: 0 } : null; }}
-            onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setOver("")}>
+            onPointerDown={(e) => { if (e.pointerType !== "touch" && e.button !== 0) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag.current = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0, captured: false } : null; }}
+            onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={leave}>
             <rect width={width} height={height} fill="transparent" />
             <g ref={tags} aria-hidden="true">{stage.words.map((w, i) => <text key={i} className={w.number ? "timeline-quiet scene3d-number" : "timeline-label"} textAnchor="middle">{w.text}</text>)}</g>
           </svg>
@@ -261,7 +268,7 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
           <button type="button" className="link" onClick={() => look(0, 0, 1.25)}>Further</button>
           <button type="button" className="link" disabled={!moved} onClick={() => { eye.current = { ...start }; setMoved(false); redraw(); }}>Start view</button>
         </p>
-        <p className="stage-note" aria-live="polite">{told ? <><b>{told.name}</b>{told.note && <>. {told.note}</>}</> : <span className="quiet">Drag to turn it{world.bodies.some((b) => b.note) ? ". Point at a part to read about it" : ""}</span>}</p>
+        <p className="stage-note" aria-live="polite">{told ? <><b>{told.name}</b>{told.note && <>. {told.note}</>}</> : <span className="quiet">Drag to turn it{world.bodies.some((b) => b.note) ? `. ${pointAt()} a part to read about it` : ""}</span>}</p>
         {world.broken.length > 0 && <p className="problem" role="status">Left out, because the shape isn't complete: {world.broken.join(", ")}.</p>}
         {world.more > 0 && <p className="problem" role="status">{world.more} more parts don't fit and are left out.</p>}
       </>}

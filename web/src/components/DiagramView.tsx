@@ -6,9 +6,11 @@ import { Ripple } from "../Ripple.tsx";
 import { Sideways } from "../Sideways.tsx";
 import type { Diagram } from "../visual-spec.gen.ts";
 import { CHART_COLORS, FONT, useTheme, type ChartColors } from "../theme.ts";
-import { mix } from "./charts/drawing.ts";
+import { mix, readableOn } from "./charts/drawing.ts";
 
-const look = (c: ChartColors) => ({
+export const look = (c: ChartColors) => {
+  const pie = [...c.palette.map((hue) => mix(hue, c.page, 0.55)), ...c.palette.map((hue) => mix(hue, c.page, 0.78))];
+  return {
   fontFamily: FONT, fontSize: "16px",
   background: c.page, mainBkg: mix(c.page, c.palette[0], 0.09), textColor: c.text, titleColor: c.text, lineColor: c.muted,
   quadrant1Fill: mix(c.page, c.palette[0], 0.2), quadrant2Fill: mix(c.page, c.palette[0], 0.08), quadrant3Fill: c.page, quadrant4Fill: mix(c.page, c.palette[0], 0.08),
@@ -24,15 +26,16 @@ const look = (c: ChartColors) => ({
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [
     [`cScale${i}`, c.grid], [`cScaleLabel${i}`, c.text], [`cScalePeer${i}`, c.border], [`cScaleInv${i}`, c.border],
   ]).flat()),
-  ...Object.fromEntries([...c.palette, ...c.palette.map((hue) => mix(hue, c.page, 0.45))].map((hue, i) => [`pie${i + 1}`, hue])),
-  pieStrokeColor: c.page, pieOuterStrokeColor: c.page, pieOpacity: "1", pieSectionTextColor: c.page, pieSectionTextSize: "18px",
+  ...Object.fromEntries(pie.map((hue, i) => [`pie${i + 1}`, hue])),
+  pieStrokeColor: c.page, pieOuterStrokeColor: c.page, pieOpacity: "1", pieSectionTextColor: readableOn(pie[0], c.page, c.text), pieSectionTextSize: "18px",
   ...Object.fromEntries([c.text, ...c.palette, c.muted, c.soft].slice(0, 8).flatMap((hue, i) => [[`git${i}`, hue], [`gitInv${i}`, c.page], [`gitBranchLabel${i}`, c.page]])),
   commitLabelColor: c.text, commitLabelBackground: c.page, commitLabelFontSize: "14px",
   ...Object.fromEntries([...c.palette, c.muted, c.border, c.text].slice(0, 6).map((hue, i) => [`actor${i}`, hue])),
   faceColor: c.surface, sectionBkgColor: c.grid, sectionBkgColor2: c.grid, altSectionBkgColor: c.page, gridColor: c.border, taskBkgColor: c.soft, taskBorderColor: c.soft, taskTextColor: c.text, taskTextDarkColor: c.text,
-  taskTextOutsideColor: c.text, activeTaskBkgColor: c.palette[0], activeTaskBorderColor: c.palette[0], doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: c.palette[1], critBorderColor: c.palette[1], todayLineColor: c.palette[1],
+  taskTextOutsideColor: c.text, activeTaskBkgColor: mix(c.palette[0], c.page, 0.5), activeTaskBorderColor: c.palette[0], doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: mix(c.palette[1], c.page, 0.5), critBorderColor: c.palette[1], todayLineColor: c.palette[1],
   packet: { startByteColor: c.muted, endByteColor: c.muted, labelColor: c.text, blockStrokeColor: c.border, blockFillColor: c.surface, startByteFontSize: "13px", endByteFontSize: "13px", labelFontSize: "15px", titleColor: c.text },
-});
+  };
+};
 
 /** Boxes of a flowchart, branches of a mind map, people in a sequence, tasks of a plan, points of a 2 by 2. */
 const BOX = "g.node, g.mindmap-node, g:has(> rect.actor), g.data-point, text[class*='taskText']";
@@ -137,7 +140,7 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
   }, [plan]);
   const { id: visual, live, picked, toggle } = usePicking();
   const spots = useRef<Spots | undefined>(undefined);
-  useLayoutEffect(() => () => { if (spots.current) keep(`diagram-${visual}`, spots.current); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => () => { if (spots.current) keep(`diagram-${visual}`, spots.current); }, [visual]);
   useLayoutEffect(() => {
     const drawn = box.current!.querySelector("svg");
     if (!drawn) return;
@@ -149,7 +152,7 @@ export default function DiagramView({ spec, streaming, onFail }: { spec: Diagram
   useEffect(() => { for (const b of box.current!.querySelectorAll(BOX)) b.classList.toggle("box-on", picked.includes(nameOf(b))); }, [svg, picked]);
   function press(e: MouseEvent) {
     const hit = (e.target as Element).closest(BOX);
-    if (hit && nameOf(hit)) toggle?.(nameOf(hit));
+    if (hit && nameOf(hit)) toggle?.(nameOf(hit), e.shiftKey);
   }
   const natural = /max-width:\s*([\d.]+px)/.exec(svg)?.[1];
   return (

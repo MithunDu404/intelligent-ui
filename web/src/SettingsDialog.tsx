@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "./icons.tsx";
 import { Keys } from "./Keys.tsx";
+import { download } from "./save-image.ts";
+import { backup, restore } from "./saved.ts";
+import { KEYS } from "./Shortcuts.tsx";
 import type { ThemePref } from "./theme.ts";
 import { useDialog } from "./use-dialog.ts";
 import {
@@ -44,11 +47,15 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
     finally { setModelsLoading(false); }
   }
 
-  useEffect(() => {
-    if (!open) return;
-    setMessage(null); setLoadError(null); setAsking(null);
+  function load() {
+    setLoadError(null);
     getSettings().then((s) => { setState(s); setDraft(fromState(s)); had.current = hasKeys(s); })
       .catch((e) => setLoadError(`Couldn't read the settings from the server (${(e as Error).message}).`));
+  }
+  useEffect(() => {
+    if (!open) return;
+    setMessage(null); setAsking(null);
+    load();
     if (!models || models.error) void loadModels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -62,7 +69,8 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
     if (state && had.current !== hasKeys(state)) location.reload();   // the voice kit asks only once which services have a key
   }
   function close() {
-    if (dirty) setAsking("discard");
+    if (asking) setAsking(null);
+    else if (dirty) setAsking("discard");
     else leave();
   }
   const dialog = useDialog(open, close);
@@ -106,7 +114,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
 
   const keys = state && <Keys state={state} onState={(s) => { setState(s); onSaved(); }} />;
   return (
-    <dialog {...dialog} className="settings" aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); close(); }}>
+    <dialog {...dialog} className="settings" aria-labelledby={titleId} onCancel={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); close(); }} onClose={() => { if (open) leave(); }}>
       <div className="settings-inner">
         <header className="settings-head">
           <h2 id={titleId}>Settings</h2>
@@ -122,7 +130,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
           </div>
         </section>
 
-        {loadError ? <div className="notice notice-error" role="alert"><Icon name="alert" /><span>{loadError}</span></div>
+        {loadError ? <div className="notice notice-error" role="alert"><Icon name="alert" /><span>{loadError} <button type="button" className="link" onClick={load}>Try again</button></span></div>
           : !state || !draft ? <div className="settings-loading" aria-busy="true">Loading settings…</div>
           : <>
             {!state.editable && (
@@ -153,6 +161,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
             ))}
             {state.keys.openrouter.source && keys}
           </>}
+        <Copies />
         <Shortcuts />
 
         <footer className="settings-foot">
@@ -196,15 +205,42 @@ function Demo({ state }: { state: SettingsState }) {
   );
 }
 
-const KEYS: [string, string][] = [
-  ["Enter", "Send"], ["Shift + Enter", "New line"], ["Up arrow, in an empty box", "Your last question"],
-  ["/", "Go to the text box"], ["Esc", "Stop the answer, or close what is open"], ["Drop a file on the page", "Ask about a .csv or .txt"],
-];
+/** The chats are only in this browser, so this is the one way to keep them safe or to take them along. */
+function Copies() {
+  const chooser = useRef<HTMLInputElement>(null);
+  const [told, setTold] = useState<{ wrong: boolean; text: string } | null>(null);
+  function save() {
+    const { text, damaged } = backup();
+    download(new Blob([text], { type: "application/json" }), "Intelligent UI chats", "json");
+    setTold(damaged ? { wrong: true, text: `Saved, but ${damaged === 1 ? "one chat" : `${damaged} chats`} couldn't be read and ${damaged === 1 ? "isn't" : "aren't"} in it.` } : { wrong: false, text: "Saved." });
+  }
+  async function putBack(file: File) {
+    try {
+      const added = restore(await file.text());
+      if (added) location.reload();   // the page reads its chats once, when it opens
+      else setTold({ wrong: false, text: "All of those chats are already here." });
+    } catch (e) { setTold({ wrong: true, text: (e as Error).name === "QuotaExceededError" ? "This browser has no room for all of them." : (e as Error).message }); }
+  }
+  return (
+    <section className="settings-section" aria-labelledby="copies-h">
+      <h3 id="copies-h">Your chats</h3>
+      <p className="muted small">They are kept in this browser only. Save a copy to be safe, or to take them to another browser.</p>
+      <p className="connector-acts">
+        <button type="button" className="btn btn-sm" onClick={save}>Save a copy</button>
+        <button type="button" className="btn btn-sm" onClick={() => chooser.current!.click()}>Put a copy back</button>
+        <input ref={chooser} type="file" hidden accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void putBack(f); e.target.value = ""; }} />
+      </p>
+      {told && <p className={told.wrong ? "problem small" : "small"} role={told.wrong ? "alert" : "status"}>{told.text}</p>}
+    </section>
+  );
+}
+
 function Shortcuts() {
   return (
     <section className="settings-section" aria-labelledby="keys-h">
       <h3 id="keys-h">Shortcuts</h3>
-      <dl className="facts">{KEYS.map(([key, does]) => <div key={key}><dt>{key}</dt><dd>{does}</dd></div>)}</dl>
+      <dl className="facts">{KEYS.map(([key, does]) => <div key={does}><dt>{does}</dt><dd>{key.split(" ").map((k) => <kbd key={k}>{k}</kbd>)}</dd></div>)}
+        <div><dt>Ask about a .csv or .txt file</dt><dd>Drop it on the page</dd></div></dl>
     </section>
   );
 }
@@ -307,7 +343,8 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
         </label>
 
         <div className="model-list" id={listId} role="group" aria-label={`Models for ${info.title.toLowerCase()}`} aria-busy={modelsLoading}>
-          {modelsLoading && !all.length ? <p className="muted small pad">Loading OpenRouter's models…</p>
+          {models?.error && !all.length ? <p className="muted small pad">The list couldn't be loaded. Press Refresh to try again, or type a model id below.</p>
+            : modelsLoading && !all.length ? <p className="muted small pad">Loading OpenRouter's models…</p>
             : !shown.length ? <p className="muted small pad">No model matches. Try fewer words, or untick the filter.</p>
             : shown.slice(0, SHOW_MAX).map((m) => <ModelRow key={m.id} m={m} on={m.id === choice.model} disabled={disabled} onPick={() => choose(m.id)} />)}
         </div>
@@ -320,9 +357,10 @@ export function RolePicker({ role, current, choice, picks, models, modelsLoading
           <label htmlFor={`custom-${role}`} className="small">Or type any model id</label>
           <div className="custom-row">
             <input id={`custom-${role}`} placeholder="provider/model" value={custom} disabled={disabled}
-              onChange={(e) => setCustom(e.target.value)} aria-invalid={custom !== "" && !isModelId(custom)} spellCheck={false} autoCapitalize="off" />
+              onChange={(e) => setCustom(e.target.value)} aria-invalid={custom !== "" && !isModelId(custom)} aria-describedby={`custom-${role}-form`} spellCheck={false} autoCapitalize="off" />
             <button type="submit" className="btn btn-secondary btn-sm" disabled={disabled || !isModelId(custom)}>Use</button>
           </div>
+          <p id={`custom-${role}-form`} className="muted small">{custom !== "" && !isModelId(custom) && "An id has a provider, a slash and a name, such as openai/gpt-5-mini."}</p>
         </form>
       </section>
 

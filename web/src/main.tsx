@@ -7,8 +7,10 @@ import "voice-agent/styles.css";
 import "./styles.css";
 import { configureVoiceAgent } from "voice-agent";
 import { App } from "./App.tsx";
+import { guardFocus } from "./keep-focus.ts";
 import { WholePage } from "./WholePage.tsx";
 
 configureVoiceAgent({ appName: "Intelligent UI", storageKey: "iui-voice" });
 
+guardFocus();
 createRoot(document.getElementById("root")!).render(<StrictMode><WholePage><App /></WholePage></StrictMode>);

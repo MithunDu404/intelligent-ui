@@ -26,6 +26,7 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);   // about to remove it
   const [told, setTold] = useState<{ wrong: boolean; text: string } | null>(null);
   const id = useId();
   const what = contact ? "contact" : "key";
@@ -34,7 +35,7 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
     setBusy(true); setTold(null);
     try {
       const s = await job();
-      setValue(""); setOpen(false); setTold({ wrong: false, text: done(s) });
+      setValue(""); setOpen(false); setSure(false); setTold({ wrong: false, text: done(s) });
       onState(s);
     } catch (e) { setTold({ wrong: true, text: (e as Error).message }); }
     finally { setBusy(false); }
@@ -49,10 +50,15 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
           <p className="small muted">{does}</p>
           <p className="small"><span className={now.source ? "muted" : undefined}>{whereFrom(now)}</span></p>
         </div>
-        {editable && !open && (
+        {sure ? (
+          <div className="key-acts" role="group" aria-label={`Remove the ${title} ${what}?`}>
+            <button type="button" className="btn btn-sm" autoFocus disabled={busy} onClick={() => setSure(false)}>Keep it</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy} aria-label={`Remove the ${title} ${what}`} onClick={() => void run(() => deleteKey(name), () => "Removed.")}>{busy ? "Removing…" : "Remove"}</button>
+          </div>
+        ) : editable && !open && (
           <div className="key-acts">
             <button type="button" className={now.source ? "link" : "btn btn-sm"} aria-label={`${now.source ? "Change" : "Add"} the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }}>{now.source ? "Change" : `Add ${what}`}</button>
-            {now.source === "settings" && <button type="button" className="link" disabled={busy} aria-label={`Remove the ${title} ${what}`} onClick={() => void run(() => deleteKey(name), () => "Removed.")}>Remove</button>}
+            {now.source === "settings" && <button type="button" className="link" disabled={busy} aria-label={`Remove the ${title} ${what}`} onClick={() => { setTold(null); setSure(true); }}>Remove</button>}
           </div>
         )}
       </div>

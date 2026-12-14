@@ -97,7 +97,11 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
             logger.warning("{} came out wrong, asking once more: {}", component, "; ".join(wrong))
             again = docs.put("your last answer", f"{buf}\n\nIt can't be used: {'; '.join(wrong)}. Write the whole visual again, with that put right.")
             async with aclosing(writer(component, req.text, [*refs, again])) as chunks:
-                buf = "".join([chunk async for chunk in chunks])
+                buf = ""
+                async for chunk in chunks:
+                    buf += chunk
+                    if len(buf) > MAX_SPEC:
+                        raise RuntimeError("it grew far too long")
             if wrong := faults(component, buf):
                 raise RuntimeError(f"the AI model wrote it wrongly twice ({wrong[0]})")
             for env in streamer.feed(buf):

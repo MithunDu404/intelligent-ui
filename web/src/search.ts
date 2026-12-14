@@ -14,7 +14,7 @@ export function searcher(query: string, items: Item[], owner: (item: Item) => En
     inside.set(e.order, `${inside.get(e.order) ?? ""} ${label} ${(it.spec as { title?: string } | undefined)?.title ?? ""} ${data}`);
   }
   return (e) => {
-    const all = `${e.question} ${e.text} ${e.file?.name ?? ""} ${inside.get(e.order) ?? ""}`.toLowerCase();
+    const all = `${e.name ?? ""} ${e.question} ${e.text} ${e.file?.name ?? ""} ${inside.get(e.order) ?? ""}`.toLowerCase();
     return words.every((w) => all.includes(w));
   };
 }

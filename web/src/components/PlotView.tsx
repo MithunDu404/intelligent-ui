@@ -58,6 +58,7 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
   const [playing, setPlaying] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ name: string; text: string; wrong?: string } | null>(null);
   const dirRef = useRef(1);
+  const trace = useRef<{ line: number; pt: number; len: number } | null>(null);
   useEffect(() => {
     if (!playing) return;
     const s = read.sliders.find((x) => x.name === playing && !x.bad);
@@ -95,8 +96,8 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
   const path = (pieces: XY[][]) => pieces.map((p) => `M${p.map(px).join("L")}`).join("");
 
   function onMove(e: PointerEvent<SVGSVGElement>) {
-    if (view.move(e)) setHover(undefined);
-    else if (e.pointerType === "mouse") setHover(pointOn(e));
+    if (view.move(e)) { setHover(undefined); trace.current = null; }
+    else if (e.pointerType === "mouse") { setHover(pointOn(e)); trace.current = null; }
   }
   function onUp(e: PointerEvent<SVGSVGElement>) {
     if (!view.up(e) || !toggle || !place) return;
@@ -114,7 +115,51 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
     const [w, h] = [(frame.x1 - frame.x0) * dx, (frame.y1 - frame.y0) * dy];
     const along = { ",": -8, ".": 8 }[e.key];
     if (dx || dy) show({ x0: frame.x0 + w, x1: frame.x1 + w, y0: frame.y0 + h, y1: frame.y1 + h });
-    else if (along) setHover(([x, y] = [width / 2, height / 2]) => [Math.max(0, Math.min(width, x + along)), y]);
+    else if (along) {
+      const pickIdx = picked.length ? read.lines.findIndex((l) => picked.includes(l.name)) : -1;
+      let walkIdx = -1;
+      if (pickIdx >= 0) {
+        if (read.lines[pickIdx].curve.kind !== "y" && drawn[pickIdx]?.some((p) => p.length)) walkIdx = pickIdx;
+      } else if (trace.current && drawn[trace.current.line]?.some((p) => p.length) && read.lines[trace.current.line]?.curve.kind !== "y") {
+        walkIdx = trace.current.line;
+      } else if (hover && place) {
+        const dists = drawn.map((pieces) => closestOn(pieces, hover, toPx)?.dist ?? Infinity);
+        const best = dists.indexOf(Math.min(...dists));
+        if (best >= 0 && dists[best] < Infinity && read.lines[best].curve.kind !== "y") walkIdx = best;
+      } else {
+        const firstOk = read.lines.findIndex((_, i) => drawn[i]?.some((p) => p.length));
+        if (firstOk >= 0 && read.lines[firstOk].curve.kind !== "y") walkIdx = firstOk;
+      }
+      if (walkIdx >= 0 && place) {
+        const pts = drawn[walkIdx].flat();
+        const step = along > 0 ? 1 : -1;
+        let idx = trace.current?.line === walkIdx && trace.current.len === pts.length ? trace.current.pt : -1;
+        if (idx < 0) {
+          if (hover) {
+            let bestD = Infinity;
+            for (let k = 0; k < pts.length; k++) {
+              const p = toPx(pts[k]);
+              const d = Math.hypot(p[0] - hover[0], p[1] - hover[1]);
+              if (d < bestD) { bestD = d; idx = k; }
+            }
+          } else {
+            idx = step > 0 ? 0 : pts.length - 1;
+          }
+        }
+        const startPx = toPx(pts[idx]);
+        const need = e.shiftKey ? 24 : 8;
+        let next = idx;
+        while (next + step >= 0 && next + step < pts.length) {
+          next += step;
+          const p = toPx(pts[next]);
+          if (Math.hypot(p[0] - startPx[0], p[1] - startPx[1]) >= need) break;
+        }
+        trace.current = { line: walkIdx, pt: next, len: pts.length };
+        setHover(toPx(pts[next]));
+      } else {
+        setHover(([x, y] = [width / 2, height / 2]) => [Math.max(0, Math.min(width, x + along)), y]);
+      }
+    }
     else if (e.key === "+" || e.key === "=") show(zoomAt(frame, 0.75));
     else if (e.key === "-") show(zoomAt(frame, 1 / 0.75));
     else if (e.key === "0") show(null);
@@ -141,23 +186,26 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
   if (!streaming && place && !seen && !Object.keys(moved).length && drawn.every((pieces) => !pieces.length)) throw new CannotDraw("none of the curves have real values in this range");
 
   const xStep = frame ? (frame.x1 - frame.x0) / Math.max(1, width) : undefined;
+  const yStep = frame ? (frame.y1 - frame.y0) / Math.max(1, height) : undefined;
   const placedMarks = (() => {
     if (!place) return [];
     const put = tagPlacer(width, height);
-    return marks.map((m) => {
+    return marks.flatMap((m): { m: typeof m; x: number; y: number; at: XY; anchor: "start" | "middle" | "end" }[] => {
       const [x, y] = [place.x(m.x), place.y(m.y)];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
       if (m.kind === "area") {
         const { kind } = m.line!.curve;
         const mid = (m.x + m.to!) / 2;
         const [cx, cy] = kind === "y" ? [mid, m.line!.f!.at({ ...values, x: mid })] : posAt(m.line!, values, mid);
         const middle: XY = [place.x(kind === "polar" ? cx / 2 : cx), place.y(Number.isFinite(cy) ? cy / 2 : 0) + 5];
-        return { m, x, y, at: put(middle, m.text, [[0, 0], [0, -18], [0, 18]]), anchor: "middle" as const };
+        if (!Number.isFinite(middle[0]) || !Number.isFinite(middle[1])) return [];
+        return [{ m, x, y, at: put(middle, m.text, [[0, 0], [0, -18], [0, 18]]), anchor: "middle" as const }];
       }
-      if (m.kind === "horizontal") return { m, x, y, at: put([width - 8, y - 7], m.text, [[0, 0], [0, 24]], "end"), anchor: "end" as const };
+      if (m.kind === "horizontal") return [{ m, x, y, at: put([width - 8, y - 7], m.text, [[0, 0], [0, 24]], "end"), anchor: "end" as const }];
       const left = x > width / 2 && x + measure(m.text, 600) + 18 > width;
       const [side, anchor] = left ? [-10, "end" as const] : [10, "start" as const];
       const nudges: XY[] = m.kind === "vertical" ? [[side, 0], [side, -20]] : [[side, -11], [side, 17], [side, -28], [side, 34]];
-      return { m, x, y, at: put(m.kind === "vertical" ? [x, height - 12] : [x, y], m.text, nudges, anchor), anchor };
+      return [{ m, x, y, at: put(m.kind === "vertical" ? [x, height - 12] : [x, y], m.text, nudges, anchor), anchor }];
     });
   })();
 
@@ -192,7 +240,7 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
           <svg ref={view.svg} className={`picture plane${live ? " plane-live" : ""}`} width={width} height={height} tabIndex={0} role="img"
             aria-label={`${spec.title}. Arrow keys pan, plus and minus zoom, comma and period trace.`}
             onKeyDown={onKey} onPointerDown={view.down} onPointerMove={onMove} onPointerUp={onUp}
-            onPointerLeave={(e) => { view.leave(e); setHover(undefined); }} onPointerCancel={view.up}>
+            onPointerLeave={(e) => { view.leave(e); setHover(undefined); trace.current = null; }} onPointerCancel={view.up}>
             {marks.filter((m) => m.kind === "area" && m.areaValid).map((m) => {
               const c = m.line!.curve;
               const [a, b] = [Math.max(Math.min(m.x, m.to!), c.start ?? -Infinity), Math.min(Math.max(m.x, m.to!), c.end ?? Infinity)];
@@ -231,8 +279,8 @@ export default function PlotView({ spec, streaming }: { spec: Plot; streaming: b
           </svg>
         )}
         <p className="plot-readout" aria-live="polite">{readings.length > 0 && (readings.every((r) => r.kind === "y")
-          ? <>x {plainNumber(at!, xStep)}{readings.map((r) => <span key={r.i} style={{ borderColor: color(r.i) }}>{plainNumber(r.y, xStep)}</span>)}</>
-          : <>{readings.map((r) => <span key={r.i} style={{ borderColor: color(r.i) }}>({plainNumber(r.x, xStep)}, {plainNumber(r.y, xStep)})</span>)}</>)}</p>
+          ? <>x {plainNumber(at!, xStep)}{readings.map((r) => <span key={r.i} style={{ borderColor: color(r.i) }}>{plainNumber(r.y, yStep)}</span>)}</>
+          : <>{readings.map((r) => <span key={r.i} style={{ borderColor: color(r.i) }}>({plainNumber(r.x, xStep)}, {plainNumber(r.y, yStep)})</span>)}</>)}</p>
         <p className="plane-zoom">
           <button type="button" className="link" aria-label="Closer, zoom in" onClick={() => frame && show(zoomAt(frame, 0.6))}>Closer</button>
           <button type="button" className="link" aria-label="Further, zoom out" onClick={() => frame && show(zoomAt(frame, 1 / 0.6))}>Further</button>

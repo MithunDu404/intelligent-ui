@@ -3,11 +3,8 @@ import { CURVE, MS, after, keep, recall, still } from "../motion.ts";
 import { Sideways } from "../Sideways.tsx";
 import { cellKey } from "../check-numbers.ts";
 import { usePicking } from "../pick.ts";
-import { sortRows, uniqueNames } from "../spec-text.ts";
+import { isNumericColumn, sortRows, uniqueNames } from "../spec-text.ts";
 import type { Table } from "../visual-spec.gen.ts";
-
-// Right-align columns whose cells all read as numbers or amounts, so figures line up.
-const NUMERIC = /^[\s(+\-−]*(rs\.?|₹|\$|€|£)?\s*[.,]?\d[\d.,]*\s*(%|k|m|bn|gb|mb|cr|lakh)?[\s)/a-z]*$/i;
 
 const MOVED = 60;   // rows
 
@@ -18,7 +15,7 @@ export default function TableView({ spec, streaming = false }: { spec: Table; st
   const { id, live, picked, marked, toggle, doubt, sort, onSort } = usePicking();
   const names = uniqueNames(spec.rows.map((r) => r[0]));
   const filled = spec.rows.length > 0;
-  const numeric = spec.columns.map((_, j) => filled && spec.rows.every((r) => !r[j] || NUMERIC.test(r[j])) && spec.rows.some((r) => r[j]));
+  const numeric = spec.columns.map((_, j) => isNumericColumn(spec.rows, j));
   const sortable = !!onSort && !streaming && spec.rows.length > 1;
   const order = sort && sortable ? sortRows(spec.rows, sort.column, numeric[sort.column], sort.down) : spec.rows.map((_, i) => i);
   // First click: numbers largest first, words from A. Second click turns it round, third goes back.
@@ -73,7 +70,7 @@ export default function TableView({ spec, streaming = false }: { spec: Table; st
               onClick={canPick ? (e) => { if (!window.getSelection()?.toString()) toggle(names[i], e.shiftKey); } : undefined}>{spec.columns.map((_, j) => {
               const cell = spec.rows[i][j];
               if (j === 0) return <th key={j} scope="row">{canPick
-                ? <button type="button" aria-pressed={picked.includes(names[i])} onClick={(e) => { e.stopPropagation(); toggle(names[i], e.shiftKey); }}>{cell}</button> : cell}</th>;
+                ? <button type="button" aria-label={!(cell ?? "").trim() ? `Row ${i + 1}` : undefined} aria-pressed={picked.includes(names[i])} onClick={(e) => { e.stopPropagation(); toggle(names[i], e.shiftKey); }}>{cell}</button> : cell}</th>;
               return <td key={j} className={[numeric[j] && "num", lit(j)].filter(Boolean).join(" ") || undefined}>{doubt?.has(cellKey(i, j)) ? <span className="doubt">{cell}</span> : cell}</td>;
             })}</tr>
           ))}

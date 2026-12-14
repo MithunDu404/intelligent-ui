@@ -18,7 +18,7 @@ export default function PhotosView({ spec, streaming }: { spec: Photos; streamin
   if (!streaming && !files.some(Boolean)) throw new CannotDraw(spec.found?.problem ?? "no free photo of it was found");
   const one = spec.photos.length === 1;
   const on = picked.length ? picked : marked;
-  const fine = (i: number) => { const f = spec.photos[i] && files[i]; return f && !broken.includes(f.src) ? f : null; };
+  const fine = (i: number) => { const f = spec.photos[i] && files[i]; return f && ours(f.src) && !broken.includes(f.src) ? f : null; };
   const shown = big === null ? null : fine(big);
   const dialog = useDialog(!!shown, close);
   const ready = spec.photos.flatMap((_, i) => (fine(i) ? [i] : []));

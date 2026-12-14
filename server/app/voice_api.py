@@ -35,7 +35,7 @@ MAX_ANSWER_TOKENS = 2400
 TTS_MAX_CHARS = 600
 TTS_VOICES = {"bulbul:v4-flash": "ishita_enhi_companion", "bulbul:v3": "ishita"}   # model -> default voice
 VOICE_ID = re.compile(r"^[a-z0-9_]{2,60}$")
-COST = re.compile(r'"cost":\s*([0-9.eE+-]+)')
+COST = re.compile(r'"cost":\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*[,}]')
 
 _client: httpx.AsyncClient | None = None
 _warming: set[asyncio.Task] = set()
@@ -53,7 +53,10 @@ LOCAL = {"127.0.0.1", "::1", "localhost"}
 
 
 def host_of(request: Request) -> str:
-    return urlsplit(f"//{request.headers.get('host', '')}").hostname or ""
+    try:
+        return urlsplit(f"//{request.headers.get('host', '')}").hostname or ""
+    except ValueError:
+        return ""
 
 
 def known_host(host: str) -> bool:
@@ -76,7 +79,7 @@ def same_site(request: Request) -> None:
         allowed = site in ("same-origin", "none")
     else:
         origin = request.headers.get("origin")
-        allowed = origin is None or urlsplit(origin).netloc == request.headers.get("host")
+        allowed = origin is None or origin.partition("://")[2] == request.headers.get("host")
     if not allowed:
         raise HTTPException(403, "Requests from other sites are not allowed.")
 
@@ -185,9 +188,13 @@ async def stt_token():
         return fail(502, "Could not reach Deepgram.")
     if not r.is_success:
         return fail(502, f"Deepgram refused a token ({r.status_code}).")
-    grant = r.json()
-    return JSONResponse({"token": grant["access_token"], "expiresIn": grant["expires_in"]},
-                        headers={"Cache-Control": "no-store"})
+    try:
+        grant = r.json()
+        answer = {"token": grant["access_token"], "expiresIn": grant["expires_in"]}
+    except (ValueError, KeyError, TypeError) as e:
+        logger.warning(f"Deepgram's token can't be read: {e!r}")
+        return fail(502, "Deepgram gave an answer that can't be read.")
+    return JSONResponse(answer, headers={"Cache-Control": "no-store"})
 
 
 def number(value, low: float, high: float, normal: float) -> float:
@@ -227,22 +234,28 @@ async def tts(request: Request) -> Response:
     cap = limit("VOICE_AGENT_TTS_CHAR_LIMIT")
     if cap and spent["chars"] + len(text) > cap:
         return fail(402, "This server reached its speech limit (VOICE_AGENT_TTS_CHAR_LIMIT).")
+    spent["chars"] += len(text)   # counted before the wait, so requests side by side can't all pass the limit
     http = client()
     try:
         upstream = await http.send(http.build_request(
             "POST", f"{SARVAM_URL}/text-to-speech/stream", json=sarvam_body(body, text),
             headers={"api-subscription-key": key}), stream=True)
     except httpx.HTTPError as e:
+        spent["chars"] -= len(text)
         logger.warning(f"Sarvam unreachable: {e!r}")
         return fail(502, "Could not reach Sarvam.")
     if not upstream.is_success:
-        detail = (await upstream.aread()).decode(errors="replace")[:2000]
-        await upstream.aclose()
+        spent["chars"] -= len(text)
+        try:
+            detail = (await upstream.aread()).decode(errors="replace")[:2000]
+        except httpx.HTTPError as e:
+            detail = f"nothing more ({type(e).__name__})"
+        finally:
+            await upstream.aclose()
         logger.warning(f"Sarvam said {upstream.status_code}: {detail}")
         if upstream.status_code in (401, 403):
             return fail(upstream.status_code, "Answers can't be spoken: Sarvam refused the key. Change it in Settings.")
         return fail(upstream.status_code, f"Answers can't be spoken. Sarvam said {upstream.status_code}: {reason(detail)}")
-    spent["chars"] += len(text)
 
     async def through():
         try:

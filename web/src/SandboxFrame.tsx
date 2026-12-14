@@ -14,7 +14,12 @@ export function SandboxFrame({ code, onEvent, title }: {
   const firstTheme = useRef(theme);
   const srcDoc = useMemo(() => buildSrcDoc(code, firstTheme.current), [code]);
   const [height, setHeight] = useState(360);
-  const growth = useRef({ last: 0, at: 0, steps: 0 });
+  const growth = useRef({ last: 0, at: 0, steps: 0, pending: 0, timer: 0, settled: false, loop: false });
+  useEffect(() => {
+    window.clearTimeout(growth.current.timer);
+    growth.current = { last: 0, at: 0, steps: 0, pending: 0, timer: 0, settled: false, loop: false };
+    return () => window.clearTimeout(growth.current.timer);
+  }, [code]);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.source !== ref.current?.contentWindow) return;      // only our own frame
@@ -23,9 +28,19 @@ export function SandboxFrame({ code, onEvent, title }: {
         // A widget sized by its own frame would grow for ever: stop after a burst of quick steps.
         const g = growth.current;
         const now = performance.now();
+        const clamped = Math.min(MAX_HEIGHT, Math.max(120, Math.ceil(h)));
+        if (g.loop && h > g.last) return;
+        if (g.settled && h > g.last && now - g.at < 200) { g.loop = true; return; }
+        g.settled = false;
         g.steps = h > g.last && now - g.at < 100 ? g.steps + 1 : 0;
         g.last = h; g.at = now;
-        if (g.steps < 12) setHeight(Math.min(MAX_HEIGHT, Math.max(120, Math.ceil(h))));
+        window.clearTimeout(g.timer); g.timer = 0;
+        if (g.steps < 12) { setHeight(clamped); return; }
+        g.pending = clamped;
+        g.timer = window.setTimeout(() => {
+          g.timer = 0; g.settled = true; g.at = performance.now(); g.last = g.pending;
+          setHeight(g.pending);
+        }, 150);
         return;
       }
       if (!e.data || e.data.__widget !== true || typeof e.data.name !== "string") return;

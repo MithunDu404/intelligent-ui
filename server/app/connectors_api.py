@@ -2,7 +2,7 @@
 
 GET    /api/connectors               every connector with its tools; none for a visitor from elsewhere
 POST   /api/connectors               connect to an MCP server and keep it
-PATCH  /api/connectors/{id}          switch it on or off, change its key or what its tools may do
+PATCH  /api/connectors/{id}          switch it on or off, change its name, its key or what its tools may do
 DELETE /api/connectors/{id}          forget it, with its key and sign-in
 POST   /api/connectors/{id}/check    ask it again what it can do
 POST   /api/connectors/{id}/call     run one of its tools
@@ -34,6 +34,7 @@ class New(BaseModel):
 
 class Changes(BaseModel):
     on: bool | None = None
+    name: str | None = Field(None, max_length=40)
     key: str | None = Field(None, max_length=4000)
     tools: dict[str, cn.Mode] | None = None
 
@@ -57,6 +58,15 @@ def clean_key(key: str) -> str | None:
     return key or None
 
 
+def clean_name(name: str, but: str = "") -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise HTTPException(400, "Give it a name, such as Expenses.")
+    if any(c.name.lower() == name.lower() for c in cn.load() if c.id != but):
+        raise HTTPException(400, f"There is already a connector called {name}. Give this one another name.")
+    return name
+
+
 def everything(request: Request) -> dict:
     allowed = can_edit(request)
     return {"allowed": allowed, "connectors": [cn.public(c) for c in cn.load()] if allowed else []}
@@ -69,9 +79,7 @@ async def every(request: Request):
 
 @router.post("", dependencies=[Depends(own_page)])
 async def add(body: New, request: Request):
-    name, url, key, header = " ".join(body.name.split()), body.url.strip(), clean_key(body.key), body.header.strip() or "Authorization"
-    if not name:
-        raise HTTPException(400, "Give it a name, such as Expenses.")
+    name, url, key, header = clean_name(body.name), body.url.strip(), clean_key(body.key), body.header.strip() or "Authorization"
     if wrong := cn.address_problem(url, key):
         raise HTTPException(400, wrong)
     if not HEADER.match(header):
@@ -100,6 +108,8 @@ async def edit(id: str, body: Changes, request: Request):
             to = {**await cn.look(c.model_copy(update={"key": key, "sign_in": None})), "key": key, "sign_in": None}
         except cn.CannotConnect as e:
             raise HTTPException(400, f"{e} The key wasn't changed.") from e
+    if body.name is not None:
+        to["name"] = clean_name(body.name, but=id)
     if body.on is not None:
         to["on"] = body.on
     if body.tools:

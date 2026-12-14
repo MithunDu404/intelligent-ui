@@ -12,7 +12,7 @@ import { carry, labelsIn, openFrom, type Labels } from "./motion.ts";
 import { PickContext, type Sort } from "./pick.ts";
 import { copyImage, download, saveImage } from "./save-image.ts";
 import { Skeleton } from "./Skeleton.tsx";
-import { chartAsTable, copyText, csvText, otherChart, sortRows, type AnySpec } from "./spec-text.ts";
+import { chartAsTable, copyText, csvText, isNumericColumn, otherChart, sortRows, type AnySpec } from "./spec-text.ts";
 import { useTheme } from "./theme.ts";
 import { validateSpec } from "./validate.ts";
 import { VisualCard } from "./VisualCard.tsx";
@@ -73,6 +73,15 @@ export interface FigureActions {
   linked?: string[];
 }
 
+/** What Copy and Save as CSV take: the data, in the order it is being shown in. */
+export function shownSpec(spec: AnySpec | null, raw: AnySpec, view: View, sort: Sort | null): AnySpec {
+  const own = spec ?? raw;
+  const chart = spec && isChart(spec) ? spec : null;
+  const table = own.component === "table" ? own : chart && view === "table" ? chartAsTable(chart, String) : null;
+  if (!sort || !table) return own;
+  return { ...table, rows: sortRows(table.rows, sort.column, isNumericColumn(table.rows, sort.column), sort.down).map((i) => table.rows[i]) };
+}
+
 /** The frame every visual sits in: its title, the visual, where it came from and what can be done with it. */
 export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, onBig, onPick, onStep, onEdited, onEditing, onChange, onCompare, onCompareBefore, onStopCompare, onAsk, onSettings, pickBar, linked }: FigureActions & {
   item: Item; picked?: string[]; said?: Set<number>; scale?: number[] | null;
@@ -124,7 +133,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const complete = !!spec || (item.component === "widget" && typeof (item.spec as { html?: unknown } | undefined)?.html === "string");
   const broken = item.failed ?? (item.streaming ? "" : unshown || (item.stale || !complete ? "part of it didn't arrive" : spec?.component === "map" && spec.route && !spec.found ? "the way was never looked up" : ""));
   const usable = !item.streaming && complete && !unshown;
-  const formOf = (v: View) => (v === "table" && chart ? chartAsTable(chart) : v === "other" && other ? other : item.spec) as AnySpec;
+  const formOf = (v: View) => (v === "table" && chart ? chartAsTable(chart) : v === "other" && other ? other : spec ?? item.spec) as AnySpec;
   const shown = useMemo(() => formOf(view), [view, chart, other, item.spec]);   // eslint-disable-line react-hooks/exhaustive-deps
   const views: [View, string][] = !chart || chart.component === "gauge" ? [] : !other ? [["own", chart.component === "timeline" ? "Timeline" : "Chart"], ["table", "Table"]]
     : [...([["own", viewName(chart)], ["other", viewName(other)]] as [View, string][]).sort((a, b) => Number(b[1] === "Bars") - Number(a[1] === "Bars")), ["table", "Table"]];
@@ -152,14 +161,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   }
   useEffect(() => () => clearTimeout(quiet.current), []);
 
-  /** What Copy and Save as CSV take: the data, in the order it is being shown in. */
-  function asShown(): AnySpec {
-    const own = item.spec as AnySpec;
-    const table = own.component === "table" ? own : chart && view === "table" ? chartAsTable(chart, String) : null;
-    if (!sort || !table) return own;
-    const numeric = table.rows.every((r) => !r[sort.column] || /\d/.test(r[sort.column]));
-    return { ...table, rows: sortRows(table.rows, sort.column, numeric, sort.down).map((i) => table.rows[i]) };
-  }
+  const asShown = () => shownSpec(spec, item.spec as AnySpec, view, sort);
   async function copy() {
     try { await navigator.clipboard.writeText(copyText(asShown())); tell("copy", "Copied"); }
     catch (e) { tell("copy", `Couldn't copy: ${(e as Error).message}`); }

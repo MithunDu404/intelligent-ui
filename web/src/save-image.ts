@@ -67,6 +67,14 @@ function drawKey(ctx: CanvasRenderingContext2D, key: Key, width: number, top: nu
 
 interface Caption { title: string; unit?: string | null; source: string; theme: Theme }
 
+export function titleFit(width: number, titleW: number, unitW: number) {
+  if (!unitW) return { titleMax: Math.min(titleW, width), unitMax: 0, unitX: 0 };
+  const avail = Math.max(0, width - 10);
+  const unitMax = titleW + unitW <= avail ? unitW : Math.min(unitW, Math.max(avail * 0.35, avail - titleW));
+  const titleMax = Math.min(titleW, avail - unitMax);
+  return { titleMax, unitMax, unitX: titleMax + 10 };
+}
+
 /** A drawn visual as a PNG, with its title above and where it came from below. */
 async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption): Promise<Blob> {
   const { width, height } = svg.getBoundingClientRect();
@@ -82,8 +90,13 @@ async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption):
   canvas.width = (width + 2 * PAD) * SCALE; canvas.height = (height + keyHigh + 2 * PAD + 76) * SCALE;
   ctx.scale(SCALE, SCALE);
   ctx.fillStyle = c.page; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = c.text; ctx.font = `600 22px ${FONT}`; ctx.fillText(title, PAD, PAD + 16, width);
-  if (unit) { const x = PAD + ctx.measureText(title).width + 10; ctx.fillStyle = c.muted; ctx.font = `400 16px ${FONT}`; ctx.fillText(unit, x, PAD + 16); }
+  ctx.font = `600 22px ${FONT}`;
+  const titleW = ctx.measureText(title).width;
+  ctx.font = `400 16px ${FONT}`;
+  const unitW = unit ? ctx.measureText(unit).width : 0;
+  const { titleMax, unitMax, unitX } = titleFit(width, titleW, unitW);
+  ctx.fillStyle = c.text; ctx.font = `600 22px ${FONT}`; ctx.fillText(title, PAD, PAD + 16, titleMax);
+  if (unit) { ctx.fillStyle = c.muted; ctx.font = `400 16px ${FONT}`; ctx.fillText(unit, PAD + unitX, PAD + 16, unitMax); }
   const under = svg.parentElement!.querySelector<HTMLCanvasElement>(":scope > canvas");   // a 3D view is drawn there
   if (under) ctx.drawImage(under, PAD, PAD + 36, width, height);
   ctx.drawImage(picture, PAD, PAD + 36, width, height);

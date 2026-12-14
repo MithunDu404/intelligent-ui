@@ -44,10 +44,7 @@ def path() -> pathlib.Path:
 
 
 def load() -> list[Note]:
-    try:
-        return _list.validate_json(path().read_bytes())
-    except FileNotFoundError:
-        return []
+    return ms.read_list(path(), _list)
 
 
 def save(notes: list[Note]) -> None:

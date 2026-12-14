@@ -11,7 +11,7 @@ interface Listed {
   columns: (spec: never) => Column[];
   /** The one number of a part, when it has just one. */
   value?: string;
-  detail?: (row: Row, spec: never) => string;
+  detail?: (row: Row, spec: never, index: number) => string;
 }
 interface Column { key: string; label: string; number: boolean; blank?: boolean }
 type Cell = string | number | null;
@@ -49,7 +49,7 @@ const LISTS: Partial<Record<VisualSpec["component"], Listed>> = {
   treemap: {
     list: "items", one: "part", value: "value", name: (r) => r.label as string,
     columns: (s: Of<"treemap">) => [text("label", "Name"), text("parent", "Part of", true), number("value", s.unit ?? "Value", true)],
-    detail: (r, s: Of<"treemap">) => withUnit(sizeOf(s, r.label as string, r.value as number | null), s.unit),
+    detail: (r, s: Of<"treemap">, i) => withUnit(sizeAt(s, i) ?? (r.value as number | null) ?? 0, s.unit),
   },
   box_plot: {
     list: "groups", one: "group", name: (r) => r.label as string,
@@ -87,14 +87,18 @@ export const isChart = (spec: AnySpec): spec is Chart => ![...OWN, "widget"].inc
 /** The kinds this file describes: every chart but bars and lines. */
 export const isOther = (spec: AnySpec) => isGridded(spec) || !!listed(spec) || spec.component === "gauge";
 
-const childrenOf = (spec: Of<"treemap">, label: string) => spec.items.filter((x) => x.parent === label && x.label !== label);
+const parentIndex = (spec: Of<"treemap">, i: number) => {
+  const p = spec.items[i].parent;
+  return !p || p === spec.items[i].label ? -1 : spec.items.findIndex((x) => x.label === p);
+};
+const childrenAt = (spec: Of<"treemap">, i: number) => spec.items.flatMap((_, j) => (parentIndex(spec, j) === i ? [j] : []));
 /** How big a part is drawn: all that is in it, or its own value when nothing is. */
-function sizeOf(spec: Of<"treemap">, label: string, own: number | null, above: string[] = []): number {
-  const inside = above.includes(label) ? [] : childrenOf(spec, label);
-  return inside.length ? inside.reduce((n, x) => n + sizeOf(spec, x.label, x.value, [...above, label]), 0) : own ?? 0;
+function sizeAt(spec: Of<"treemap">, i: number, above: number[] = []): number {
+  const inside = above.includes(i) ? [] : childrenAt(spec, i);
+  return inside.length ? inside.reduce((n, j) => n + sizeAt(spec, j, [...above, i]), 0) : spec.items[i].value ?? 0;
 }
 /** The parts nothing else is in, as bars, so that none counts twice. */
-export const leavesOf = (spec: Of<"treemap">) => spec.items.filter((x) => !childrenOf(spec, x.label).length).map((x) => ({ label: x.label, value: x.value ?? 0 }));
+export const leavesOf = (spec: Of<"treemap">) => spec.items.filter((_, i) => !childrenAt(spec, i).length).map((x) => ({ label: x.label, value: x.value ?? 0 }));
 
 /** Whether following the links can lead back to where it began. */
 export function goesRound(links: { source: string; target: string }[]): boolean {
@@ -146,7 +150,7 @@ export function partsOfOther(spec: AnySpec): Part[] {
   const names = uniqueNames(rows.map((r) => kind.name(r, spec as never)));
   const parts = rows.map((r, i): Part => {
     const value = kind.value ? r[kind.value] : undefined;
-    return { name: names[i], detail: kind.detail?.(r, spec as never) ?? (typeof value === "number" ? withUnit(value, unit) : undefined), ...(typeof value === "number" && { value }) };
+    return { name: names[i], detail: kind.detail?.(r, spec as never, i) ?? (typeof value === "number" ? withUnit(value, unit) : undefined), ...(typeof value === "number" && { value }) };
   });
   return spec.component === "sankey" ? [...placesOf(spec).map((name) => ({ name, detail: withUnit(through(spec, name), unit) })), ...parts] : parts;
 }
@@ -162,8 +166,9 @@ export function keepOther(spec: AnySpec, names: string[], has: (name: string) =>
     const stay = columns.map(has);   // without one that is both a row and a column, both go
     const only = <T,>(list: T[]) => list.filter((_, j) => stay[j]);
     const next: GridRow[] = kept.map((r) => ({ ...r, values: only(r.values) }));
-    const left = Math.min(kept.length, stay.filter(Boolean).length);
-    return { spec: spec.component === "heatmap" ? { ...spec, columns: only(spec.columns), rows: next } : { ...spec, axes: only(spec.axes), rows: next }, left: spec.component === "radar_chart" && left < 3 ? 0 : left };
+    const cols = stay.filter(Boolean).length;
+    const left = Math.min(kept.length, cols);
+    return { spec: spec.component === "heatmap" ? { ...spec, columns: only(spec.columns), rows: next } : { ...spec, axes: only(spec.axes), rows: next }, left: spec.component === "radar_chart" && cols < 3 ? 0 : left };
   }
   const kind = listed(spec);
   if (!kind) throw new Error("This has no parts to take away.");
@@ -180,7 +185,7 @@ export function keepOther(spec: AnySpec, names: string[], has: (name: string) =>
   }
   if (spec.component === "treemap") {
     const gone = names.some((n) => has(n)) ? null : new Set(names);
-    const up = (i: number): string[] => { const out: string[] = []; for (let at = i; at >= 0 && out.length <= rows.length; at = spec.items.findIndex((x) => x.label === spec.items[at].parent)) out.push(own[at]); return out; };
+    const up = (i: number): string[] => { const out: string[] = []; for (let at = i; at >= 0 && out.length <= rows.length; at = parentIndex(spec, at)) out.push(own[at]); return out; };
     // Taking a part away takes what is in it too. Keeping one keeps what is in it and what it is in.
     stay = own.map((name, i) => (gone ? !up(i).some((n) => gone.has(n)) : up(i).some((n) => names.includes(n)) || names.some((n) => up(own.indexOf(n)).includes(name))));
   }

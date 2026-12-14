@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 export type ThemePref = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
@@ -25,7 +26,13 @@ export function useThemePref(): [ThemePref, (p: ThemePref) => void, Theme] {
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
   }, []);
-  const theme: Theme = pref === "system" ? (systemDark ? "dark" : "light") : pref;
+  const [printing, setPrinting] = useState(false);   // paper is white
+  useEffect(() => {
+    const [on, off] = [true, false].map((to) => () => flushSync(() => setPrinting(to)));
+    window.addEventListener("beforeprint", on); window.addEventListener("afterprint", off);
+    return () => { window.removeEventListener("beforeprint", on); window.removeEventListener("afterprint", off); };
+  }, []);
+  const theme: Theme = printing ? "light" : pref === "system" ? (systemDark ? "dark" : "light") : pref;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     for (const m of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) m.content = CHART_COLORS[theme].desk;

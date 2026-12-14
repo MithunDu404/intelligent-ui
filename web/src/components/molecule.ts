@@ -34,6 +34,7 @@ export interface Flat { width: number; height: number; labels: FlatLabel[]; bond
 /** The structural formula: carbon is a corner without a letter, and the hydrogen on it is left out. With `every`, all atoms have their letter. */
 export function flatOf(atoms: Atoms, c: ChartColors, room: number, every = false): Flat {
   const { symbols, charges } = atoms;
+  if (!symbols.length) return { width: 0, height: 0, labels: [], bonds: [], spots: [], hidden: 0 };
   const near = symbols.map(() => [] as number[]);
   const tilted = new Set<number>();
   for (const [a, b, , stereo] of atoms.bonds) {
@@ -49,39 +50,56 @@ export function flatOf(atoms: Atoms, c: ChartColors, room: number, every = false
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const pad = Math.min(PAD, Math.max(8, room * 0.2));
   const maxHigh = Math.max(360, room * 1.1);
-  const by = Math.min(stays.length < FEW.atoms ? FEW.wide : WIDEST, Math.max(1, room - 2 * pad) / Math.max(1, right - left), Math.max(1, maxHigh - 2 * pad) / Math.max(1, bottom - top));
-  const at = symbols.map((_, i) => ({ x: pad + (atoms.x[i] - left) * by, y: pad + (-atoms.y[i] - top) * by }));
-  for (const i of stays) {
-    if (symbols[i] !== "H" || near[i].length !== 1 || !stays.some((j) => j !== i && Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) < CLOSE)) continue;
-    const from = at[near[i][0]];
-    const [dx, dy] = [at[i].x - from.x, at[i].y - from.y];
-    const aside = [0.6, -0.6, 1.1, -1.1].map((turn) => ({ x: from.x + dx * Math.cos(turn) - dy * Math.sin(turn), y: from.y + dx * Math.sin(turn) + dy * Math.cos(turn) }));
-    const clearance = (p: { x: number; y: number }) => stays.reduce((best, k) => (k === i ? best : Math.min(best, Math.hypot(p.x - at[k].x, p.y - at[k].y))), Infinity);
-    at[i] = aside.sort((p, q) => clearance(q) - clearance(p))[0];
-  }
+  let by = Math.min(stays.length < FEW.atoms ? FEW.wide : WIDEST, Math.max(1, room - 2 * pad) / Math.max(1, right - left), Math.max(1, maxHigh - 2 * pad) / Math.max(1, bottom - top));
   const seen = near.map((list) => list.filter((j) => !gone.has(j)));
-
   const span = (text: string) => [...text].reduce((w, ch) => w + (SUB.includes(ch) || "⁺⁻²³⁴⁵⁶".includes(ch) ? SIZE * 0.44 : SIZE * 0.62), 0);
-  const labels: FlatLabel[] = [];
-  const named = new Set<number>();
-  const boxOf = new Map<number, { left: number; right: number; halfH: number }>();
-  for (const i of stays) {
-    const symbol = symbols[i];
-    if (symbol === "C" && !all && !charges[i] && seen[i].length) continue;
-    named.add(i);
-    const held = near[i].length - seen[i].length;
-    const h = held ? `H${held > 1 ? SUB[held] : ""}` : "";
-    const side = seen[i].reduce((sum, j) => sum + at[j].x - at[i].x, 0);
-    const first = !!h && side > 1 && seen[i].every((j) => at[j].x - at[i].x >= -1);
-    const [before, after] = [first ? h : "", `${first ? "" : h}${chargeOf(charges[i])}`];
-    const half = span(symbol) / 2;
-    boxOf.set(i, { left: half + span(before), right: half + span(after), halfH: SIZE * 0.68 });
-    labels.push({ symbol, before, after, ...at[i], color: letterColor(symbol, c) });
+  const place = (scale: number) => {
+    const at = symbols.map((_, i) => ({ x: pad + (atoms.x[i] - left) * scale, y: pad + (-atoms.y[i] - top) * scale }));
+    for (const i of stays) {
+      if (symbols[i] !== "H" || near[i].length !== 1 || !stays.some((j) => j !== i && Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) < CLOSE)) continue;
+      const from = at[near[i][0]];
+      const [dx, dy] = [at[i].x - from.x, at[i].y - from.y];
+      const aside = [0.6, -0.6, 1.1, -1.1].map((turn) => ({ x: from.x + dx * Math.cos(turn) - dy * Math.sin(turn), y: from.y + dx * Math.sin(turn) + dy * Math.cos(turn) }));
+      const clearance = (p: { x: number; y: number }) => stays.reduce((best, k) => (k === i ? best : Math.min(best, Math.hypot(p.x - at[k].x, p.y - at[k].y))), Infinity);
+      at[i] = aside.sort((p, q) => clearance(q) - clearance(p))[0];
+    }
+    const labels: FlatLabel[] = [];
+    const named = new Set<number>();
+    const boxOf = new Map<number, { left: number; right: number; halfH: number }>();
+    for (const i of stays) {
+      const symbol = symbols[i];
+      if (symbol === "C" && !all && !charges[i] && seen[i].length) continue;
+      named.add(i);
+      const held = near[i].length - seen[i].length;
+      const h = held ? `H${held > 1 ? SUB[held] : ""}` : "";
+      const side = seen[i].reduce((sum, j) => sum + at[j].x - at[i].x, 0);
+      const first = !!h && side > 1 && seen[i].every((j) => at[j].x - at[i].x >= -1);
+      const [before, after] = [first ? h : "", `${first ? "" : h}${chargeOf(charges[i])}`];
+      const half = span(symbol) / 2;
+      boxOf.set(i, { left: half + span(before), right: half + span(after), halfH: SIZE * 0.68 });
+      labels.push({ symbol, before, after, ...at[i], color: letterColor(symbol, c) });
+    }
+    const minX = Math.min(...stays.map((i) => Math.min(at[i].x - pad, at[i].x - (boxOf.get(i)?.left ?? 0) - 8)));
+    const maxX = Math.max(...stays.map((i) => Math.max(at[i].x + pad, at[i].x + (boxOf.get(i)?.right ?? 0) + 8)));
+    const minY = Math.min(...stays.map((i) => Math.min(at[i].y - pad, at[i].y - (named.has(i) ? SIZE * 0.68 + 4 : 0))));
+    const maxY = Math.max(...stays.map((i) => Math.max(at[i].y + pad, at[i].y + (named.has(i) ? SIZE * 0.68 + 4 : 0))));
+    return { at, labels, boxOf, minX, maxX, minY, maxY };
+  };
+  let fit = place(by);
+  for (let pass = 0; pass < 2 && fit.maxX - fit.minX > room; pass++) {
+    let next = by;
+    for (const i of stays) for (const j of stays) {
+      const dx = fit.at[j].x - fit.at[i].x;
+      if (dx <= 0) continue;
+      const leftPad = Math.max(pad, (fit.boxOf.get(i)?.left ?? 0) + 8);
+      const rightPad = Math.max(pad, (fit.boxOf.get(j)?.right ?? 0) + 8);
+      next = Math.min(next, (Math.max(1, room - leftPad - rightPad) / dx) * by);
+    }
+    if (next >= by * 0.999) break;
+    by = next;
+    fit = place(by);
   }
-  const minX = Math.min(...stays.map((i) => Math.min(at[i].x - pad, at[i].x - (boxOf.get(i)?.left ?? 0) - 8)));
-  const maxX = Math.max(...stays.map((i) => Math.max(at[i].x + pad, at[i].x + (boxOf.get(i)?.right ?? 0) + 8)));
-  const minY = Math.min(...stays.map((i) => Math.min(at[i].y - pad, at[i].y - (named.has(i) ? SIZE * 0.68 + 4 : 0))));
-  const maxY = Math.max(...stays.map((i) => Math.max(at[i].y + pad, at[i].y + (named.has(i) ? SIZE * 0.68 + 4 : 0))));
+  const { at, labels, boxOf, minX, maxX, minY, maxY } = fit;
   const [shiftX, shiftY] = [-minX, -minY];
   for (const p of at) { p.x += shiftX; p.y += shiftY; }
   for (const l of labels) { l.x += shiftX; l.y += shiftY; }

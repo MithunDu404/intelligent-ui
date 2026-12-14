@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { partsOf } from "../edit-spec.ts";
 import { CannotDraw } from "../kinds.ts";
-import { usePicking } from "../pick.ts";
+import { pointAt, usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
 import { measure, useWidth } from "../use-width.ts";
 import type { Timeline } from "../visual-spec.gen.ts";
@@ -29,21 +29,25 @@ export default function TimelineView({ spec, streaming }: { spec: Timeline; stre
               <line className="timeline-axis" x1={left} x2={width} y1={bottom} y2={bottom} />
               {lanes.map((l) => <text key={l.name} className="timeline-lane" y={l.y + 5}>{l.lines.map((words, i) => <tspan key={i} x={0} dy={i ? LINE : 0}>{words}</tspan>)}</text>)}
             </>}
-            {events.map((e) => (
+            {events.map((e) => {
+              const laneLines = tall && e.lane ? e.lane.split("\n") : [];
+              const rows = tall ? Math.max(e.label.length + laneLines.length, e.date.split("\n").length) : e.label.length;
+              return (
               <g key={e.name} className={`timeline-event${on.length && !on.includes(e.name) ? " timeline-dim" : ""}${picked.includes(e.name) ? " timeline-on" : ""}`} style={{ transform: `translate(0, ${e.y}px)` }}
                 onClick={(m) => toggle?.(e.name, m.shiftKey)} onPointerEnter={() => setOver(e.name)} onPointerLeave={() => setOver("")}>
                 <rect className="timeline-hit" x={tall ? 0 : Math.min(e.x - 8, e.end ? e.textX - wide(e) : e.x)} y={-BAR / 2}
-                  width={tall ? width : e.inside ? e.width : wide(e) + e.width + 24} height={tall || e.label.length > 1 ? e.label.length * LINE + 4 : BAR} />
+                  width={tall ? width : e.inside ? e.width : wide(e) + e.width + 24} height={tall || rows > 1 ? Math.max(BAR, rows * LINE + 4) : BAR} />
                 {e.width > 0 ? <rect className="timeline-bar" x={tall ? e.x - e.width / 2 : e.x} y={-BAR / 2} width={e.width} height={e.span ?? BAR} rx={4} /> : <circle className="timeline-dot" cx={e.x} cy={0} r={5} />}
                 {tall && e.date.split("\n").map((d, i) => <text key={i} className="timeline-quiet" x={DATES - 8} y={5 + i * LINE} textAnchor="end">{d}</text>)}
                 {e.label.map((l, i) => <text key={i} className={`timeline-label${e.inside ? " timeline-inside" : ""}`} x={e.textX} y={5 + i * LINE} textAnchor={e.end ? "end" : "start"}>{l}</text>)}
-                {tall && e.lane && <text className="timeline-quiet" x={e.textX} y={5 + e.label.length * LINE}>{e.lane}</text>}
+                {laneLines.map((l, i) => <text key={i} className="timeline-quiet" x={e.textX} y={5 + (e.label.length + i) * LINE}>{l}</text>)}
               </g>
-            ))}
+              );
+            })}
           </svg>
         )}
       </div>
-      {events.some((e) => e.note || !tall) && <p className="timeline-note" aria-live="polite">{told ? <><b>{told.date.replace("\n", " ")}</b> {told.note ?? told.label.join(" ")}</> : !streaming && <span className="quiet">{tall ? "Tap" : "Point at"} an event to read about it</span>}</p>}
+      {events.some((e) => e.note || !tall) && <p className="timeline-note" aria-live="polite">{told ? <><b>{told.date.replace("\n", " ")}</b> {told.note ?? told.label.join(" ")}</> : !streaming && <span className="quiet">{pointAt()} an event to read about it</span>}</p>}
       {badStarts.length > 0 && !streaming && <p className="problem" role="status">Left out, because the date can't be read: {badStarts.join(", ")}.</p>}
       {badEnds.length > 0 && !streaming && <p className="problem" role="status">Shown without its end, because that can't be right: {badEnds.join(", ")}.</p>}
       {!streaming && <PickList parts={partsOf(spec)} label={spec.title} spec={spec} />}

@@ -7,14 +7,19 @@ const STEPS = 48;
 export function flight(from: Spot, to: Spot): Spot[] {
   const rad = Math.PI / 180;
   const vector = ([lat, lon]: Spot) => [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)];
+  const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const unit = (v: number[]) => { const n = Math.hypot(...v) || 1; return v.map((k) => k / n); };
   const [a, b] = [vector(from), vector(to)];
   const angle = Math.acos(Math.min(1, Math.max(-1, a.reduce((n, v, i) => n + v * b[i], 0))));
-  if (angle < 1e-6 || Math.PI - angle < 1e-6) return [from, to];
+  if (angle < 1e-6) return [from, to];
+  const turn = cross(a, b);
+  const axis = Math.hypot(...turn) > 1e-6 ? unit(turn) : unit(cross(a, Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+  const side = cross(axis, a);
   let last = from[1];
   return Array.from({ length: STEPS + 1 }, (_, i): Spot => {
     const t = i / STEPS;
-    const [p, q] = [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)];
-    const [x, y, z] = a.map((v, k) => v * p + b[k] * q);
+    const [c, s] = [Math.cos(t * angle), Math.sin(t * angle)];
+    const [x, y, z] = a.map((v, k) => v * c + side[k] * s);
     let lon = Math.atan2(y, x) / rad;
     while (lon - last > 180) lon -= 360;
     while (last - lon > 180) lon += 360;
@@ -35,8 +40,9 @@ export function together(lons: number[], crossing: boolean): (lon: number) => nu
   if (sorted.length < 2) return (lon) => lon;
   const gaps = sorted.map((lon, i) => (i ? lon - sorted[i - 1] : lon + 360 - sorted.at(-1)!));
   const widest = gaps.indexOf(Math.max(...gaps));
-  const start = sorted[widest];
-  if (!widest || (!crossing && 360 - gaps[widest] > 180)) return (lon) => lon;
+  const cut = widest || !crossing ? widest : 1 + gaps.slice(1).indexOf(Math.max(...gaps.slice(1)));
+  if (!cut || (!crossing && 360 - gaps[cut] > 180)) return (lon) => lon;
+  const start = sorted[cut];
   return (lon) => (lon < start ? lon + 360 : lon);
 }
 

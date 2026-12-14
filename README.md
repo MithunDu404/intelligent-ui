@@ -128,7 +128,7 @@ Type or paste any text and press Enter. To get a certain kind of visual, say so 
 
 ### The interface
 
-A chatbot that answers in words, with a visual, or with both. The page is described in [docs/chat-plan.md](docs/chat-plan.md), what you can do with a visual in [docs/ux-plan.md](docs/ux-plan.md), and the look in [docs/look.md](docs/look.md). What was wrong with the first versions is in [docs/ui-review.md](docs/ui-review.md) and [docs/ux-review.md](docs/ux-review.md).
+A chatbot that answers in words, with a visual, or with both. The page is described in [docs/chat-plan.md](docs/chat-plan.md), what you can do with a visual in [docs/ux-plan.md](docs/ux-plan.md), and the look in [docs/look.md](docs/look.md). What was wrong with the first versions is in [docs/ui-review.md](docs/ui-review.md) and [docs/ux-review.md](docs/ux-review.md), and what the last audit found in [docs/audit.md](docs/audit.md).
 
 - **Words, a visual, or both:** "Why is the sky blue?" gets words, "How did signups do?" gets words and a chart, "Make an EMI calculator" gets just the calculator. The AI decides; the rules are in `SYSTEM_PROMPT` (`web/src/agent.ts`).
 - **One scrolling chat:** your messages on the right, answers below them. A new question goes to the top of the window and the answer fills in under it. **Edit** replaces a message and what came after it, **Answer again** asks once more, and both can be undone.
@@ -190,16 +190,20 @@ Text longer than 1,200 characters skips the agent and goes straight to the visua
 **Connectors**, at the bottom of the sidebar, lets the agent use any app that has an MCP server. Give it a name, the address of the server (it usually ends in `/mcp`) and a key if it needs one, then ask things like "what did I spend this week?" or "add 20 for tea", typed or spoken.
 
 - **Key or sign-in.** A key goes along as `Authorization: Bearer …`, or in a header you name. An app that has its own sign-in (OAuth with automatic registration) shows a **Sign in** button, and the sign-in renews itself.
-- **What a tool may do.** Tools the app marks as only reading run at once. All others ask first, with everything they would be given. You can change that for each tool, or switch it off.
+- **What a tool may do.** Tools the app marks as only reading run at once. All others ask first, with everything they would be given. You can change that for each tool, for all that a search finds, or switch it off.
 - **For your own apps:** mark reading tools with `readOnlyHint`, describe each tool in a sentence or two, put what the agent should know in the server's `instructions` (2,000 characters are used), and keep answers under 3,800 characters, since longer ones are cut.
 - Connectors are kept in `connectors.json`, outside Git, and work only on the computer running the server. What a tool finds is sent to your conversation model.
 - Not supported: servers that start as a program instead of having an address (stdio), pictures in a tool's answer, and sign-ins that need an app to be registered by hand first.
+
+### Your chats
+
+Chats are kept in this browser only. The pen beside one gives it a name. **Settings**, under **Your chats**, saves a copy of all of them to a file and puts one back, here or in another browser.
 
 ### Channels and memory
 
 Each connector gets a channel in the sidebar, with its own chats. The agent there has that app's tools. **Main** has none of them: it knows each channel in a line or two and hands it tasks (several at once when needed), so the tools and raw results of an app cost tokens only in its own channel. When a channel needs your yes, the question shows in Main. A channel's start page lists what it last did for Main.
 
-**Memory** holds short notes that go along with every question: those for everywhere, and those of the channel you are in. The agent adds one when you ask it to or tell it something lasting, and shows that it did. You can read, add and forget them under **Memory**. They are kept in `memory.json`, outside Git, at most 60 in one place.
+**Memory** holds short notes that go along with every question: those for everywhere, and those of the channel you are in. The agent adds one when you ask it to or tell it something lasting, and shows that it did. You can read, add, change and forget them under **Memory**. They are kept in `memory.json`, outside Git, at most 60 in one place.
 
 ### The old voice bot
 

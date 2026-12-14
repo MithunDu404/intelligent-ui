@@ -6,6 +6,16 @@ const PREFIX = "iui-talk-";
 interface Talk { entries: Entry[]; items: Item[] }
 export interface Saved { entries: Entry[]; items: Item[] }
 
+/** Whether what was read is a conversation that the page can show. */
+function isTalk(t: Talk): boolean {
+  return Array.isArray(t?.entries) && Array.isArray(t.items) && t.entries.every((e) => typeof e?.order === "number" && typeof e.talk === "number" && typeof e.question === "string" && typeof e.text === "string")
+    && t.items.every((i) => typeof i?.id === "string" && typeof i.order === "number" && typeof i.req?.text === "string");
+}
+
+function readTalk(raw: string): Talk | null {
+  try { const t = JSON.parse(raw) as Talk; return isTalk(t) ? t : null; } catch { return null; }
+}
+
 /** Gives every loaded entry an order below zero, oldest lowest, so new questions (1 and up) always come after. */
 export function renumber(talks: Talk[]): Saved {
   const out: Saved = { entries: [], items: [] };
@@ -43,12 +53,11 @@ export function loadTalks(): Saved & Store & { damaged: number } {
   let damaged = 0;
   for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))) {
     const raw = localStorage.getItem(key)!;
-    try {
-      const t = JSON.parse(raw) as Talk;
-      if (!t.entries.length) continue;
-      talks.push(t);
-      seen.set(t.entries[0].talk, raw);
-    } catch { damaged++; }
+    const t = readTalk(raw);
+    if (!t) { damaged++; continue; }
+    if (!t.entries.length) continue;
+    talks.push(t);
+    seen.set(t.entries[0].talk, raw);
   }
   const saved = renumber(talks);
   return { ...saved, damaged, seen, written: pack(saved.entries, saved.items, (it) => ownerOf(it, saved.entries)) };
@@ -72,11 +81,38 @@ export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entr
       to = Math.max(Date.now(), ...talks.keys(), ...moved.values()) + 1;
       const t = JSON.parse(json) as Talk;
       text = JSON.stringify({ ...t, entries: t.entries.map((e) => ({ ...e, talk: to })) });
-      moved.set(talk, to);
-      written.delete(talk); seen.delete(talk);
     }
     localStorage.setItem(PREFIX + to, text);
+    if (to !== talk) { moved.set(talk, to); written.delete(talk); seen.delete(talk); }
     written.set(to, text); seen.set(to, text);
   }
   return moved;
+}
+
+/** Every conversation that can be read as one file, to keep or to take to another browser, and how many can't. */
+export function backup(): { text: string; damaged: number } {
+  const talks: Talk[] = [];
+  let damaged = 0;
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))) {
+    const t = readTalk(localStorage.getItem(key)!);
+    if (t) talks.push(t); else damaged++;
+  }
+  return { text: JSON.stringify({ app: "Intelligent UI", talks }), damaged };
+}
+
+/** Puts the conversations of such a file back, beside those that are here. Returns how many were new. */
+export function restore(text: string): number {
+  let talks: Talk[];
+  try { talks = (JSON.parse(text) as { talks: Talk[] }).talks; } catch { throw new Error("That file isn't a copy of your chats."); }
+  if (!Array.isArray(talks) || !talks.every(isTalk)) throw new Error("That file isn't a copy of your chats.");
+  let added = 0;
+  for (const t of talks.filter((x) => x.entries.length)) {
+    const at = (to: number) => JSON.stringify({ ...t, entries: t.entries.map((e) => ({ ...e, talk: to })) });
+    let to = t.entries[0].talk;
+    while (localStorage.getItem(PREFIX + to) !== null && localStorage.getItem(PREFIX + to) !== at(to)) to++;
+    if (localStorage.getItem(PREFIX + to) !== null) continue;
+    localStorage.setItem(PREFIX + to, at(to));
+    added++;
+  }
+  return added;
 }

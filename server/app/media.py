@@ -64,7 +64,7 @@ def _plain(text: str | None, most: int = 90) -> str | None:
 
 
 def _words(text: str) -> list[str]:
-    return [w.rstrip("s") for w in re.findall(r"\w+", text.lower()) if len(w) > 2]
+    return [w.rstrip("s") for w in re.findall(r"[\w\u0900-\u0963\u0981-\u0dff]+", text.lower()) if len(w) > 2]
 
 
 async def _json(http: httpx.AsyncClient, url: str, **kw) -> dict:
@@ -88,12 +88,12 @@ async def _commons(http: httpx.AsyncClient, kind: str, query: str) -> list[dict]
         src, poster = info.get("url"), None
         ready = [d for d in info.get("derivatives") or [] if TYPES.match(d.get("type", "").split(";")[0])]
         if kind == "image":
-            if info.get("mime") not in ("image/jpeg", "image/png", "image/webp") or min(info.get("width", 0), info.get("height", 0)) < 300:
+            if info.get("mime") not in ("image/jpeg", "image/png", "image/webp") or min(info.get("width") or 0, info.get("height") or 0) < 300:
                 continue
             src = info.get("thumburl") or src
         elif kind == "video":
-            fits = sorted((d for d in ready if d["type"].startswith("video/webm") and 240 <= d.get("height", 0) <= 480), key=lambda d: d["height"])
-            hi = sorted((d for d in ready if d["type"].startswith("video/webm") and 480 < d.get("height", 0) <= 1080), key=lambda d: d["height"])
+            fits = sorted((d for d in ready if d["type"].startswith("video/webm") and 240 <= (d.get("height") or 0) <= 480), key=lambda d: d["height"])
+            hi = sorted((d for d in ready if d["type"].startswith("video/webm") and 480 < (d.get("height") or 0) <= 1080), key=lambda d: d["height"])
             picked = fits[-1]["src"] if fits else hi[0]["src"] if hi else None
             if not picked and not TYPES.match((info.get("mime") or "").split(";")[0].strip().lower()):
                 continue
@@ -206,6 +206,7 @@ async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = N
             early = dict(zip(qs, await asyncio.gather(*(_search(own, kind, q) for q in qs), return_exceptions=True)))
     for query in queries[:MOST_PHOTOS]:
         hits: list[dict] = []
+        youtube = ""
         if not query.strip() or NOT_HERE.search(query):
             files.append(None)
             continue
@@ -213,13 +214,16 @@ async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = N
             try:
                 hits = await _youtube(own, query, key)
             except UNREADABLE as e:
-                problem = f"YouTube couldn't be searched ({_why(e)}), " + ("so this is from Wikimedia Commons" if keys.get("wikimedia") else "and Wikimedia Commons isn't set up")
+                youtube = f"YouTube couldn't be searched ({_why(e)}), "
+                problem = youtube + ("and Wikimedia Commons has none" if keys.get("wikimedia") else "and Wikimedia Commons isn't set up")
         if not hits:
             try:
                 got = early[query] if query in early else (_cache_get(_found, (kind, query.strip().lower())) or []) if down else await _search(own, kind, query)
                 if isinstance(got, BaseException):
                     raise got
                 hits = got
+                if youtube and hits:
+                    problem = f"{youtube}so this is from Wikimedia Commons"
             except UNREADABLE as e:
                 problem, down = _why(e), True
         used = {f["page"] for f in files if f}

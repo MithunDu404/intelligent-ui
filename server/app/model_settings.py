@@ -23,7 +23,7 @@ import re
 import tempfile
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 ROLES = ("visuals", "voice")
 Role = Literal["visuals", "voice"]
@@ -110,6 +110,19 @@ def problems() -> list[str]:
     """Choices that were made but can't be used, for the settings page and the log."""
     return _read()[1] + [f"{name} in .env is not a model id like provider/model, so it is not used."
                          for name in ("OPENROUTER_MODEL", "OPENROUTER_VOICE_MODEL") if (os.getenv(name) or "").strip() and not _from_env(name)]
+
+
+class Unreadable(Exception):
+    """A file of the user's that is damaged. Reading it as empty would lose what is in it at the next save."""
+
+
+def read_list(path: pathlib.Path, of: TypeAdapter) -> list:
+    try:
+        return of.validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as e:
+        raise Unreadable(f"{path.name} in the server's folder can't be read. Put it right, or move it away to start afresh.") from e
 
 
 def write_file(path: pathlib.Path, text: str) -> None:

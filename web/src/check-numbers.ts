@@ -1,11 +1,7 @@
 import { partsOf } from "./edit-spec.ts";
 import { cellName, countedColumns, globeNames, isChart, isGridded, placesOf, sidesOf } from "./kinds.ts";
-import { chartAsTable, copyText, type AnySpec } from "./spec-text.ts";
+import { chartAsTable, copyText, scaleOf, type AnySpec } from "./spec-text.ts";
 
-const SCALES: [RegExp, number][] = [
-  [/^(k|thousand|हज़ार|हजार)$/i, 1e3], [/^(l|lakhs?|lacs?|लाख)$/i, 1e5], [/^(m|mn|million)$/i, 1e6],
-  [/^(cr|crores?|करोड़|करोड)$/i, 1e7], [/^(b|bn|billion)$/i, 1e9], [/^(t|tn|trillion)$/i, 1e12],
-];
 /** A minus counts only right before the number and after a gap, so "10-20" and "Jul - 120" have none. */
 const NUMBER = /((?<![\d\p{L}%)])[-−](?:rs\.?\s?|[₹$€£])?)?(\d+(?:,\d+)*(?:\.\d+)?|\.\d+)\s*([a-z\u0900-\u097f]+)?/giu;
 const GROUPED = /^\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/;
@@ -34,7 +30,7 @@ function amountsIn(text: string): number[][] {
   const out: number[][] = [];
   const plain = text.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
   for (const [, minus, written, word] of plain.matchAll(NUMBER)) {
-    const scale = (word && SCALES.find(([re]) => re.test(word))?.[1]) || 1;
+    const scale = scaleOf(word);
     const sign = minus ? -1 : 1;
     for (const one of GROUPED.test(written) ? [written.replace(/,/g, "")] : written.split(",")) {
       const n = Number(one) * sign;

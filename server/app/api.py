@@ -46,7 +46,7 @@ def session_id(authorization: str = Header("")) -> str:
 
 
 @app.get("/api/visuals/{visual_id}/{seq}")
-def get_envelope(visual_id: str, seq: int, sid: str = Depends(session_id)):
+async def get_envelope(visual_id: str, seq: int, sid: str = Depends(session_id)):
     key = (sid, visual_id, seq)
     entry = _store.get(key)
     if entry is None:

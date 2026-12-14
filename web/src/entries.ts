@@ -15,6 +15,8 @@ export interface Entry {
   /** When it was asked. */
   at?: number;
   gone?: boolean;
+  /** The name the user gave its conversation. Only its first message has one. */
+  name?: string;
   /** The part of a visual the question was about. */
   about?: string;
   /** Answers to click, when the agent asked something back. */
@@ -159,6 +161,9 @@ const SCRIPTS: [RegExp, string][] = [
   [/\p{Script=Tamil}/u, "ta"], [/\p{Script=Telugu}/u, "te"], [/\p{Script=Kannada}/u, "kn"], [/\p{Script=Malayalam}/u, "ml"],
 ];
 export const langOf = (text: string) => SCRIPTS.find(([re]) => re.test(text))?.[1];
+
+/** What a conversation is called: the name it was given, or its first question. */
+export const nameOf = (first: Entry) => first.name ?? first.question;
 
 /** What to do about an error, when there is something to do. */
 export function adviceFor(error: string): string | undefined {

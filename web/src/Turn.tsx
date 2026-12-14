@@ -76,7 +76,7 @@ function InApps({ did, stay }: { did: (Did & { key: string })[]; stay: string })
     <ul data-stay={stay} className="did">
       {did.map((d) => (
         <li key={d.key} className={d.state === "failed" ? "did-failed" : undefined}>
-          <Icon name={d.state === "done" ? "check" : "close"} size={14} /><span>{d.state === "waiting" ? `Not done: ${d.what}` : d.what}</span>
+          <Icon name={d.state === "done" ? "check" : "close"} size={14} /><span>{d.state === "failed" && <span className="sr-only">Failed: </span>}{d.state === "waiting" ? `Not done: ${d.what}` : d.what}</span>
         </li>
       ))}
     </ul>
@@ -95,6 +95,21 @@ function AskFirst({ ask: { what, details, channel }, act }: { ask: Ask; act: Doi
   );
 }
 
+const TOLD_MS = 2500;
+/** Copies words, and for a moment says whether that worked. */
+function useCopy(text: string): { told: string; run: () => Promise<void> } {
+  const [told, setTold] = useState("");
+  useEffect(() => {
+    if (!told) return;
+    const t = setTimeout(() => setTold(""), TOLD_MS);
+    return () => clearTimeout(t);
+  }, [told]);
+  return { told, run: async () => {
+    try { await navigator.clipboard.writeText(text); setTold("Copied"); }
+    catch (e) { setTold(`Couldn't copy: ${(e as Error).message}`); }
+  } };
+}
+
 const specOf = (item: Item): AnySpec | null => { const v = validateSpec(item.spec); return v.ok ? v.spec : null; };
 const kindOf = (item: Item) => COMPONENT_META[item.component ?? ""]?.label ?? "Visual";
 const titleOf = (item: Item) => (item.spec as { title?: string } | undefined)?.title;
@@ -102,6 +117,7 @@ const titleOf = (item: Item) => (item.spec as { title?: string } | undefined)?.t
 function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; inert?: boolean; canEdit: boolean }) {
   const box = useRef<HTMLHeadingElement>(null);
   const [whole, setWhole] = useState(false);
+  const copy = useCopy(entry.question);
   const [cut, setCut] = useState(false);
   const [peek, setPeek] = useState(false);   // the file is open
   useEffect(() => {
@@ -119,11 +135,12 @@ function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; in
       )}
       {peek && entry.file && <pre className="file" tabIndex={0} aria-label={entry.file.name}>{entry.file.text}</pre>}
       <div className="ask-row">
-        <div className="bubble">
+        <div className="bubble" title={entry.at ? new Date(entry.at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }) : undefined}>
           <h2 ref={box} lang={langOf(entry.question)} className={whole ? undefined : "clamped"}><span className="sr-only">You: </span>{entry.question}</h2>
           {(cut || whole) && <button type="button" className="link small" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show all"}</button>}
         </div>
-        {canEdit && <p className="turn-acts ask-acts"><button type="button" className="link" onClick={() => act.edit(entry)}>Edit</button></p>}
+        {canEdit && <p className="turn-acts ask-acts"><button type="button" className="link" aria-live="polite" onClick={() => void copy.run()}>{copy.told || "Copy"}</button>
+          <button type="button" className="link" onClick={() => act.edit(entry)}>Edit</button></p>}
       </div>
     </div>
   );
@@ -131,7 +148,7 @@ function Question({ entry, act, inert, canEdit }: { entry: Entry; act: Doing; in
 
 /** One message and the reply to it: words and visuals in the order they were written. */
 export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo, removed, old, newest, working, fresh, big, beside, picked, pickedIn, linked, pickBar, said, otherSaid, canCompare, asks, act }: TurnProps) {
-  const [copied, setCopied] = useState("");
+  const copy = useCopy([entry.text, ...(entry.work ?? []).flatMap((w) => w.said ?? [])].filter(Boolean).join("\n\n").replace(/\*\*/g, ""));
   const advice = entry.error && adviceFor(entry.error);
   const parts = pieces(entry.text, visuals);
   const nth = (i: number) => parts.slice(0, i).filter((p) => typeof p === "string").length;
@@ -145,12 +162,6 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
 
   const linkable = useMemo(() => (old || beside ? [] : visuals.flatMap((item) => { const spec = item.streaming ? null : specOf(item); return spec ? [{ id: item.id, spec }] : []; })), [visuals, old, beside]);
   const pointed = useSaid(linkable);
-
-  async function copy() {
-    try { await navigator.clipboard.writeText(entry.text.replace(/\*\*/g, "")); setCopied("Copied"); }
-    catch (e) { setCopied(`Couldn't copy: ${(e as Error).message}`); }
-    setTimeout(() => setCopied(""), 2500);
-  }
 
   const figure = (item: Item, scale: number[] | null = null) => (
     <div key={item.id} data-stay={`figure-${item.id}`} className="figure-box" inert={!!big && big !== item.id}>
@@ -214,14 +225,15 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {failed && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
         {!entry.pending && !failed && !entry.choices && (entry.text || idle) && (
           <p data-stay={`acts-${entry.order}`} className="turn-acts" inert={!!big}>
-            {entry.text && <button type="button" className="link" onClick={() => void copy()} aria-live="polite">{copied || (visuals.length ? "Copy text" : "Copy")}</button>}
+            {entry.text && <button type="button" className="link" onClick={() => void copy.run()} aria-live="polite">{copy.told || (visuals.length ? "Copy text" : "Copy")}</button>}
             {idle && <button type="button" className="link" onClick={() => act.retry(entry)}>Answer again</button>}
           </p>
         )}
       </div>
-      {newest && <p className="sr-only" role="status">
-        {!entry.pending && entry.text.replace(/[*_`#]/g, "")} {last && !last.failed && `${last.streaming ? "Drawing" : "Ready"}: ${kindOf(last).toLowerCase()}`}
-      </p>}
+      {newest && <>
+        <p className="sr-only" role="status">{!entry.pending && entry.text.replace(/[*_`#]/g, "")}</p>
+        <p className="sr-only" role="status">{entry.pending ? `${entry.status}…` : entry.stopped ? "Stopped." : entry.note ?? ""} {last && !last.failed && `${last.streaming ? "Drawing" : "Ready"}: ${kindOf(last).toLowerCase()}`}</p>
+      </>}
     </article>
   );
 }, unchanged);

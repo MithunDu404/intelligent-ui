@@ -26,7 +26,10 @@ export default function VideoView({ spec, streaming }: { spec: Video; streaming:
     if (!open || !youtube) return;
     const hear = (e: MessageEvent) => {
       if (e.origin !== YOUTUBE || e.source !== frame.current?.contentWindow || typeof e.data !== "string") return;
-      const { event, info } = JSON.parse(e.data) as { event?: string; info?: { playerState?: number } | number };
+      let msg: { event?: string; info?: { playerState?: number } | number } | null;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      if (!msg || typeof msg !== "object") return;
+      const { event, info } = msg;
       if (event === "onError") { stopsPlaying(stop); setTrouble(info === 101 || info === 150 ? "its maker doesn't let other pages show it. It can be watched on YouTube" : "YouTube can't play it"); }
       const state = typeof info === "object" ? info?.playerState : undefined;
       if (state === PLAYING) startsPlaying(stop); else if (state === PAUSED || state === ENDED) stopsPlaying(stop);

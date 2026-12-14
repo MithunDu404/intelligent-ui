@@ -312,11 +312,11 @@ async def _unwrap_json(chunks: AsyncIterator[str]) -> AsyncIterator[str]:
             continue   # read to the end, so a stream that was cut off is still noticed
         if not started:
             lead += chunk
-            brace = lead.find("{", max(0, lead.find("```")))
-            if brace == -1:
+            opening = re.search(r'\{\s*["}]', lead)   # not any brace: the words before it may have their own
+            if opening is None:
                 continue
             started = True
-            piece, done = feed_json(lead[brace:])
+            piece, done = feed_json(lead[opening.start():])
             lead = ""
         else:
             piece, done = feed_json(chunk)
@@ -332,10 +332,10 @@ _shared: tuple[tuple, object] | None = None
 def shared_client():
     """One client for as long as the key stays the same, so a visual reuses an open connection."""
     global _shared
-    from openai import AsyncOpenAI
+    from openai import AsyncOpenAI, Timeout
     made_for = (os.getenv("OPENROUTER_BASE_URL", keys.OPENROUTER_BASE_URL), keys.get("openrouter"))
     if _shared is None or _shared[0] != made_for:
-        _shared = made_for, AsyncOpenAI(base_url=made_for[0], api_key=made_for[1], default_headers={"X-Title": "Intelligent UI"})
+        _shared = made_for, AsyncOpenAI(base_url=made_for[0], api_key=made_for[1], timeout=Timeout(120, connect=10), default_headers={"X-Title": "Intelligent UI"})
     return _shared[1]
 
 

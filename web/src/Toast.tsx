@@ -9,7 +9,7 @@ export function Toast({ text, onUndo, onDone }: { text: string; onUndo?: () => v
     if (held) return;
     const t = setTimeout(onDone, SHOWN_MS);
     return () => clearTimeout(t);
-  }, [held, text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [held]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <p className="toast" role="status" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>{text}{" "}
       {onUndo && <button type="button" className="link" onClick={() => { onUndo(); onDone(); }}>Undo</button>}</p>

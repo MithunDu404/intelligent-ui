@@ -20,7 +20,7 @@ export function usePlayer(url: string | undefined, known: number, stops: number[
   }, [playing]);
   function play() {
     if (playing) stop();
-    else audio.current!.play().catch((e: Error) => setProblem(e.message));
+    else audio.current!.play().catch((e: Error) => { if (e?.name !== "AbortError") setProblem(e?.message ?? String(e)); });
   }
   const seek = (to: number) => { const t = Math.min(length, Math.max(0, to)); if (audio.current) audio.current.currentTime = t; setAt(t); };
   function onKey(e: KeyboardEvent) {

@@ -45,7 +45,7 @@ const forMain = (c: Connector, remembered: string) => `You are the ${c.name} cha
 
 ${aboutApp(c)}${remembered && `\n\n${remembered}`}`;
 
-interface Worker { agent: VoiceAgent; order: number; id: number; from: number; task: string; details: string[]; said?: string; turn: Promise<unknown> }
+interface Worker { agent: VoiceAgent; order: number; id: number; from: number; task: string; details: string[]; said?: string; turn: Promise<unknown>; closed?: boolean }
 
 /** What the desk needs from the page. */
 export interface Page {
@@ -72,7 +72,7 @@ export class Desk {
   busy = () => [...this.workers.values()].some((w) => w.agent.state().busy);
   stop = () => { for (const w of this.workers.values()) w.agent.stopAnswer(); };
   /** Another chat: its channels know nothing of this one. */
-  reset = () => { this.stop(); this.workers.clear(); this.page.changed(); };
+  reset = () => { this.stop(); for (const w of this.workers.values()) w.closed = true; this.workers.clear(); this.page.changed(); };
 
   private connector(id: string): Connector {
     const c = this.page.connectors().find((x) => x.id === id && x.on);
@@ -93,6 +93,7 @@ export class Desk {
   }
 
   private report(channel: string, w: Worker) {
+    if (w.closed) return;
     const did = entriesFrom(w.agent.state().turns.slice(w.from))[0]?.did ?? [];
     this.page.work(w.order, { id: w.id, channel, did, ...(w.said && { said: w.said }) });
     this.page.changed();
@@ -107,6 +108,7 @@ export class Desk {
   }
 
   private result(channel: string, w: Worker): string {
+    if (w.closed) throw new Error("It was stopped.");
     const { turns, confirm } = w.agent.state();
     if (confirm) return `Not done yet: it needs the user's yes to "${confirm.question}" They see the details with Yes and No. Ask them in one short sentence, then stop.`;
     const last = turns.at(-1);
@@ -123,7 +125,7 @@ export class Desk {
     const w = this.worker(channel);
     const stop = () => w.agent.stopAnswer();
     return this.alone(w, async () => {
-      if (signal.aborted) throw new Error("It was stopped.");
+      if (signal.aborted || w.closed) throw new Error("It was stopped.");
       if (w.agent.state().confirm) {
         if (w.order === order) return "Not done: something else in this channel waits for the user's yes first. Hand this over again after that.";
         await w.agent.answerConfirm(false);   // a new task never counts as the yes to an old one
@@ -148,6 +150,7 @@ export class Desk {
     if (!w?.agent.state().confirm) throw new Error("Nothing waits for a yes in that channel.");
     if (order !== undefined && order <= w.order) throw new Error("The user has not answered yet. Ask them, and wait for their next message.");
     return this.alone(w, async () => {
+      if (w.closed || !w.agent.state().confirm) throw new Error("Nothing waits for a yes in that channel.");
       await w.agent.answerConfirm(yes);
       if (!yes) return "The user said no, so it was not done.";
       const byButton = order === undefined;

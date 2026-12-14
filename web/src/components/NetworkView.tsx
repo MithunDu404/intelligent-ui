@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { partsOf } from "../edit-spec.ts";
 import { CannotDraw } from "../kinds.ts";
-import { usePicking } from "../pick.ts";
+import { pointAt, usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
 import { Skeleton } from "../Skeleton.tsx";
 import { CHART_COLORS, useTheme } from "../theme.ts";
@@ -81,7 +81,7 @@ export default function NetworkView({ spec, streaming }: { spec: Network; stream
         )}
       </div>
       {!streaming && <p className="stage-note" aria-live="polite">{told ? <><b>{told.name}</b>. {told.note ? `${told.note} ` : ""}<span className="quiet">{told.group ? `${told.group}, ` : ""}{links === 1 ? "1 link" : `${links} links`}</span></>
-        : <span className="quiet">Point at one to see its links</span>}</p>}
+        : <span className="quiet">{pointAt()} one to see its links</span>}</p>}
       {!streaming && laid.unknown.length > 0 && <p className="problem" role="status">Some links are left out, because these are not in the list: {laid.unknown.slice(0, 5).join(", ")}{laid.unknown.length > 5 && ` and ${laid.unknown.length - 5} more`}.</p>}
       {!streaming && laid.more > 0 && <p className="problem" role="status">Only the first {laid.dots.length} are drawn. {laid.more} more don't fit.</p>}
       {!streaming && laid.moreLinks > 0 && <p className="problem" role="status">Only the first {laid.edges.length} links are drawn. {laid.moreLinks} more don't fit.</p>}

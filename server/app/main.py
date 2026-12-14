@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from fastapi import Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from loguru import logger  # noqa: E402
 
@@ -21,6 +23,13 @@ from app.voice_api import router as voice_router  # noqa: E402
 
 for problem in model_settings.problems():
     logger.warning(problem)
+
+
+@app.exception_handler(model_settings.Unreadable)
+async def unreadable(request: Request, e: model_settings.Unreadable) -> JSONResponse:
+    logger.error(f"{e} ({e.__cause__!r})"[:500])
+    return JSONResponse({"detail": str(e)}, 500)
+
 
 app.include_router(router)
 app.include_router(media_router)

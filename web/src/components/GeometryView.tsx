@@ -82,9 +82,10 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
     setDragged((was) => new Map(was).set(name, clamped));
     setLiveMsg(`${name} at (${fmt(clamped[0])}, ${fmt(clamped[1])})`);
   };
-  function onDown(e: PointerEvent<SVGGElement>, name: string) {
-    e.stopPropagation();
+  function onDown(e: PointerEvent<SVGGElement>, name: string, drag: boolean) {
     press.current = { name, x: e.clientX, y: e.clientY, drag: false };
+    if (!drag) return;
+    e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function onMove(e: PointerEvent<SVGGElement>, free: boolean) {
@@ -97,7 +98,7 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
   function onUp(e: PointerEvent<SVGGElement>) {
     const from = press.current;
     press.current = null;
-    if (from && !from.drag) toggle?.(from.name, e.shiftKey);
+    if (from && !from.drag && Math.hypot(e.clientX - from.x, e.clientY - from.y) < MOVED) toggle?.(from.name, e.shiftKey);
   }
   function onKey(e: KeyboardEvent, name: string) {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
@@ -132,6 +133,7 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
   const broken = names.filter((n, i) => (spec.shapes[i].points ?? []).length < NEEDS[spec.shapes[i].kind] || (spec.shapes[i].points ?? []).some((p) => !spec.points.some((q) => q.name === p)));
   const textOf = (s: (typeof shapes)[number]) => [s.label, s.measure && measureOf(s.kind, s.ps)].filter(Boolean).join(" = ");
   if (!streaming && !spec.points.length) throw new CannotDraw("it has no points");
+  if (!streaming && !spots.size) throw new CannotDraw("none of its points have usable positions");
   if (!streaming && first && !drawable(first.frame)) throw new CannotDraw("its points are too far apart or too close together");
   const free = spec.points.some((p) => canDrag(p.rule));
 
@@ -144,7 +146,8 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
       <div ref={ref} className="plane-box">
         {place && first && (
           <svg ref={view.svg} className="picture plane" width={width} height={first.height}
-            onPointerDown={view.down} onPointerMove={view.move} onPointerUp={view.up} onPointerCancel={view.up} onPointerLeave={view.leave}>
+            onPointerDown={view.down} onPointerMove={view.move} onPointerUp={(e) => { press.current = null; view.up(e); }}
+            onPointerCancel={(e) => { press.current = null; view.up(e); }} onPointerLeave={view.leave}>
             {spec.axes && <><Grid place={place} /><Numbers place={place} /></>}
             {[...shapes].sort((a, b) => Number(b.kind === "polygon") - Number(a.kind === "polygon")).map((s) => {
               const ps = s.ps.map(px);
@@ -212,10 +215,10 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
               const coord = `(${fmt(at[0])}, ${fmt(at[1])})`;
               return (
                 <g key={p.name} className={`geo-point${drag ? " geo-free" : ""}${picked.includes(p.name) ? " geo-on" : ""}`} opacity={fade(p.name)}
-                  onPointerDown={(e) => onDown(e, p.name)} onPointerMove={(e) => onMove(e, drag)} onPointerUp={onUp}
+                  onPointerDown={(e) => onDown(e, p.name, drag)} onPointerMove={(e) => onMove(e, drag)} onPointerUp={onUp}
                   onPointerCancel={() => { press.current = null; }}
                   {...(drag ? { tabIndex: 0, role: "button", "aria-label": `Point ${p.name} at ${coord}. Arrow keys move it`, onKeyDown: (e: KeyboardEvent) => onKey(e, p.name) } : {})}>
-                  <circle className="geo-hit-dot" cx={x} cy={y} r={20} />
+                  <circle className="geo-hit-dot" cx={x} cy={y} r={drag ? 22 : 20} />
                   <circle className="geo-dot" cx={x} cy={y} r={drag ? 7 : 4} />
                   <Tag x={t[0]} y={t[1]} anchor="middle" className="geo-name">{p.name}</Tag>
                 </g>

@@ -3,12 +3,14 @@ import {
   addConnector, changeConnector, checkConnector, getConnectors, removeConnector, signIn, tokensOf,
   type Connector, type ConnectorList, type Mode,
 } from "./connectors.ts";
+import { langOf } from "./entries.ts";
 import { Icon } from "./icons.tsx";
 import { useDialog } from "./use-dialog.ts";
 
 const MODES: [Mode, string][] = [["free", "Runs at once"], ["ask", "Asks first"], ["off", "Off"]];
 const MANY_TOKENS = 4000;
 const SIGN_IN_LOOK_MS = 2000;
+const MANY_TOOLS = 8;
 
 /** The apps the agent can use. Any app with an MCP server at a web address can be added. */
 export function Connectors({ open, onClose, list, onList }: { open: boolean; onClose: () => void; list: ConnectorList | null; onList: (l: ConnectorList) => void }) {
@@ -20,11 +22,11 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
   const connectors = list?.connectors ?? [];
   const signing = connectors.some((c) => c.signing_in);
 
-  useEffect(() => {
-    if (!open) return;
+  function load() {
     setProblem("");
     getConnectors().then(onList).catch((e) => setProblem(`The connectors couldn't be read (${(e as Error).message}).`));
-  }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }
+  useEffect(() => { if (open) load(); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!signing) return;
     const t = setInterval(() => { getConnectors().then(onList).catch((e) => setProblem((e as Error).message)); }, SIGN_IN_LOOK_MS);
@@ -40,7 +42,8 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
         </header>
         <section className="connectors">
           <p className="muted">Connect any app that has an MCP server. It gets its own channel, and Main can give that channel work.</p>
-          {problem && <p className="problem" role="alert">{problem}</p>}
+          {problem && <p className="problem" role="alert">{problem} <button type="button" className="link" onClick={load}>Try again</button></p>}
+          {!list && !problem && <p className="muted small" aria-busy="true">Loading…</p>}
           {list && !list.allowed && <div className="notice notice-warn" role="status"><Icon name="alert" /><span>Connectors only work on the computer running the server, since they reach your own apps.</span></div>}
           {connectors.length > 0 && (
             <ul className="keys-list">
@@ -96,7 +99,9 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorList) => void; open: boolean; onOpen: (on: boolean) => void }) {
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
-  const [asking, setAsking] = useState<"key" | "remove" | null>(null);
+  const [asking, setAsking] = useState<"key" | "name" | "remove" | null>(null);
+  const [name, setName] = useState(c.name);
+  const [find, setFind] = useState("");
   const [key, setKey] = useState("");
   const id = useId();
 
@@ -119,15 +124,18 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
       return getConnectors();
     });
   }
+  const wanted = find.trim().toLowerCase();
+  const listed = c.tools.filter((t) => !wanted || `${t.title} ${t.about}`.toLowerCase().includes(wanted));
+  const same = listed.length && listed.every((t) => t.mode === listed[0].mode) ? listed[0].mode : "";
   const used = c.tools.filter((t) => t.mode !== "off").length;
   const tokens = tokensOf(c);
   const told = problem || (c.signing_in ? "" : c.problem);
 
   return (
-    <li>
+    <li aria-busy={!!busy}>
       <div className="key-row">
         <div>
-          <b>{c.name}</b>
+          <b lang={langOf(c.name)}>{c.name}</b>
           <p className="small muted connector-url">{c.url}</p>
           {told ? <p className="small problem" role={problem ? "alert" : undefined}>{told}</p>
             : <p className="small muted">{c.signing_in ? "Finish signing in, in the other tab." : !c.on ? "Switched off" : used === c.tools.length ? count(used, "tool") : `${used} of ${count(c.tools.length, "tool")}`}</p>}
@@ -140,9 +148,21 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
       </div>
       {open && (
         <div id={`${id}-more`} className="connector-more">
-          {c.tools.length > 0 && (
+          {c.tools.length > MANY_TOOLS && (
+            <div className="model-tools">
+              <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search the tools of {c.name}</span>
+                <input type="search" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+              <span className="select"><select aria-label={wanted ? "All that were found" : "All tools"} value={same} disabled={!!busy || !listed.length}
+                onChange={(e) => { const mode = e.target.value as Mode; void run("tool", () => changeConnector(c.id, { tools: Object.fromEntries(listed.map((t) => [t.name, mode])) })); }}>
+                {!same && <option value="" disabled>{wanted ? "Set these" : "Set all"}</option>}
+                {MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></span>
+            </div>
+          )}
+          {c.tools.length > 0 && !listed.length && <p className="muted small">Nothing matches.</p>}
+          {listed.length > 0 && (
             <ul className="app-tools" aria-label={`What ${c.name} can do`}>
-              {c.tools.map((t) => (
+              {listed.map((t) => (
                 <li key={t.name}>
                   <div><span>{t.title}</span>{t.about && <p className="small muted" title={t.about}>{t.about}</p>}</div>
                   <span className="select"><select aria-label={t.title} value={t.mode} disabled={!!busy} onChange={(e) => { const mode = e.target.value as Mode; void run("tool", () => changeConnector(c.id, { tools: { [t.name]: mode } })); }}>
@@ -153,6 +173,16 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
             </ul>
           )}
           {tokens > MANY_TOKENS && <p className="muted small">These tools add about {tokens.toLocaleString("en")} tokens to every question in this channel. Switch off the ones you don't need to make answers cheaper and quicker.</p>}
+          {asking === "name" && (
+            <form className="key-form" onSubmit={(e) => { e.preventDefault(); void run("name", () => changeConnector(c.id, { name })); }}>
+              <label htmlFor={`${id}-name`} className="small">Its new name</label>
+              <div className="custom-row">
+                <input id={`${id}-name`} type="text" autoFocus autoComplete="off" maxLength={40} value={name} disabled={!!busy} onChange={(e) => { setName(e.target.value); setProblem(""); }} />
+                <button type="submit" className="btn btn-sm" disabled={!!busy || !name.trim()}>Save</button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => { setAsking(null); setProblem(""); }}>Cancel</button>
+              </div>
+            </form>
+          )}
           {asking === "key" && (
             <form className="key-form" onSubmit={(e) => { e.preventDefault(); void run("key", () => changeConnector(c.id, { key })); }}>
               <label htmlFor={`${id}-key`} className="small">Paste the new key for {c.name}.</label>
@@ -170,6 +200,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
             : asking === null && <p className="connector-acts">
                 <button type="button" className="link" disabled={!!busy} onClick={() => void run("check", () => checkConnector(c.id))}>{busy === "check" ? "Checking…" : "Check again"}</button>
                 <button type="button" className="link" disabled={!!busy} onClick={() => setAsking("key")}>{c.has_key ? "Change key" : "Add key"}</button>
+                <button type="button" className="link" disabled={!!busy} onClick={() => { setName(c.name); setAsking("name"); }}>Rename</button>
                 <button type="button" className="link" disabled={!!busy} onClick={() => setAsking("remove")}>Remove</button></p>}
         </div>
       )}

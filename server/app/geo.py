@@ -140,7 +140,9 @@ async def find_route(route: dict, client: httpx.AsyncClient | None = None) -> di
         if mode not in PROFILES:
             raise NotFound(f'unknown travel mode "{mode}"')
         raw_stops = route.get("stops") if isinstance(route, dict) else None
-        names = [s for s in (raw_stops if isinstance(raw_stops, list) else []) if isinstance(s, str) and s.strip()][:MAX_STOPS]
+        names = [s for s in (raw_stops if isinstance(raw_stops, list) else []) if isinstance(s, str) and s.strip()]
+        if len(names) > MAX_STOPS:
+            raise NotFound(f"a route can have {MAX_STOPS} stops at most, and this one has {len(names)}")
         for name in names:
             stops.append(await _place(own, name))
         if len(stops) < 2:

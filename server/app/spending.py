@@ -18,7 +18,7 @@ def over_budget() -> bool:
     return bool(budget) and spent["usd"] >= budget
 
 
-def not_too_often(request: Request) -> None:
+async def not_too_often(request: Request) -> None:
     """At most INTELLIGENT_UI_PER_MINUTE requests a minute (60 unless set, 0 for no limit) to one address from one visitor."""
     most = int(os.getenv("INTELLIGENT_UI_PER_MINUTE") or 60)
     if not most:

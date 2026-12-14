@@ -10,9 +10,15 @@ use([SankeyChart]);
 /** How many places the longest way goes through. Only for flows that don't go round. */
 function steps(spec: Spec): number {
   const far = new Map<string, number>();
+  const open = new Set<string>();
   const from = (place: string): number => {
-    if (!far.has(place)) far.set(place, 1 + Math.max(0, ...spec.flows.filter((f) => f.source === place).map((f) => from(f.target))));
-    return far.get(place)!;
+    if (far.has(place)) return far.get(place)!;
+    if (open.has(place)) return 0;
+    open.add(place);
+    const d = 1 + Math.max(0, ...spec.flows.filter((f) => f.source === place).map((f) => from(f.target)));
+    open.delete(place);
+    far.set(place, d);
+    return d;
   };
   return Math.max(2, ...placesOf(spec).map(from));
 }

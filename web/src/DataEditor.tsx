@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import { badCell, canEdit, fromGrid, pasteInto, toGrid, type Grid } from "./edit-spec.ts";
+import { badCell, canEdit, fromGrid, pasteInto, rowNeedsValue, toGrid, type Grid } from "./edit-spec.ts";
 import { Icon } from "./icons.tsx";
 import { problemOf } from "./kinds.ts";
 import { Sideways } from "./Sideways.tsx";
@@ -23,7 +23,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
   useEffect(() => { if (changed) unsaved.set(id, { of, grid }); else unsaved.delete(id); }, [id, of, grid, changed]);
 
   const kept = rows.map((r) => r.some((c) => c.trim()));
-  const wrong = (i: number, j: number) => kept[i] && (badCell(grid, rows[i][j], j));
+  const wrong = (i: number, j: number) => kept[i] && (badCell(grid, rows[i][j], j) || (j > 0 && rowNeedsValue(spec, rows[i])));
   const bad = rows.some((r, i) => r.some((_, j) => wrong(i, j)));
   const problem = !bad && kept.some(Boolean) ? problemOf(fromGrid(spec, grid)) : null;
   const set = (i: number, j: number, value: string) => setRows((all) => all.map((r, k) => (k === i ? r.map((c, n) => (n === j ? value : c)) : r)));

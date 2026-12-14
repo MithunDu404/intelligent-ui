@@ -1,7 +1,7 @@
 import { useMemo, useState, type MouseEvent } from "react";
 import { CannotDraw, pictureNames } from "../kinds.ts";
 import { listed } from "../edit-spec.ts";
-import { usePicking } from "../pick.ts";
+import { pointAt, usePicking } from "../pick.ts";
 import { CHART_COLORS, useTheme } from "../theme.ts";
 import { measure, useWidth } from "../use-width.ts";
 import type { Picture } from "../visual-spec.gen.ts";
@@ -133,7 +133,7 @@ export function Stage({ spec, streaming, poses, moving }: { spec: Pick<Picture, 
       </div>
       {list}
       {spec.parts.some((p) => p.note) && !streaming && (
-        <p className="stage-note" aria-live="polite">{told?.note ? <><b>{activeOver || picked[0]}</b> {told.note}</> : <span className="quiet">{beside ? "Point at a name" : "Tap a name"} to read about it</span>}</p>
+        <p className="stage-note" aria-live="polite">{told?.note ? <><b>{activeOver || picked[0]}</b> {told.note}</> : <span className="quiet">{pointAt()} a name to read about it</span>}</p>
       )}
       {broken.length > 0 && !streaming && <p className="problem" role="status">Left out, because the drawing of {broken.length === 1 ? "it" : "them"} was broken: {listed([...new Set(broken)])}.</p>}
     </>

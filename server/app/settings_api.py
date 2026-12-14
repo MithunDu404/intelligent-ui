@@ -182,7 +182,7 @@ async def put_key(name: str, request: Request):
 
 
 @router.delete("/api/keys/{name}", dependencies=[Depends(own_page)])
-def delete_key(name: str, request: Request):
+async def delete_key(name: str, request: Request):
     if name not in keys.ENV:
         raise HTTPException(404, "There is no such key.")
     keys.save(name, None)

@@ -63,6 +63,7 @@ export function Composer({ agent, text, onText, onSend, onStop, onSettings, work
 
   function send() {
     const all = appendSpoken(text, dictation.interim);
+    if (all.trim().length > MAX_TEXT) return;
     if (dictating) dictation.stop();
     onSend(all);
   }
@@ -125,10 +126,9 @@ export function Composer({ agent, text, onText, onSend, onStop, onSettings, work
             <button type="button" className={dictating ? "round round-live" : "round round-plain"} onClick={dictate} aria-pressed={dictating}
               aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
           )}
-          {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation"><Icon name="talk" size={18} />Talk</button>}
-          {busy && !filled
-            ? <button type="button" className="round round-solid" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>
-            : <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}
+          {!on && !dictating && <button type="button" className="btn" onClick={talk} disabled={phase === "starting"} title="Start a spoken conversation"><Icon name="talk" size={18} />{phase === "starting" ? "Starting…" : "Talk"}</button>}
+          {busy && <button type="button" className={filled ? "round" : "round round-solid"} onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>}
+          {(!busy || filled) && <button type="submit" className="round round-solid" disabled={!filled || over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>}
         </div>
       </div>
       {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}

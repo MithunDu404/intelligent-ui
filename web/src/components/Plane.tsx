@@ -46,7 +46,7 @@ export function Numbers({ place, xLabel, yLabel }: { place: Place; xLabel?: stri
   const near = ax < need;           // or to the left of the other one
   return (
     <g className="plane-axes" aria-hidden="true">
-      {xs.map((t, i) => { const at = place.x(t.at); const half = labelWidth(t.text) / 2 + 4; return Math.abs(at - ax) > 14 && at > half && at < width - half && <text key={i} x={at} y={low ? ay - 7 : ay + 17} textAnchor="middle">{t.text}</text>; })}
+      {xs.map((t, i) => { const at = place.x(t.at); const half = labelWidth(t.text) / 2 + 4; return Math.abs(at - ax) > 14 && at > half && at < width - half && !(near && at + half > ax && at - half < ax + need) && <text key={i} x={at} y={low ? ay - 7 : ay + 17} textAnchor="middle">{t.text}</text>; })}
       {ys.map((t, i) => { const at = place.y(t.at); return Math.abs(at - ay) > 12 && at > 12 && at < height - 8 && <text key={i} x={near ? ax + 7 : ax - 7} y={at + 4} textAnchor={near ? "start" : "end"}>{t.text}</text>; })}
       {xLabel && <text className="plane-name" x={width - 4} y={low ? ay - 24 : ay - 8} textAnchor="end">{xLabel}</text>}
       {yLabel && <text className="plane-name" x={ax > width - 90 ? ax - 9 : ax + 9} y={15} textAnchor={ax > width - 90 ? "end" : "start"}>{yLabel}</text>}

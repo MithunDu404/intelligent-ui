@@ -45,10 +45,12 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
   const losses = least < 0;
   const on = picked.length ? picked : marked;
   const highlight = !on.length && done && labelled && !losses && values.length > 1 && most > least;
-  const room = Math.max(40, ...(labelled ? values.map((v) => shortNumber(v).length * 8 + 14) : []));
+  const roomFor = (vs: number[]) => Math.max(40, ...vs.map((v) => shortNumber(v).length * 8 + 14));
+  const leftRoom = sideways && labelled && losses ? roomFor(values.filter((v) => v < 0)) : 0;
+  const rightRoom = sideways ? roomFor(labelled ? values.filter((v) => v >= 0) : []) : 0;
   const category = {
     type: "category", data: readableLabels(spec.bars.map((b) => b.label)), ...t.category, inverse: sideways,
-    ...(sideways && t.label && { axisLabel: { ...t.label, width: Math.max(90, width * 0.36), overflow: "break", interval: 0 } }),
+    ...(sideways && (t.label || leftRoom) && { axisLabel: { ...t.label, ...(leftRoom && { margin: leftRoom }), width: Math.max(90, width * 0.36), overflow: "break", interval: 0 } }),
   };
   const value = {
     type: "value", ...t.value, boundaryGap: losses && !scale ? ["10%", "10%"] : [0, 0], min: scale?.[0] ?? null, max: scale?.[1] ?? null,
@@ -64,7 +66,7 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
     return { value: v, itemStyle: { color, borderRadius: tipOf(v, sideways), ...((picked.includes(name) || doubted) && { borderColor: colors.text, borderWidth: 2, borderType: doubted ? "dashed" : "solid" }) }, label: { position: sideways ? (v < 0 ? "left" : "right") : v < 0 ? "bottom" : "top" } };
   };
   return {
-    ...(colors && { color: t.color, textStyle: t.textStyle, grid: { left: 0, right: sideways ? room : 0, top: 26, bottom: 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" } }),
+    ...(colors && { color: t.color, textStyle: t.textStyle, grid: { left: 0, right: rightRoom, top: 26, bottom: 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" } }),
     aria: { enabled: true },                       // ECharts writes a text description for screen readers
     tooltip: { trigger: "axis", axisPointer: { type: "none" }, ...t.tooltip },
     xAxis: sideways ? value : category,

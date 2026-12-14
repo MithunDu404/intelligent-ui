@@ -94,7 +94,6 @@ async def refused(name: str, key: str, http: httpx.AsyncClient) -> bool:
         r = await http.post(DEEPGRAM_GRANT_URL, json={"ttl_seconds": 30}, headers={"Authorization": f"Token {key}"})
     elif name == "youtube":   # Google answers 400 to a wrong key, and 403 when YouTube is not switched on for it
         r = await http.get(YOUTUBE_URL, params={"part": "id", "id": "jNQXAC9IVRw"}, headers={"X-Goog-Api-Key": key})
-        return r.status_code in (400, 401, 403)
     elif name == "wikimedia":
         from app.media import agent
         r = await http.get(WIKIMEDIA_URL, headers={"User-Agent": agent(key)})
@@ -102,4 +101,4 @@ async def refused(name: str, key: str, http: httpx.AsyncClient) -> bool:
         r = await http.post(f"{SARVAM_URL}/text-to-speech", json={}, headers={"api-subscription-key": key})
     if r.status_code >= 500:
         r.raise_for_status()
-    return r.status_code in ((400, 401, 403, 429) if name == "wikimedia" else (401, 403))
+    return r.status_code in {"wikimedia": (400, 401, 403, 429), "youtube": (400, 401, 403)}.get(name, (401, 403))

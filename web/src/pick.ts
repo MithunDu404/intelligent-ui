@@ -21,3 +21,6 @@ export interface Picking {
 }
 export const PickContext = createContext<Picking>({ picked: [], marked: [] });
 export const usePicking = () => useContext(PickContext);
+
+/** How a hint says to look at a part: a finger can't point without touching. */
+export const pointAt = () => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "Tap" : "Point at");

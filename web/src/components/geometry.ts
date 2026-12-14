@@ -55,7 +55,7 @@ export function solve(spec: Geometry, dragged: Spots): { spots: Spots; lost: str
     state.set(name, 1);
     const p = byName.get(name)!;
     const base: XY = [p.x, p.y];
-    const at: XY = dragged.get(p.name) ?? base;
+    const at: XY = canDrag(p.rule) ? (dragged.get(p.name) ?? base) : base;
     if (p.rule === "free" || p.rule === "fixed") {
       if (valid(at)) spots.set(p.name, at);
       state.set(name, 2);

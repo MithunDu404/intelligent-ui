@@ -312,7 +312,10 @@ const parseTokens = (tokens: Tok[]): { ast: Node; uses: string[] } => {
     if (t.type === "lparen") {
       enter();
       pos++;
+      const prevAbs = absDepth;
+      absDepth = 0;
       const expr = parseAdd();
+      absDepth = prevAbs;
       if (peek()?.type !== "rparen") throw new BadFormula("a bracket is missing");
       pos++;
       leave();
@@ -343,11 +346,14 @@ const parseTokens = (tokens: Tok[]): { ast: Node; uses: string[] } => {
       if (peek()?.type === "lparen") {
         pos++;
         if (peek()?.type === "rparen") throw new BadFormula(`"${t.name}" needs an argument`);
+        const prevAbs = absDepth;
+        absDepth = 0;
         args.push(parseAdd());
         while (peek()?.type === "comma") {
           pos++;
           args.push(parseAdd());
         }
+        absDepth = prevAbs;
         if (peek()?.type !== "rparen") throw new BadFormula("a bracket is missing");
         pos++;
       } else {

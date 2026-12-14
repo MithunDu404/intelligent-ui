@@ -1,5 +1,5 @@
-import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, sheetOf, sidesOf, solidNames, MOST_TONES } from "./kinds.ts";
-import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, xsOf, type AnySpec } from "./spec-text.ts";
+import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, problemOf, sheetOf, sidesOf, solidNames, MOST_TONES } from "./kinds.ts";
+import { asciiNumber, cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, xsOf, type AnySpec } from "./spec-text.ts";
 import { stackedTo } from "./components/line-chart-option.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
@@ -66,11 +66,18 @@ function crossed(spec: AnySpec): [string[], string[]] | null {
 }
 
 /** Whether Only this, Leave out and Highlight make sense for what is picked. */
-export function canNarrow(spec: AnySpec, names: string[]): boolean {
+export function canNarrow(spec: AnySpec, names: string[], kind?: "only" | "leave_out"): boolean {
+  if (!names.length) return false;
   const pair = crossed(spec);
-  if (pair) return pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length);
-  if (spec.component === "globe") { const own = globeNames(spec); return [...own.places, ...own.countries].some((n) => !names.includes(n)); }
-  return (isChart(spec) || spec.component === "table" || spec.component === "map" || spec.component === "network") && names.length < partsOf(spec).length;
+  if (pair && !pair.some((known) => names.every((n) => known.includes(n)) && names.length < known.length)) return false;
+  if (!pair && spec.component !== "globe" && !isChart(spec) && spec.component !== "table" && spec.component !== "map" && spec.component !== "network") return false;
+  const works = (keep: boolean) => {
+    try {
+      const next = keepWhere(spec, names, keep);
+      return (!isChart(next) || !problemOf(next)) && partsOf(next).length < partsOf(spec).length;
+    } catch { return false; }
+  };
+  return kind ? works(kind === "only") : works(true) || works(false);
 }
 
 /** The parts a person or the model named, however they wrote them. */
@@ -114,10 +121,10 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
     out = { ...spec, view: keep ? null : spec.view, places, countries, arcs: spec.arcs.filter((a, i) => there.has(plain(a.source)) && there.has(plain(a.target)) && (keep ? !hit.length || hit.includes(a) : has(own.arcs[i]))) };
   } else if (spec.component === "line_chart") {
     const dots = spec.series.length > 1 && names.every((n) => spec.series.some((s) => s.points.some((p) => point(s.name, p.x) === n)));
-    const series = dots ? spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(point(s.name, p.x))) })).filter((s) => s.points.length)
+    const series = (dots ? spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(point(s.name, p.x))) }))
       : spec.series.some((s) => names.includes(s.name))
       ? spec.series.filter((s) => has(s.name))
-      : spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(p.x)) }));
+      : spec.series.map((s) => ({ ...s, points: s.points.filter((p) => has(p.x)) }))).filter((s) => s.points.length);
     left = series.reduce((n, s) => n + s.points.length, 0);
     out = { ...spec, series };
   } else if (spec.component === "table") {
@@ -280,7 +287,8 @@ export function toGrid(given: AnySpec): Grid {
   };
 }
 
-const typedNumber = (cell: string) => { const n = Number(cell.replace(/[,\s]/g, "")); return cell.trim() && Number.isFinite(n) ? n : null; };
+const typedNumber = (cell: string) => { const s = asciiNumber(cell).replace(/[,\s]/g, ""); const n = Number(s); return s && Number.isFinite(n) ? n : null; };
+export const rowNeedsValue = (spec: AnySpec, row: string[]) => spec.component === "line_chart" && row.some((c) => c.trim()) && row.slice(1).every((c) => !c.trim());
 export const badCell = (grid: Pick<Grid, "numeric" | "blank">, cell: string, column: number) =>
   (cell.trim() ? grid.numeric[column] && typedNumber(cell) === null : !grid.blank[column]);
 

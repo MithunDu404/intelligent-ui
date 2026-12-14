@@ -94,7 +94,7 @@ export function firstFrame(spec: Plot, read: Read, width: number, height: number
   const tall = first[1] - first[0];
   const low = Math.max(Math.min(first[0], ...ends.map((e) => e[0])), first[0] - tall);
   const high = Math.min(Math.max(first[1], ...ends.map((e) => e[1])), first[1] + tall);
-  const frame = { ...wide, y0: given ? spec.y_min! : low, y1: given ? spec.y_max! : high };
+  const frame = { ...wide, y0: given ? Math.min(spec.y_min!, spec.y_max!) : low, y1: given ? Math.max(spec.y_min!, spec.y_max!) : high };
   return read.round ? squared(frame, width, height) : frame;
 }
 

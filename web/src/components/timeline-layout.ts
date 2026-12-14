@@ -97,9 +97,10 @@ export function layOut(spec: Timeline, width: number, measure: Measure): Laid {
       if (i) y += 12 + (longest ? Math.round(24 * Math.sqrt(gaps[i] / longest)) : 0);
       const label = folded(e.label, width - DATES - 34, measure);
       const whenLines = folded(date(e, i ? plain : undefined), DATES - 8, measure, 500);
-      const rows = Math.max(label.length + (e.lane ? 1 : 0), whenLines.length);
+      const laneLines = e.lane ? folded(e.lane, width - DATES - 34, measure, 500) : [];
+      const rows = Math.max(label.length + laneLines.length, whenLines.length);
       const at: Placed = {
-        name: e.name, label, date: whenLines.join("\n"), note: e.note, lane: e.lane,
+        name: e.name, label, date: whenLines.join("\n"), note: e.note, lane: e.lane ? laneLines.join("\n") : null,
         x: DATES + 8, y, width: e.to ? 10 : 0, ...(e.to && { span: Math.max(BAR, rows * LINE - 2) }),
         textX: DATES + 26, end: false, inside: false,
       };
@@ -175,6 +176,22 @@ export function layOut(spec: Timeline, width: number, measure: Measure): Laid {
     y = Math.max(ry, y + laneLines.length * LINE + 8) + LANE_GAP;
   }
   const room = Math.max(2, Math.floor((right - left) / 96));
+  const placeTicks = (candidates: Tick[], minGap = 0): Laid["ticks"] => {
+    let prevX = -Infinity;
+    let prevEnd = -Infinity;
+    const out: Laid["ticks"] = [];
+    for (const t of candidates) {
+      const tx = x(t.at);
+      const half = measure(t.text, 500) / 2;
+      const textX = Math.max(left + half, Math.min(width - half, tx));
+      if (tx - prevX >= minGap && textX - half >= prevEnd + 10) {
+        out.push({ x: tx, text: t.text, textX });
+        prevX = tx;
+        prevEnd = textX + half;
+      }
+    }
+    return out;
+  };
   let ticks: Laid["ticks"];
   if (deep) {
     const marks: Tick[] = [];
@@ -193,27 +210,11 @@ export function layOut(spec: Timeline, width: number, measure: Measure): Laid {
       }
     }
     const inRange = marks.filter((t) => t.at >= least && t.at <= most).sort((a, b) => a.at - b.at);
-    const minGap = (right - left) / room;
-    let prevX = -Infinity;
-    let prevEnd = -Infinity;
-    ticks = [];
-    for (const t of inRange) {
-      const tx = x(t.at);
-      const half = measure(t.text, 500) / 2;
-      const textX = Math.max(left + half, Math.min(width - half, tx));
-      if (tx - prevX >= minGap && textX - half >= prevEnd + 10) {
-        ticks.push({ x: tx, text: t.text, textX });
-        prevX = tx;
-        prevEnd = textX + half;
-      }
-    }
+    ticks = placeTicks(inRange, (right - left) / room);
   } else {
     const round = ticksFor(least, most, room);
     const step = Math.ceil(round.length / room);
-    ticks = round.filter((_, i) => i % step === 0).map((t) => {
-      const half = measure(t.text, 500) / 2;
-      return { x: x(t.at), text: t.text, textX: Math.max(left + half, Math.min(width - half, x(t.at))) };
-    });
+    ticks = placeTicks(round.filter((_, i) => i % step === 0));
   }
   return { ...none, events, lanes: heads, ticks, left, height: y - LANE_GAP + 8 + AXIS };
 }

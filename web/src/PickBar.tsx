@@ -15,8 +15,8 @@ export function PickBar({ spec, names, marked, onChange, onClear }: { spec: AnyS
       <button type="button" className="icon-btn" aria-label={`Drop ${label}`} title="Drop (Esc)" onClick={onClear}><Icon name="close" size={16} /></button>
       {canNarrow(spec, names) && (
         <span className="pick-acts">
-          <button type="button" className="link" onClick={() => onChange("only")}>{many ? "Only these" : "Only this"}</button>
-          <button type="button" className="link" onClick={() => onChange("leave_out")}>Leave out</button>
+          {canNarrow(spec, names, "only") && <button type="button" className="link" onClick={() => onChange("only")}>{many ? "Only these" : "Only this"}</button>}
+          {canNarrow(spec, names, "leave_out") && <button type="button" className="link" onClick={() => onChange("leave_out")}>Leave out</button>}
           <button type="button" className="link" onClick={() => onChange(lit ? "no_highlight" : "highlight")}>{lit ? "Highlight off" : "Highlight"}</button>
         </span>
       )}

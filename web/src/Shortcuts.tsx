@@ -1,11 +1,13 @@
 import { Icon } from "./icons.tsx";
 import { useDialog } from "./use-dialog.ts";
 
-const KEYS: [string, string][] = [
+export const KEYS: [string, string][] = [
   ["Enter", "Send the question"],
   ["Shift Enter", "Start a new line"],
   ["↑", "Bring back your last question, in an empty text box"],
   ["/", "Go to the text box"],
+  ["Ctrl Shift O", "Start a new chat"],
+  ["Ctrl B", "Show or hide the sidebar"],
   ["Esc", "Stop the answer, or drop what you picked"],
   ["Ctrl Z", "Undo the last change to the visual"],
   ["Ctrl Shift Z", "Redo it"],

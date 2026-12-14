@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { partsOf } from "../edit-spec.ts";
 import { CannotDraw } from "../kinds.ts";
 import { still } from "../motion.ts";
-import { usePicking } from "../pick.ts";
+import { pointAt, usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
 import { shortNumber } from "../spec-text.ts";
 import { CHART_COLORS, useTheme } from "../theme.ts";
@@ -28,8 +28,17 @@ const GRATICULE: Vec[][] = [
   ...Array.from({ length: 12 }, (_, j) => Array.from({ length: 33 }, (_, i) => toVec({ lon: -180 + j * GRID, lat: -80 + i * 5 }))),
   ...Array.from({ length: 5 }, (_, j) => Array.from({ length: 73 }, (_, i) => toVec({ lon: i * 5, lat: -60 + j * GRID }))),
 ];
-const clipEdge = (a: Vec, b: Vec): [number, number] => {
-  const t = a[2] / (a[2] - b[2]);
+export const clipEdge = (a: Vec, b: Vec): [number, number] => {
+  let t: number;
+  if (a[2] < 0 && b[2] < 0) {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const [A, B, C] = [dx * dx + dy * dy, a[0] * dx + a[1] * dy, a[0] * a[0] + a[1] * a[1] - 1];
+    const disc = Math.sqrt(Math.max(0, B * B - A * C));
+    t = A > 0 ? (C > 0 ? -B - disc : -B + disc) / A : 0;
+  } else {
+    t = a[2] !== b[2] ? a[2] / (a[2] - b[2]) : 0;
+  }
+  t = Math.max(0, Math.min(1, t));
   const [x, y] = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
   const d = Math.hypot(x, y) || 1;
   return [x / d, y / d];
@@ -432,6 +441,12 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
     if (pointers.current.size < 2) pinch.current = null;
     if (drag.current?.id === e.pointerId) drag.current = null;
   }
+  function leave(e: PointerEvent<SVGSVGElement>) {
+    mouseRef.current = null;
+    setOver(null);
+    const held = e.currentTarget.hasPointerCapture ? e.currentTarget.hasPointerCapture(e.pointerId) : drag.current?.id === e.pointerId && drag.current.captured;
+    if (!held) cancel(e);
+  }
   function keys(e: KeyboardEvent) {
     const by = { ArrowLeft: [-12, 0, 1], ArrowRight: [12, 0, 1], ArrowUp: [0, 9, 1], ArrowDown: [0, -9, 1], "+": [0, 0, 1.25], "=": [0, 0, 1.25], "-": [0, 0, 0.8] }[e.key];
     if (!by || e.ctrlKey || e.metaKey) return;
@@ -451,7 +466,7 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
         {width > 0 && <>
           <canvas ref={canvas} width={width * SHARP} height={height * SHARP} />
           <svg ref={svg} className="picture scene3d-over" width={width} height={height} tabIndex={0} role="img" aria-label={`A globe. ${parts.slice(0, 30).map((p) => p.name).join(", ")}. The arrow keys turn it.`} onKeyDown={keys}
-            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={() => { mouseRef.current = null; setOver(null); }}>
+            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={leave}>
             <rect width={width} height={height} fill="transparent" />
             <g ref={tags} aria-hidden="true">{words.map((w, i) => <text key={i} className="timeline-label globe-name" textAnchor="middle">{w.text}</text>)}</g>
           </svg>
@@ -475,7 +490,7 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
         <button type="button" className="link" disabled={!moved} onClick={() => { setTurning(false); fly(start, 1); movedRef.current = false; setMoved(false); }}>Start view</button>
       </p>
       <span className="sr-only" aria-live="polite">{say}</span>
-      <p className="stage-note" aria-live="polite">{about ? <><b>{about.name}</b>{about.detail && <>. {about.detail}</>}</> : <span className="quiet">Drag to turn it{!few || !behind ? ". Point at a place to read about it" : behind === 1 ? ": one more is on the other side" : `: ${behind} more are on the other side`}</span>}</p>
+      <p className="stage-note" aria-live="polite">{about ? <><b>{about.name}</b>{about.detail && <>. {about.detail}</>}</> : <span className="quiet">Drag to turn it{!few || !behind ? `. ${pointAt()} a place to read about it` : behind === 1 ? ": one more is on the other side" : `: ${behind} more are on the other side`}</span>}</p>
       {!streaming && shown.lost.length > 0 && <p className="problem" role="status">Not found on the globe: {shown.lost.join(", ")}.</p>}
       <PickList parts={parts} label={spec.title} spec={spec} />
     </div>

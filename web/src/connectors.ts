@@ -17,7 +17,7 @@ const send = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 
 export const getConnectors = () => fetch(at()).then((r) => json<ConnectorList>(r));
 export const addConnector = (c: { name: string; url: string; key: string; header: string }) => fetch(at(), send("POST", c)).then((r) => json<ConnectorList & { id: string }>(r));
-export const changeConnector = (id: string, to: { on?: boolean; key?: string; tools?: Record<string, Mode> }) => fetch(at(id), send("PATCH", to)).then((r) => json<ConnectorList>(r));
+export const changeConnector = (id: string, to: { on?: boolean; name?: string; key?: string; tools?: Record<string, Mode> }) => fetch(at(id), send("PATCH", to)).then((r) => json<ConnectorList>(r));
 export const removeConnector = (id: string) => fetch(at(id), send("DELETE")).then((r) => json<ConnectorList>(r));
 export const checkConnector = (id: string) => fetch(at(id, "check"), send("POST")).then((r) => json<ConnectorList>(r));
 export const signIn = (id: string) => fetch(at(id, "sign-in"), send("POST")).then((r) => json<{ page: string | null }>(r));

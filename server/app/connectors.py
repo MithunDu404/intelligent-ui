@@ -92,10 +92,7 @@ def path() -> pathlib.Path:
 
 
 def load() -> list[Connector]:
-    try:
-        return _list.validate_json(path().read_bytes())
-    except FileNotFoundError:
-        return []
+    return ms.read_list(path(), _list)
 
 
 def save(connectors: list[Connector]) -> None:
@@ -216,7 +213,7 @@ def _why(c: Connector, e: Exception, answers: list[int]) -> CannotConnect:
     ours = next((x for x in causes if isinstance(x, CannotConnect)), None)
     if ours:
         return ours
-    if any(isinstance(x, OAuthFlowError) for x in causes) or 401 in answers or 403 in answers[-1:]:
+    if any(isinstance(x, OAuthFlowError) for x in causes) or answers[-1:] in ([401], [403]):
         if c.key:
             return CannotConnect(f"{c.name} refused the key. Check it, and that it hasn't been taken back.")
         return CannotConnect(f"{c.name} wants you to sign in{' again' if c.sign_in else ', or it needs a key'}.", must_sign_in=True)
@@ -241,7 +238,8 @@ async def connected(c: Connector, seconds: float, auth: httpx2.Auth | None = Non
     answers: list[int] = []
 
     async def note(response: httpx2.Response) -> None:
-        answers.append(response.status_code)
+        if str(response.url).partition("?")[0] == c.url.partition("?")[0] or not auth:   # not the sign-in's own questions
+            answers.append(response.status_code)
 
     # A sign-in is renewed by whoever finds it has run out. Two at once would each spend the same renewal.
     turn = _turns.setdefault(c.id, asyncio.Lock()) if c.sign_in and auth is None else None
@@ -249,7 +247,8 @@ async def connected(c: Connector, seconds: float, auth: httpx2.Auth | None = Non
         await turn.acquire()
     try:
         if turn:
-            c = find(c.id) or c
+            if fresh := find(c.id):
+                c = c.model_copy(update={"sign_in": fresh.sign_in})
             auth = _provider(c, str(c.sign_in.client.redirect_uris[0])) if c.sign_in else None
 
         def http(headers=None, timeout=None, auth=auth) -> httpx2.AsyncClient:
@@ -359,7 +358,7 @@ async def start_sign_in(c: Connector, redirect: str) -> str | None:
     async def run() -> None:
         try:
             plain = c.model_copy(update={"sign_in": None, "key": None})
-            change(c.id, **await look(plain, _provider(plain, redirect, show, wait), SIGN_IN_SECONDS))
+            change(c.id, key=None, **await look(plain, _provider(plain, redirect, show, wait), SIGN_IN_SECONDS))
         except CannotConnect as e:
             why = f"The sign-in didn't work. {e}" if page.done() or not e.must_sign_in else f"{c.name} doesn't offer a sign-in this app can use. Give it a key instead."
             change(c.id, problem=why, must_sign_in=True)

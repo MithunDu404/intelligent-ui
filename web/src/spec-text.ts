@@ -19,11 +19,12 @@ export function xsOf(spec: LineChart): string[] {
     for (const x of xs) known.add(x);
   }
   if (spec.series.length < 2) return xs;
+  if (spec.look?.endsWith("bars") && spec.series.every((s) => s.points.length === xs.length && s.points.every((p, i) => p.x === xs[i]))) return xs;   // bars can be in an order of their own
   const when = new Map(xs.map((x) => [x, readWhen(x)?.at]));
   return [...when.values()].every((t) => t !== undefined) ? xs.sort((a, b) => when.get(a)! - when.get(b)!) : xs;
 }
 
-export const formatNumber = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 6 });
+export const formatNumber = (n: number) => (n === 0 ? 0 : n).toLocaleString(undefined, n && Math.abs(n) < 1e-5 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 6 });
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
 /** For printing on a chart: whole up to a million, then "1.14B". */
 export const shortNumber = (n: number) => (Math.abs(n) >= 1e6 ? compact.format(n) : formatNumber(n));
@@ -34,13 +35,16 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const TIME = /^(\d{4}|q[1-4]( \d{4})?|(mon|tue|wed|thu|fri|sat|sun)[a-z]*|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?( \d{2,4})?|(day|week|month|year) \d+)$/i;
 
+const SUFFIX = / \(\d+\)$/;
 /** Dates as people write them: "1 Jan", with the year only when there is more than one. Anything else is left alone. */
 export function readableLabels(labels: string[]): string[] {
-  const days = labels.length > 0 && labels.every((l) => DAY.test(l));
-  if (!days && !(labels.length > 0 && labels.every((l) => MONTH.test(l)))) return labels;
-  const year = new Set(labels.map((l) => l.slice(0, 4))).size > 1 || !days ? ({ year: "numeric" } as const) : {};
+  const parts = labels.map((l) => { const m = SUFFIX.exec(l); return m ? [l.slice(0, m.index), m[0]] as const : [l, ""] as const; });
+  const bases = parts.map(([b]) => b);
+  const days = bases.length > 0 && bases.every((l) => DAY.test(l));
+  if (!days && !(bases.length > 0 && bases.every((l) => MONTH.test(l)))) return labels;
+  const year = new Set(bases.map((l) => l.slice(0, 4))).size > 1 || !days ? ({ year: "numeric" } as const) : {};
   const format = new Intl.DateTimeFormat("en-GB", { ...(days && { day: "numeric" }), month: "short", ...year, timeZone: "UTC" });
-  return labels.map((l) => { const d = new Date(l); return Number.isNaN(d.getTime()) ? l : format.format(d); });
+  return parts.map(([b, end], i) => { const d = new Date(b); return Number.isNaN(d.getTime()) ? labels[i] : `${format.format(d)}${end}`; });
 }
 
 const MOST_SIDE_BY_SIDE = 24;   // bars
@@ -88,21 +92,36 @@ export function chartAsTable(spec: Chart, format: (n: number) => string = format
   };
 }
 
-const SIZES: Record<string, number> = { k: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, lakh: 1e5, l: 1e5, cr: 1e7, crore: 1e7 };
-const CELL = /([-−(]?)\s*(rs\.?|[₹$€£])?\s*([-−]?)([\d,]*\.?\d+)\s*([a-z]*)/i;
+export const SCALES: [RegExp, number][] = [
+  [/^(k|thousands?|हज़ार|हजार)$/i, 1e3], [/^(l|lakhs?|lacs?|लाख)$/i, 1e5], [/^(m|mn|millions?)$/i, 1e6],
+  [/^(cr|crores?|करोड़|करोड)$/i, 1e7], [/^(b|bn|billions?)$/i, 1e9], [/^(t|tn|trillions?)$/i, 1e12],
+];
+export const scaleOf = (word?: string) => (word && SCALES.find(([re]) => re.test(word))?.[1]) || 1;
+export const asciiNumber = (s: string) => s
+  .replace(/−/g, "-")
+  .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
+  .replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x9e6));
+
+const NUMERIC = /^[\s(+\-]*(rs\.?|₹|\$|€|£)?\s*[+\-]*[.,]?\d[\d.,]*\s*(%|k|m|bn|gb|mb|cr|lakh)?[\s)/a-z\u0900-\u09ff]*$/i;
+export const isNumericColumn = (rows: string[][], column: number) =>
+  rows.length > 0 && rows.every((r) => !r[column] || NUMERIC.test(asciiNumber(r[column]))) && rows.some((r) => r[column]);
+
+const CELL = /^\s*([+\-(]?)\s*(rs\.?|[₹$€£])?\s*([+\-]?)\s*([\d,]*\.?\d+)\s*([a-z\u0900-\u09ff]+)?([\s%°)/a-z\u0900-\u09ff]*)$/i;
 /** The number in a table cell such as "₹1,299", "(4.5%)" or "2 lakh", for sorting. */
 export function cellNumber(cell: string): number | null {
-  const m = CELL.exec(cell);
+  const m = CELL.exec(asciiNumber(cell));
   if (!m) return null;
-  const n = Number(m[4].replace(/,/g, "")) * (SIZES[m[5].toLowerCase()] ?? 1);
-  return m[1] || m[3] ? -n : n;
+  const scale = scaleOf(m[5]);
+  const n = Number(m[4].replace(/,/g, "")) * scale;
+  const val = scale > 1 ? Number(n.toPrecision(12)) : n;
+  return m[1] === "-" || m[1] === "(" || m[3] === "-" ? -val : val;
 }
 /** What a table cell counts: "₹" for "Rs 299", "GB a day" for "2 GB a day", "" for a bare number. */
 export function cellUnit(cell: string): string {
-  const m = CELL.exec(cell);
+  const m = CELL.exec(asciiNumber(cell));
   if (!m) return "";
   if (m[2]) return /^rs/i.test(m[2]) ? "₹" : m[2];
-  return `${SIZES[m[5].toLowerCase()] ? "" : m[5]}${cell.slice(m.index + m[0].length)}`.replace(/\)/g, "").trim();
+  return `${scaleOf(m[5]) > 1 ? "" : m[5] ?? ""}${m[6] ?? ""}`.replace(/\)/g, "").trim();
 }
 
 /** Names that tell same-named things apart: "Delhi (1)" and "Delhi (2)". */

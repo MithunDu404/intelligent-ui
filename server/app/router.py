@@ -22,7 +22,7 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("3d",    re.compile(r"\b(3 ?-?d|three.dimension\w*)\b(?! (bar|pie|column|line|area))", re.I), "scene3d"),
     ("sound", re.compile(r"\b(what .{0,40}sounds? like|(the )?sound of (a|an|the)|play (me )?(a|an|the) (\d+ ?hz\b|\S+( \S+)? ?(note|tone|chord|scale|sound))|song of (a|an|the))\b", re.I), "sound"),
     ("video", re.compile(r"\b(videos? (of|on|about|showing)|footage of|(show|find|watch|play|see)\b.{0,30}\bvideos?)\b", re.I), "video"),
-    ("plot",  re.compile(r"\b(y|r|f\(x\)) ?= ?\S|\b(parabola|sine (wave|curve)|tangent line|(graph|plot|curve) of (the )?(function|equation|sin|cos|tan|log|ln|x\b))", re.I), "plot"),
+    ("plot",  re.compile(r"\b(y|r|f\(x\)) ?= ?\S|\b(parabola|sine (wave|curve)|tangent line|(graph|plot|curve) of (the )?(function|equation|sine?|cos(ine)?|tan(gent)?|log(arithm)?|ln|x)\b)", re.I), "plot"),
     ("drawing", re.compile(r"\b(illustrat\w*|sketch|labell?ed (drawing|picture)|anatomy of|parts of (a|an|the)|draw (a |the )?(picture|sketch|illustration) of)\b", re.I), "drawing"),
     ("photos", re.compile(r"\b((photo(graph)?s?|pictures?|images?) of|(show|see|find)\b.{0,30}\bphotos?|what .+ looks? like)\b", re.I), "photos"),
     ("animation", re.compile(r"\b(animat\w*|in motion)\b", re.I), "animation"),
