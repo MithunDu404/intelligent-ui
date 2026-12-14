@@ -1,13 +1,14 @@
 /** Talks to /api/settings and /api/models, plus the pure helpers the settings page uses. */
 
-export type Role = "visuals" | "complex" | "voice";
-export type ChartsBy = Exclude<Role, "complex">;
+export type Role = "visuals" | "medium" | "complex" | "voice";
+export type ChartsBy = Exclude<Role, "medium" | "complex">;
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
 export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "wikimedia";
 /** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
 export interface KeyState { source: "settings" | "env" | null; ends: string | null }
-/** "visuals": nothing was chosen, so it follows that role. */
-export type Source = "settings" | "env" | "default" | "visuals";
+/** A role: nothing was chosen, so it uses the model of that one. */
+export type Source = "settings" | "env" | "default" | "visuals" | "complex";
+export const FOLLOWS: Partial<Record<Role, "visuals" | "complex">> = { medium: "complex", complex: "visuals" };
 
 export interface RoleState { model: string; thinking: Thinking; source: Source }
 export interface Pick {
@@ -38,7 +39,9 @@ export interface ModelList { models: ModelInfo[]; source: "openrouter" | "offlin
 export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "structured" | "tools"; needsText: string }> = {
   visuals: { title: "Simple visuals", does: "Maps, flowcharts, graphs, photos, music",
     needs: "structured", needsText: "structured outputs" },
-  complex: { title: "Complex visuals", does: "Drawings, animations, 3D, widgets. A better model shows here.",
+  medium: { title: "Medium visuals", does: "Drawings, calculators, small games",
+    needs: "structured", needsText: "structured outputs" },
+  complex: { title: "Complex visuals", does: "Animations and 3D. The best model shows here.",
     needs: "structured", needsText: "structured outputs" },
   voice: { title: "Chat", does: "Answers you and decides what to show",
     needs: "tools", needsText: "tool calling" },

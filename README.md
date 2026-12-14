@@ -157,7 +157,8 @@ Open **Settings**, at the bottom of the sidebar, then **Models**. There is one m
 
 - **Chat:** answers you and decides when to show a visual. It also makes charts and tables along with the answer, which is fastest.
 - **Simple visuals:** maps, flowcharts, networks, graphs of formulas, geometry, music, photos, molecules. The page does the drawing, so a fast, cheap model is enough.
-- **Complex visuals:** drawings, animations, 3D scenes and widgets. The model makes these up itself, so a stronger one, perhaps with some thinking, shows. Until you choose one it is the same as for simple visuals.
+- **Medium visuals:** drawings and widgets (calculators, simulations, small games). The model makes these up itself, so a stronger one shows. Until you choose one it is the same as for complex visuals.
+- **Complex visuals:** animations and 3D scenes, the hardest. Until you choose one it is the same as for simple visuals.
 
 To have the simple visuals model make the charts too, change **Charts and tables** below them.
 
@@ -170,9 +171,10 @@ Our picks, read from OpenRouter on 12 Dec 2026:
 | Recommended for chat and simple visuals | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | Reliable tool calls and valid specs at a low price. The default when nothing is chosen. |
 | Cheapest | `z-ai/glm-5.3-flash` | $0.036 / $0.082 | Low price; quality depends on which provider serves it. |
 | Fastest for voice | `openai/gpt-6-luna` | $0.10 / $0.50 | Quickest first word on a call, weaker at deciding when to show a visual. |
-| Recommended for complex visuals | `anthropic/claude-sonnet-5.5` | $2.00 / $10.00 | Richest drawings, animations, 3D and widgets, at about 20 times Haiku's cost. |
+| Recommended for medium visuals | `anthropic/claude-sonnet-5.5` | $2.00 / $10.00 | Strong at drawings and widgets, at about 20 times Haiku's cost. |
+| Recommended for complex visuals | `google/gemini-4-neon` | $3.00 / $15.00 | Rated best for 3D and animation below $4, at about 30 times Haiku's cost. |
 
-They come from OpenRouter's listings and its tool-calling test, not from live runs, so a few real requests with your own key are the real test.
+They come from OpenRouter's listings, its tool-calling test and the Design Arena votes it shows (read on 14 Dec 2026), not from live runs, so a few real requests with your own key are the real test.
 
 A choice is saved at once, in `server/settings.json` (git-ignored). They switch from the next question; no restart. The page wins over `OPENROUTER_MODEL` and `OPENROUTER_VOICE_MODEL` in `.env`, and **Use the defaults** hands control back to them. Only the computer running the server can save, since a model change spends your OpenRouter credit. If OpenRouter's model list can't be fetched, the page shows our picks and still lets you type any id.
 

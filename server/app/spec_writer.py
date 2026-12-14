@@ -425,9 +425,10 @@ class OpenRouterSpecWriter:
                     raise
 
     def _chosen_for(self, component: str) -> OpenRouterSpecWriter:
-        if self.given or component not in model_settings.COMPLEX:
+        role = model_settings.ROLE_OF.get(component)
+        if self.given or role is None:
             return self
-        return OpenRouterSpecWriter(self.client, model_settings.resolve("complex")["model"], self.docs, model_settings.extra_body("complex"))
+        return OpenRouterSpecWriter(self.client, model_settings.resolve(role)["model"], self.docs, model_settings.extra_body(role))
 
     async def __call__(self, component: str, intent: str, data_refs: list[str]) -> AsyncIterator[str]:
         data = self.docs.resolve(data_refs)

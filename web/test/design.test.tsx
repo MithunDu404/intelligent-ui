@@ -105,7 +105,7 @@ test("widgets report their height so the frame can fit them", () => {
 
 test("the model picker puts our picks first, leaves out what can't do the job, and warns", async () => {
   const { RolePicker } = await import("../src/SettingsDialog.tsx");
-  const both = ["visuals", "voice"] as ("visuals" | "complex" | "voice")[];
+  const both = ["visuals", "voice"] as ("visuals" | "medium" | "complex" | "voice")[];
   const picks = [
     { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", badge: "Best value", roles: [...both, "complex" as const], best_for: both, price_in: 0.1, price_out: 0.5, why: "Best balance.", thinking: "off" as const },
     { id: "openai/gpt-6-luna", name: "GPT-6 Luna", badge: "Fastest for voice", roles: both.slice(1), best_for: [], price_in: 0.1, price_out: 0.5, why: "Quick.", thinking: "off" as const },
@@ -122,7 +122,7 @@ test("the model picker puts our picks first, leaves out what can't do the job, a
   const levels = [...visuals.matchAll(/<option value="(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(levels, ["auto", "off", "low", "high"], "only what the model takes, and what is set now");
   const complex = await html(<RolePicker role="complex" {...props} current={{ ...now("openai/gpt-6-luna"), source: "visuals" }} />);
-  assert.match(complex, /aria-pressed="true"[^>]*><span class="model-main"><span class="model-name">Same as simple visuals/);
+  assert.match(complex, /aria-pressed="true"[^>]*><span class="model-main"><span class="model-name">Same as (<!-- -->)?simple visuals/);
   assert.equal(complex.match(/aria-pressed="true"/g)?.length, 1, "only that it follows, not also the model it follows");
   assert.ok(/Recommended[^R]*Richest/.test(complex) && /Best value/.test(complex) && complex.indexOf("Richest") < complex.indexOf("Best balance"));
   const voice = await html(<RolePicker role="voice" {...props} current={now("some/free-model:free")} />);

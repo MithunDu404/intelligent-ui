@@ -77,13 +77,16 @@ def test_settings_api_round_trip(monkeypatch):
     assert c.delete("/api/settings").json()["roles"]["voice"]["source"] == "default"
 
 
-def test_complex_visuals_follow_the_simple_ones_until_chosen(monkeypatch):
+def test_the_harder_visuals_follow_another_role_until_chosen(monkeypatch):
     monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
     c = local()
     c.put("/api/settings", json={"visuals": {"model": "a/b", "thinking": "low"}})
     assert ms.resolve("complex") == {"model": "a/b", "thinking": "low", "source": "visuals"}
     got = c.put("/api/settings", json={"complex": {"model": "c/d", "thinking": "high"}}).json()["roles"]
     assert got["complex"] == {"model": "c/d", "thinking": "high", "source": "settings"} and got["visuals"]["model"] == "a/b"
+    assert got["medium"] == {"model": "c/d", "thinking": "high", "source": "complex"}
+    got = c.put("/api/settings", json={"medium": {"model": "e/f"}}).json()["roles"]
+    assert got["medium"]["model"] == "e/f" and got["complex"]["model"] == "c/d"
     assert c.put("/api/settings", json={"complex": None}).json()["roles"]["complex"]["source"] == "visuals"
 
 

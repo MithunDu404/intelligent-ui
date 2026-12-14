@@ -101,16 +101,17 @@ async def test_writer_uses_the_saved_visuals_model_and_thinking(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("component,want", [("map", "a/simple"), ("diagram", "a/simple"), ("score", "a/simple"),
-                                            ("drawing", "a/complex"), ("animation", "a/complex"), ("scene3d", "a/complex"), ("widget", "a/complex")])
-async def test_what_the_model_makes_up_itself_goes_to_the_complex_model(component, want):
+                                            ("drawing", "a/medium"), ("animation", "a/complex"), ("scene3d", "a/complex"), ("widget", "a/medium")])
+async def test_each_kind_goes_to_the_model_chosen_for_it(component, want):
     from app import model_settings as ms
-    assert ms.COMPLEX <= {*COMPONENTS, WIDGET}
-    ms.save(ms.SavedSettings(visuals=ms.RoleChoice(model="a/simple", thinking="off"), complex=ms.RoleChoice(model="a/complex", thinking="high")))
+    assert set(ms.ROLE_OF) <= {*COMPONENTS, WIDGET}
+    ms.save(ms.SavedSettings(visuals=ms.RoleChoice(model="a/simple", thinking="off"), medium=ms.RoleChoice(model="a/medium", thinking="low"),
+                            complex=ms.RoleChoice(model="a/complex", thinking="high")))
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(200, ["{}"], "stop")], seen))
     assert [c async for c in w(component, "x", [])] == ["{}"]
     assert seen[0]["model"] == want
-    assert seen[0]["reasoning"] == ({"effort": "high"} if want == "a/complex" else {"enabled": False})
+    assert seen[0]["reasoning"] == {"a/simple": {"enabled": False}, "a/medium": {"effort": "low"}, "a/complex": {"effort": "high"}}[want]
 
 
 @pytest.mark.asyncio
