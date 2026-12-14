@@ -13,6 +13,7 @@ const paths = {
   plus: "M12 5v14M5 12h14",
   down: "M12 5v14M6 13l6 6 6-6",
   talk: "M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4",
+  channel: "M5 9h14M5 15h14M10 4L8 20M16 4l-2 16",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
 } as const;
 

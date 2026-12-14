@@ -2,7 +2,7 @@ import type { Turn } from "voice-agent";
 import type { DrawRequest } from "./agent.ts";
 import type { Attached } from "./attach.ts";
 import { sameNumbers } from "./check-numbers.ts";
-import { isAppTool } from "./connectors.ts";
+import { isListed } from "./connectors.ts";
 import type { AnySpec } from "./spec-text.ts";
 import type { KindHint } from "./text-client.ts";
 
@@ -23,7 +23,13 @@ export interface Entry {
   file?: Attached;
   /** What was looked up or done in connected apps for it. */
   did?: Did[];
+  /** What channels did for it, when it was asked in Main. */
+  work?: Work[];
+  /** The channel of its conversation, when that isn't Main. */
+  channel?: string;
 }
+/** `said` is the channel's own answer, when it came after this reply: the user pressed Yes. */
+export interface Work { id: number; channel: string; did: Did[]; said?: string }
 /** `waiting` for the user's yes. Once that can't be given any more, it was not done. `dropped`: the user said no, or went on. */
 export interface Did { step: number; tool: string; what: string; state: "running" | "waiting" | "done" | "failed" | "dropped" }
 
@@ -64,7 +70,7 @@ export function showVersion(item: Item, at: number): Item {
 }
 
 function didIn({ steps }: Turn): Did[] {
-  return (steps ?? []).filter((s) => isAppTool(s.tool) && s.label).map(({ id, tool, label, status }) => {
+  return (steps ?? []).filter((s) => isListed(s.tool) && s.label).map(({ id, tool, label, status }) => {
     const [app, name] = tool.split("__").map((x) => x.replace(/_/g, " "));
     const dropped = status === "failed" && /^(Cancelled|Not done): /.test(label);
     const what = (status === "failed" ? label.replace(`${app}  ${name}`, `${app}: ${name}`) : label).replace(/\?$/, "");   // the kit names a tool that failed itself
@@ -72,11 +78,11 @@ function didIn({ steps }: Turn): Did[] {
   });
 }
 
-export function entriesFrom(turns: Turn[], talk = 0): Entry[] {
+export function entriesFrom(turns: Turn[], talk = 0, channel = ""): Entry[] {
   const out: Entry[] = [];
   for (const t of turns) {
     if (t.role === "user") {
-      out.push({ order: t.id, question: t.text, spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk });
+      out.push({ order: t.id, question: t.text, spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk, ...(channel && { channel }) });
       continue;
     }
     const entry = out.at(-1);

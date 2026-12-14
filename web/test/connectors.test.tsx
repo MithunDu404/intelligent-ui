@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { prerenderToNodeStream } from "react-dom/static";
 import { VoiceAgent, type Turn } from "voice-agent";
 import { systemFor, SYSTEM_PROMPT } from "../src/agent.ts";
-import { aboutApps, appTools, detailsOf, type Connector } from "../src/connectors.ts";
+import { aboutApp, appTools, detailsOf, type Connector } from "../src/connectors.ts";
 import { entriesFrom } from "../src/entries.ts";
 import { TurnView, unchanged, type Doing, type TurnProps } from "../src/Turn.tsx";
 
@@ -49,11 +49,10 @@ test("a tool's answer reaches the agent, and its refusal is an error", async () 
   } finally { globalThis.fetch = real; }
 });
 
-test("the agent is told about the apps only when there are some", () => {
-  assert.equal(aboutApps([{ ...expenses, on: false }]), "");
+test("the agent is told about the app of its channel, and what was said", () => {
   assert.equal(systemFor([], ""), SYSTEM_PROMPT);
-  const told = systemFor([{ question: "Hi", text: "Hello" }], aboutApps([{ ...expenses, must_sign_in: true }]));
-  assert.match(told, /Expenses \(tools start with expenses__\)\. It does not work until[^]*<app_notes>Amounts are in rupees\.<\/app_notes>[^]*User: Hi/);
+  const told = systemFor([{ question: "Hi", text: "Hello" }], aboutApp(expenses));
+  assert.match(told, /tools start with expenses__[^]*<app_notes>Amounts are in rupees\.<\/app_notes>[^]*User: Hi/);
 });
 
 const turns: Turn[] = [
@@ -73,7 +72,7 @@ async function html(entry: TurnProps["entry"], over: Partial<TurnProps> = {}) {
 test("a reply shows what was done in apps, and asks with every detail", async () => {
   const [entry] = entriesFrom(turns);
   assert.deepEqual(entry.did?.map((d) => [d.state, d.what]), [["failed", "Expenses: find it failed: No such entry."], ["waiting", "Expenses: add it (chai)"]]);
-  const asking = await html(entry, { asking: 5, details: ["what: chai", "amount: 20"] });
+  const asking = await html(entry, { asks: [{ step: 5, what: "Expenses: add it (chai)", details: ["what: chai", "amount: 20"] }] });
   assert.match(asking, /Expenses: add it<.*what: chai.*amount: 20.*Yes, do it.*No/);
   const later = await html(entry);
   assert.match(later, /Not done: Expenses: add it/);

@@ -170,6 +170,7 @@ main { flex: 1; }
 .chats-new svg { margin-top: -2px; color: var(--quiet); }
 .chats-new:hover { background: var(--hover); }
 .chats .search { flex: none; min-height: max(34px, var(--tap)); margin-bottom: 4px; padding-inline: 8px; border-color: transparent; background: var(--hover); font-size: 14px; }
+.channels { flex: none; max-height: 38%; margin: 4px 0; overflow-y: auto; scrollbar-width: thin; }
 .chats-list { flex: 1; min-height: 0; margin-inline: -8px; padding: 0 8px 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .chats-list h2 { margin: 14px 0 2px; padding-left: 8px; font-size: 12px; font-weight: 500; color: var(--quiet); }
 .chats-list > p { padding: 8px; }
@@ -200,6 +201,9 @@ main { flex: 1; }
 .examples li button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: max(36px, var(--tap)); padding: 6px 12px 4px; border: 0; border-radius: 8px; background: none; color: var(--quiet); font-size: 14px; line-height: 1.4; text-align: left; transition: background 120ms, color 120ms; }
 .examples li button:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .examples li svg { flex: none; margin-top: -2px; color: var(--mark); }
+.examples h2 { margin: 24px 0 4px; padding-inline: 12px; font-size: 13px; font-weight: 500; color: var(--quiet); }
+.handed li { display: grid; gap: 2px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
+.handed span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .examples > p.small { margin-top: 20px; padding-inline: 12px; }
 
 /* ---------- the conversation ---------- */
@@ -890,6 +894,9 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 .connector-form details > label { display: block; margin: 8px 0 6px; }
 .connector-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 14px; }
 .connector-more { padding-top: 10px; }
+.notes { width: 100%; }
+.keys-list .note { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.note .link { flex: none; }
 .app-tools { max-height: 340px; overflow-y: auto; border-block: 1px solid var(--rule); scrollbar-width: thin; }
 .keys-list .app-tools li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 2px; border: 0; font-size: 14px; }
 .keys-list .app-tools li + li { border-top: 1px solid var(--rule); }

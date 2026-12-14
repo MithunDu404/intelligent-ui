@@ -57,6 +57,7 @@ How these were chosen is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `server/app/media.py` | The same for photos, sounds and videos: the model writes what to look for, never an address. `/api/media` hands the files on from a short list of hosts, so the page never talks to them itself. |
 | `server/app/chem.py` | Molecules by name from PubChem, and proteins and DNA from the Protein Data Bank. The model never writes atoms. `/api/structure` gives the page a protein as points for a ribbon. |
 | `server/app/connectors.py`, `connectors_api.py` | Connectors: apps the agent can use through their MCP servers. Keeps their addresses, keys and sign-ins, and runs their tools. |
+| `server/app/memory.py` | What the agent remembers between chats: short notes, for one channel or for all. |
 | `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
 | `server/app/model_settings.py`, `settings_api.py` | Which OpenRouter model writes the visuals and which one you talk to, our recommended picks, and the `/api/settings` and `/api/models` endpoints behind the Settings page. |
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
@@ -194,6 +195,12 @@ Text longer than 1,200 characters skips the agent and goes straight to the visua
 - Connectors are kept in `connectors.json`, outside Git, and work only on the computer running the server. What a tool finds is sent to your conversation model.
 - Not supported: servers that start as a program instead of having an address (stdio), pictures in a tool's answer, and sign-ins that need an app to be registered by hand first.
 
+### Channels and memory
+
+Each connector gets a channel in the sidebar, with its own chats. The agent there has that app's tools. **Main** has none of them: it knows each channel in a line or two and hands it tasks (several at once when needed), so the tools and raw results of an app cost tokens only in its own channel. When a channel needs your yes, the question shows in Main. A channel's start page lists what it last did for Main.
+
+**Memory** holds short notes that go along with every question: those for everywhere, and those of the channel you are in. The agent adds one when you ask it to or tell it something lasting, and shows that it did. You can read, add and forget them under **Memory**. They are kept in `memory.json`, outside Git, at most 60 in one place.
+
 ### The old voice bot
 
 `server/bot.py` is the first version of voice, on Pipecat and WebRTC. The page no longer connects to it. It stays, with `server/app/ui_bridge.py` and `web/src/voice.ts`, `connect.ts` and `voice-state.ts`, until the new voice has been tried with real keys.
@@ -244,8 +251,8 @@ Spec requests ask OpenRouter for strict `json_schema` output and set `provider.r
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 351 tests
-cd web && npm run build && npm test       # type check + 234 tests
+cd server && python -m pytest -q          # 354 tests
+cd web && npm run build && npm test       # type check + 243 tests
 ```
 
 What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, found photos and sounds (only free ones, only from known places, with the address checked), notes and tones, network layout, 3D shapes and orbits, which country a spot is in, molecules and proteins (read from their files, never from the model), sheet music and its bars, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.

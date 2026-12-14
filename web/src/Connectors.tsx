@@ -7,7 +7,7 @@ import { Icon } from "./icons.tsx";
 import { useDialog } from "./use-dialog.ts";
 
 const MODES: [Mode, string][] = [["free", "Runs at once"], ["ask", "Asks first"], ["off", "Off"]];
-const MANY_TOKENS = 5000;
+const MANY_TOKENS = 4000;
 const SIGN_IN_LOOK_MS = 2000;
 
 /** The apps the agent can use. Any app with an MCP server at a web address can be added. */
@@ -31,7 +31,6 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
     return () => clearInterval(t);
   }, [signing]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tokens = tokensOf(connectors);
   return (
     <dialog {...dialog} className="settings" aria-labelledby={titleId} onClose={onClose}>
       <div className="settings-inner">
@@ -40,7 +39,7 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
           <button type="button" className="icon-btn" aria-label="Close connectors" onClick={onClose}><Icon name="close" /></button>
         </header>
         <section className="connectors">
-          <p className="muted">Connect any app that has an MCP server. Then ask about it or give it work, by typing or talking.</p>
+          <p className="muted">Connect any app that has an MCP server. It gets its own channel, and Main can give that channel work.</p>
           {problem && <p className="problem" role="alert">{problem}</p>}
           {list && !list.allowed && <div className="notice notice-warn" role="status"><Icon name="alert" /><span>Connectors only work on the computer running the server, since they reach your own apps.</span></div>}
           {connectors.length > 0 && (
@@ -51,7 +50,6 @@ export function Connectors({ open, onClose, list, onList }: { open: boolean; onC
           {list?.allowed && (adding || !connectors.length
             ? <Add onCancel={connectors.length ? () => setAdding(false) : undefined} onAdded={(l) => { onList(l); setAdding(false); setShown(l.id); }} />
             : <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Add a connector</button>)}
-          {tokens > MANY_TOKENS && <p className="muted small">These tools add about {tokens.toLocaleString("en")} tokens to every question. Switch off the ones you don't need to make answers cheaper and quicker.</p>}
           <p className="muted small">Keys and sign-ins stay on this computer, outside Git. What a tool finds goes to your conversation model, so it can answer.</p>
         </section>
       </div>
@@ -122,6 +120,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
     });
   }
   const used = c.tools.filter((t) => t.mode !== "off").length;
+  const tokens = tokensOf(c);
   const told = problem || (c.signing_in ? "" : c.problem);
 
   return (
@@ -153,6 +152,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
               ))}
             </ul>
           )}
+          {tokens > MANY_TOKENS && <p className="muted small">These tools add about {tokens.toLocaleString("en")} tokens to every question in this channel. Switch off the ones you don't need to make answers cheaper and quicker.</p>}
           {asking === "key" && (
             <form className="key-form" onSubmit={(e) => { e.preventDefault(); void run("key", () => changeConnector(c.id, { key })); }}>
               <label htmlFor={`${id}-key`} className="small">Paste the new key for {c.name}.</label>

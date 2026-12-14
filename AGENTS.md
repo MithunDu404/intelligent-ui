@@ -6,7 +6,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 
 - Server (from `server/`, Python 3.12 or newer, venv in `.venv`): `python -m pytest -q`, `uvicorn app.main:app --reload --port 8000`
 - Web (from `web/`): `npm run dev`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:sandbox` (needs Playwright's Chromium)
-- After changing `server/schemas/components.py`: `python -m schemas.export ../schemas` (from `server/`), then `npm run gen-types` (from `web/`)
+- After changing `server/schemas/components.py`: `python -m schemas.export ../schemas` (from `server/`), then `npm run gen-types` (from `web/`). `npm run build` rewrites that file with LF endings: with no schema change, `git checkout` it
 
 ## Gotchas
 
@@ -22,10 +22,10 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - SVG from the model goes through `cleanPart` and into an `<image>`, never into the page. Formulas go through `readFormula`.
 - A kind that takes long to write belongs in `GROWS` (`web/src/validate.ts`), so its finished pieces show at once.
 - What the model is told about one kind goes in `server/app/guides.py`, not in the shared prompt.
-- `npm run build` rewrites `web/src/visual-spec.gen.ts` with LF endings. With no schema change, `git checkout` it.
-- `voice-agent` is a packed copy in `web/vendor/`. Fix the kit in its own project, then repack (README, "Updating the voice agent").
-- `server/app/voice_api.py` mirrors the kit's Node routes (its `src/server/handler.ts`). Keep them in step when updating the kit.
+- `voice-agent` is a packed copy in `web/vendor/`. Fix the kit in its own project, then repack (README, "Updating the voice agent"). `server/app/voice_api.py` mirrors its Node routes (`src/server/handler.ts`): keep them in step.
 - Connected apps (MCP): `server/app/connectors.py` keeps and calls them, `web/src/connectors.ts` makes their tools, named `<app>__<tool>`. A tool's mode is set when it is first seen; never let a server loosen it. Its tests run real MCP servers.
+- Main never gets an app's tools: `Desk` (`web/src/channels.ts`) runs one agent per channel for it. A yes must come from a button or the user's next message, never from the model in the same reply (`answer`, `hand`).
+- `talkIn` in `App.tsx` is the channel of the chat the agent is in; `channel` is the one on the page. Chats of a removed app show in Main.
 - The server picks the conversation's model from the Settings page, whatever the page sends.
 - To test without keys or cost, point `OPENROUTER_BASE_URL` at a local stand-in, or set `INTELLIGENT_UI_DEMO=1`.
 - `server/bot.py`, `server/app/ui_bridge.py`, `web/src/voice.ts`, `connect.ts` and `voice-state.ts` are the old Pipecat voice. The page does not use them.

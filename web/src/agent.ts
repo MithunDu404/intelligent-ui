@@ -48,8 +48,8 @@ Making and changing visuals:
 const EARLIER_CHARS = 12_000;
 const EARLIER_ANSWER = 1500;
 export interface Said { question: string; text: string }
-/** The instructions, with the connected apps and what was said before this page was opened. The kit only remembers what was asked since. */
-export function systemFor(before: Said[], apps = ""): string {
+/** The instructions, with what is known of apps and channels, and what was said before this page was opened. The kit only remembers what was asked since. */
+export function systemFor(before: Said[], ...known: string[]): string {
   const lines: string[] = [];
   let size = 0;
   for (const { question, text } of [...before].reverse()) {
@@ -58,7 +58,7 @@ export function systemFor(before: Said[], apps = ""): string {
     if (size > EARLIER_CHARS) { lines.unshift("(earlier messages left out)"); break; }
     lines.unshift(line);
   }
-  return [SYSTEM_PROMPT, apps, lines.length && `What was said earlier in this conversation:\n${lines.join("\n\n")}`].filter(Boolean).join("\n\n");
+  return [SYSTEM_PROMPT, ...known, lines.length && `What was said earlier in this conversation:\n${lines.join("\n\n")}`].filter(Boolean).join("\n\n");
 }
 
 /** Every kind of visual, with when to use it. The server has the same list for when the app chooses (CLASSIFY_SYSTEM in spec_writer.py). */
