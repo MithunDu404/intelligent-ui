@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import voice_api
+from app import spending, voice_api
 from app.main import app
 
 BASE = "/api/voice-agent"
@@ -18,7 +18,6 @@ def api(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     for name in ("OPENROUTER_API_KEY", "DEEPGRAM_API_KEY", "SARVAM_API_KEY"):
         monkeypatch.setenv(name, f"secret-{name}")
-    monkeypatch.setattr(voice_api, "spent", {"usd": 0.0, "chars": 0})
     return TestClient(app)
 
 
@@ -120,3 +119,25 @@ def test_missing_keys_are_named(api, monkeypatch):
         monkeypatch.delenv(f"{name.upper()}_API_KEY")
         r = api.post(f"{BASE}/{path}", json={})
         assert r.status_code == 503 and name in r.json()["error"]["message"]
+
+
+def test_a_website_that_points_its_name_at_this_computer_is_refused(upstream, monkeypatch):
+    ask = {"messages": [{"role": "user", "content": "hi"}]}
+    monkeypatch.setenv("OPENROUTER_API_KEY", "secret")
+    monkeypatch.delenv("INTELLIGENT_UI_DEMO", raising=False)
+
+    def status(host):
+        return TestClient(app, base_url=f"http://{host}", client=("127.0.0.1", 50000)).post(f"{BASE}/chat", json=ask).status_code
+    assert status("rebound.example") == 403
+    assert status("localhost:8000") == status("127.0.0.1:8000") == status("192.168.1.4:5173") == 200
+    monkeypatch.setenv("INTELLIGENT_UI_HOSTS", "other.example, rebound.example")
+    assert status("rebound.example") == 200
+
+
+def test_too_many_requests_in_a_minute(api, upstream, monkeypatch):
+    monkeypatch.setenv("INTELLIGENT_UI_PER_MINUTE", "2")
+    ask = {"messages": [{"role": "user", "content": "hi"}]}
+    assert [api.post(f"{BASE}/chat", json=ask).status_code for _ in range(3)] == [200, 200, 429]
+    now = spending.time.monotonic()
+    monkeypatch.setattr(spending.time, "monotonic", lambda: now + 61)
+    assert api.post(f"{BASE}/chat", json=ask).status_code == 200

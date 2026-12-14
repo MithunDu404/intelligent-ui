@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 import httpx
@@ -26,6 +27,7 @@ from loguru import logger
 from app import keys, model_settings
 from app.keys import DEEPGRAM_GRANT_URL, OPENROUTER_BASE_URL, SARVAM_URL
 from app.spec_writer import llm_available
+from app.spending import limit, not_too_often, over_budget, spent
 
 MAX_BODY = 96 * 1024
 MAX_ANSWER_TOKENS = 2400
@@ -34,7 +36,6 @@ TTS_VOICES = {"bulbul:v4-flash": "ishita_enhi_companion", "bulbul:v3": "ishita"}
 VOICE_ID = re.compile(r"^[a-z0-9_]{2,60}$")
 COST = re.compile(r'"cost":\s*([0-9.eE+-]+)')
 
-spent = {"usd": 0.0, "chars": 0}   # since the server started
 _client: httpx.AsyncClient | None = None
 _warming: set[asyncio.Task] = set()
 
@@ -47,8 +48,28 @@ def client() -> httpx.AsyncClient:
     return _client
 
 
+LOCAL = {"127.0.0.1", "::1", "localhost"}
+
+
+def host_of(request: Request) -> str:
+    return urlsplit(f"//{request.headers.get('host', '')}").hostname or ""
+
+
+def known_host(host: str) -> bool:
+    """A website can point its own name at this computer and so look like this app. It can't do that with a number."""
+    if host in LOCAL or host in (os.getenv("INTELLIGENT_UI_HOSTS") or "").replace(",", " ").split():
+        return True
+    try:
+        ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def same_site(request: Request) -> None:
     """Refuse requests from other websites: they could spend the keys through the user's browser."""
+    if request.client and request.client.host in LOCAL and not known_host(host_of(request)):
+        raise HTTPException(403, "Open the app at localhost, or add this address to INTELLIGENT_UI_HOSTS.")
     site = request.headers.get("sec-fetch-site")
     if site is not None:
         allowed = site in ("same-origin", "none")
@@ -75,10 +96,6 @@ def reason(detail: str) -> str:
     return str(detail)[:200]
 
 
-def limit(name: str) -> float:
-    return float(os.getenv(name) or 0)
-
-
 async def read_body(request: Request) -> dict | None:
     raw = await request.body()
     if len(raw) > MAX_BODY:
@@ -97,12 +114,11 @@ def status():
             "models": [model_settings.resolve("voice")["model"]] if chat else []}
 
 
-@router.post("/chat", dependencies=[Depends(same_site)])
+@router.post("/chat", dependencies=[Depends(same_site), Depends(not_too_often)])
 async def chat(request: Request):
     if not llm_available():
         return fail(503, "There is no OpenRouter key, or demo mode is on. Add the key in Settings.")
-    budget = limit("VOICE_AGENT_BUDGET_USD")
-    if budget and spent["usd"] >= budget:
+    if over_budget():
         return fail(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
     body = await read_body(request)
     if body is None or not isinstance(body.get("messages"), list):

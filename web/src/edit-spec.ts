@@ -1,5 +1,5 @@
 import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, sheetOf, sidesOf, solidNames, MOST_TONES } from "./kinds.ts";
-import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, type AnySpec } from "./spec-text.ts";
+import { cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, xsOf, type AnySpec } from "./spec-text.ts";
 import { stackedTo } from "./components/line-chart-option.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
@@ -11,7 +11,6 @@ export interface Changed { spec: AnySpec; marked?: string[]; what: string }
 /** A part of a visual that can be picked. A point on one of several lines is named "Delhi, Mar". */
 export interface Part { name: string; detail?: string; value?: number }
 const point = (series: string, x: string) => `${series}, ${x}`;
-export const xsOf = (spec: LineChart) => [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
 
 /** Names as they are written on the chart: "1 Jan" for 2026-01-01. */
 function written(spec: AnySpec): (name: string) => string {

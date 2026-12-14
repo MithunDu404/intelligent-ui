@@ -7,7 +7,7 @@ import { sortRows, uniqueNames } from "../spec-text.ts";
 import type { Table } from "../visual-spec.gen.ts";
 
 // Right-align columns whose cells all read as numbers or amounts, so figures line up.
-const NUMERIC = /^[\s(+\-−]*(rs\.?|₹|\$|€|£)?\s*[\d.,]+\s*(%|k|m|bn|gb|mb|cr|lakh)?[\s)/a-z]*$/i;
+const NUMERIC = /^[\s(+\-−]*(rs\.?|₹|\$|€|£)?\s*[.,]?\d[\d.,]*\s*(%|k|m|bn|gb|mb|cr|lakh)?[\s)/a-z]*$/i;
 
 const MOVED = 60;   // rows
 
@@ -62,7 +62,7 @@ export default function TableView({ spec, streaming = false }: { spec: Table; st
         <thead><tr>{spec.columns.map((c, j) => {
           const on = sort?.column === j;
           return (
-            <th key={c.key} scope="col" className={[numeric[j] && "num", lit(j)].filter(Boolean).join(" ") || undefined} aria-sort={on ? (sort.down ? "descending" : "ascending") : undefined}>
+            <th key={j} scope="col" className={[numeric[j] && "num", lit(j)].filter(Boolean).join(" ") || undefined} aria-sort={on ? (sort.down ? "descending" : "ascending") : undefined}>
               {sortable && c.label ? <button type="button" title="Sort" onClick={() => next(j)}>{c.label}<span aria-hidden="true">{on ? (sort.down ? " ↓" : " ↑") : ""}</span></button> : c.label}
             </th>
           );
@@ -70,11 +70,11 @@ export default function TableView({ spec, streaming = false }: { spec: Table; st
         <tbody ref={body}>
           {order.map((i) => (
             <tr key={i} className={look(names[i])} onMouseDown={(e) => { if (canPick && e.shiftKey) e.preventDefault(); }}
-              onClick={canPick ? (e) => { if (!window.getSelection()?.toString()) toggle(names[i], e.shiftKey); } : undefined}>{spec.columns.map((c, j) => {
+              onClick={canPick ? (e) => { if (!window.getSelection()?.toString()) toggle(names[i], e.shiftKey); } : undefined}>{spec.columns.map((_, j) => {
               const cell = spec.rows[i][j];
-              if (j === 0) return <th key={c.key} scope="row">{canPick
+              if (j === 0) return <th key={j} scope="row">{canPick
                 ? <button type="button" aria-pressed={picked.includes(names[i])} onClick={(e) => { e.stopPropagation(); toggle(names[i], e.shiftKey); }}>{cell}</button> : cell}</th>;
-              return <td key={c.key} className={[numeric[j] && "num", lit(j)].filter(Boolean).join(" ") || undefined}>{doubt?.has(cellKey(i, j)) ? <span className="doubt">{cell}</span> : cell}</td>;
+              return <td key={j} className={[numeric[j] && "num", lit(j)].filter(Boolean).join(" ") || undefined}>{doubt?.has(cellKey(i, j)) ? <span className="doubt">{cell}</span> : cell}</td>;
             })}</tr>
           ))}
           {!filled && !streaming && <tr><td className="quiet" colSpan={spec.columns.length}>This table has no rows.</td></tr>}

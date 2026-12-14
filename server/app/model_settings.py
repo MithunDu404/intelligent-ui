@@ -77,21 +77,51 @@ def settings_path() -> pathlib.Path:
     return pathlib.Path(__file__).resolve().parents[1] / "settings.json"
 
 
-def load_saved() -> SavedSettings:
+def _read() -> tuple[SavedSettings, list[str]]:
+    """The saved choices that can be used, and what is wrong with the rest. One bad role doesn't cost you the other."""
     path = settings_path()
     try:
-        return SavedSettings.model_validate(json.loads(path.read_text()))
-    except (OSError, ValueError):
-        return SavedSettings()
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return SavedSettings(), []
+    except (OSError, ValueError) as e:
+        return SavedSettings(), [f"{path.name} can't be read ({type(e).__name__}), so the models saved in it are not used."]
+    if not isinstance(raw, dict):
+        return SavedSettings(), [f"{path.name} doesn't hold settings, so it is not used."]
+    good, bad = {}, []
+    for role in ROLES:
+        try:
+            good[role] = RoleChoice.model_validate(raw[role]) if raw.get(role) is not None else None
+        except ValueError:
+            bad.append(f"The model saved for {role} in {path.name} is not valid, so it is not used.")
+    return SavedSettings(**good), bad
+
+
+def load_saved() -> SavedSettings:
+    return _read()[0]
+
+
+def _from_env(name: str) -> str | None:
+    model = (os.getenv(name) or "").strip()
+    return model if len(model) <= 120 and MODEL_ID.match(model) else None
+
+
+def problems() -> list[str]:
+    """Choices that were made but can't be used, for the settings page and the log."""
+    return _read()[1] + [f"{name} in .env is not a model id like provider/model, so it is not used."
+                         for name in ("OPENROUTER_MODEL", "OPENROUTER_VOICE_MODEL") if (os.getenv(name) or "").strip() and not _from_env(name)]
 
 
 def write_file(path: pathlib.Path, text: str) -> None:
     """Write atomically, so a crash never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-", suffix=".json")
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        pathlib.Path(tmp).unlink(missing_ok=True)
 
 
 def save(new: SavedSettings) -> None:
@@ -109,10 +139,9 @@ def resolve(role: Role) -> dict:
     saved = getattr(load_saved(), role)
     if saved is not None:
         return {"model": saved.model, "thinking": saved.thinking, "source": "settings"}
-    env = os.getenv("OPENROUTER_VOICE_MODEL") if role == "voice" else None
-    env = env or os.getenv("OPENROUTER_MODEL")
+    env = (_from_env("OPENROUTER_VOICE_MODEL") if role == "voice" else None) or _from_env("OPENROUTER_MODEL")
     if env:
-        return {"model": env.strip(), "thinking": default_thinking(env.strip()), "source": "env"}
+        return {"model": env, "thinking": default_thinking(env), "source": "env"}
     return {"model": DEFAULT_MODEL, "thinking": "off", "source": "default"}
 
 

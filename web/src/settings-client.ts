@@ -19,6 +19,8 @@ export interface SettingsState {
   recommended: Pick[];
   default_model: string;
   editable: boolean;
+  /** Saved choices that can't be used, in words. */
+  problems: string[];
 }
 export interface ModelInfo {
   id: string; name: string; context: number | null;
@@ -52,6 +54,8 @@ export const defaultThinking = (id: string, picks: Pick[]): Thinking =>
 export function formatPrice(p: number | null | undefined): string {
   if (p == null) return "?";
   if (p === 0) return "free";
+  if (p < 0) return "varies";
+  if (p < 0.001) return "<$0.001";
   return `$${p < 0.1 ? p.toFixed(3).replace(/0+$/, "") : p.toFixed(2)}`;
 }
 
@@ -70,7 +74,8 @@ export function filterModels(models: ModelInfo[], opts: { query?: string; needs?
     const hay = `${m.id} ${m.name}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
-  const price = (m: ModelInfo) => (m.price_in ?? Infinity) + (m.price_out ?? Infinity);
+  const known = (p: number | null) => (p == null || p < 0 ? Infinity : p);   // below zero: it varies
+  const price = (m: ModelInfo) => known(m.price_in) + known(m.price_out);
   switch (opts.sort ?? "recommended") {
     case "price": out = [...out].sort((a, b) => price(a) - price(b) || a.name.localeCompare(b.name)); break;
     case "name": out = [...out].sort((a, b) => a.name.localeCompare(b.name)); break;

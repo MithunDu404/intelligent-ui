@@ -7,7 +7,8 @@ import "voice-agent/styles.css";
 import "./styles.css";
 import { configureVoiceAgent } from "voice-agent";
 import { App } from "./App.tsx";
+import { WholePage } from "./WholePage.tsx";
 
 configureVoiceAgent({ appName: "Intelligent UI", storageKey: "iui-voice" });
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><WholePage><App /></WholePage></StrictMode>);

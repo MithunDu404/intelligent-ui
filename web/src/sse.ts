@@ -7,7 +7,7 @@ export async function* readSSE(body: ReadableStream<Uint8Array>): AsyncGenerator
   let buf = "";
   for (;;) {
     const { value, done } = await reader.read();
-    buf += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+    buf = (buf + decoder.decode(value ?? new Uint8Array(), { stream: !done })).replace(/\r\n/g, "\n");
     let i: number;
     while ((i = buf.indexOf("\n\n")) >= 0) {
       const block = buf.slice(0, i);

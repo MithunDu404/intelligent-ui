@@ -61,7 +61,8 @@ How these were chosen is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
 | `server/bot.py` | The voice bot: Deepgram speech-to-text, an OpenRouter LLM with the `show_visual` tool, Cartesia or Sarvam text-to-speech, Silero VAD, WebRTC. |
 | `server/app/api.py` | Serves large envelopes by reference, scoped to the session that made them. |
-| `server/app/vega.py` | Server-side Vega-Lite rendering to SVG or PNG (for email, PDF, previews). |
+| `server/schemas/check.py` | Checks a finished visual before it counts as done. One that is cut off, empty or off the map is asked for once more, with the reason. |
+| `server/app/spending.py` | What the services have cost since the server started, the budget, and how many requests a minute one visitor may make. |
 | `server/app/voice_api.py` | The agent's four routes: chat, a short-lived Deepgram token, speech, and status. The keys stay here. |
 | `web/src/agent.ts` | The agent's instructions, its `show_visual` tool, and what it is told about the visuals in the chat. |
 | `web/src/Turn.tsx`, `Figure.tsx`, `Chats.tsx` | One message and its reply, the frame around each visual, and the sidebar. |
@@ -208,6 +209,8 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 | `OPENROUTER_VOICE_MODEL` | `OPENROUTER_MODEL` | Model for the conversation, used only when the Settings page hasn't saved one. |
 | `INTELLIGENT_UI_SETTINGS` | `server/settings.json` | Where the Settings page saves your model choices. `keys.json` is kept next to it. |
 | `INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS` | unset | Set to `1` to let other computers change keys and models (only behind your own login). |
+| `INTELLIGENT_UI_HOSTS` | unset | Names the app may be opened under besides `localhost` and plain addresses, when a proxy on the same computer passes requests on. |
+| `INTELLIGENT_UI_PER_MINUTE` | `60` | How many visuals, and how many answers, one visitor may ask for in a minute. `0` for no limit. |
 | `INTELLIGENT_UI_DEMO` | unset | Set to `1` to force demo mode. |
 | `DEEPGRAM_API_KEY` | unset | Hears you. Needed to talk. |
 | `VOICE_AGENT_BUDGET_USD` | no limit | Stop the conversation after this much OpenRouter spend since the server started. Visuals are not counted. |

@@ -44,7 +44,7 @@ def sse_body(text_chunks, finish_reason="stop"):
     return out + "data: [DONE]\n\n"
 
 
-def fake_client(replies, seen):
+def fake_client(replies, seen, why="no provider supports json_schema"):
     """replies: list of (status, chunks, finish_reason) served in order."""
     queue = list(replies)
 
@@ -52,7 +52,7 @@ def fake_client(replies, seen):
         seen.append(json.loads(request.content))
         status, chunks, finish = queue.pop(0)
         if status != 200:
-            return httpx.Response(status, json={"error": {"message": "no provider supports json_schema"}})
+            return httpx.Response(status, json={"error": {"message": why}})
         return httpx.Response(200, text=sse_body(chunks, finish), headers={"content-type": "text/event-stream"})
     return AsyncOpenAI(api_key="test-key", base_url="https://openrouter.ai/api/v1", max_retries=0,
                        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
@@ -103,7 +103,7 @@ async def test_writer_uses_the_saved_visuals_model_and_thinking(monkeypatch):
 async def test_falls_back_to_json_mode_when_model_lacks_json_schema():
     spec = json.dumps(DEMO_SPECS["diagram"])
     seen: list = []
-    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(spec), "stop")], seen))
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(spec), "stop")], seen), extra={})
     out = "".join([c async for c in w("diagram", "how login works", [])])
     assert json.loads(out) == DEMO_SPECS["diagram"]
     assert seen[1]["response_format"] == {"type": "json_object"}
@@ -133,7 +133,7 @@ async def test_json_mode_fallback_strips_fences_and_prose_while_streaming():
     spec = json.dumps(DEMO_SPECS["diagram"])
     fenced = f"Sure, here is the diagram:\n```json\n{spec}\n```\nHope that helps!"
     seen: list = []
-    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(fenced, 5), "stop")], seen))
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(fenced, 5), "stop")], seen), extra={})
     streamer = PatchStreamer("v1")
     buf, envs = "", []
     async for chunk in w("diagram", "how login works", []):
@@ -146,3 +146,55 @@ async def test_json_mode_fallback_strips_fences_and_prose_while_streaming():
 def test_classify_system_names_every_visual_kind():
     for kind in (*COMPONENTS, WIDGET):
         assert kind in CLASSIFY_SYSTEM
+
+
+@pytest.mark.asyncio
+async def test_thinking_is_dropped_before_the_schema_is():
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(404, [], None), (200, ['{"visual":"table"}'], "stop")], seen),
+                             model="a/b", extra={"reasoning": {"effort": "low"}})
+    assert await w.classify("hello") == "table"
+    assert "reasoning" in seen[0] and "reasoning" not in seen[1]
+    assert seen[1]["response_format"]["type"] == "json_schema"
+
+
+@pytest.mark.asyncio
+async def test_the_classifier_falls_back_to_json_mode_too():
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, ['```json\n{"visual":"map"}\n```'], "stop")], seen), extra={})
+    assert await w.classify("hello") == "map"
+    assert seen[1]["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["a/b is not a valid model ID", "This endpoint's maximum context length is 8192 tokens"])
+async def test_an_error_that_will_not_change_is_not_asked_about_again(why):
+    from openai import BadRequestError
+    seen: list = []
+    w = OpenRouterSpecWriter(client=fake_client([(400, [], None)], seen, why), model="a/b")
+    with pytest.raises(BadRequestError):
+        _ = [c async for c in w("table", "x", [])]
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_what_a_visual_costs_counts_towards_the_budget():
+    from app.spending import spent
+
+    def handler(request):
+        end = {"id": "g", "object": "chat.completion.chunk", "created": 1, "model": "a/b", "choices": [],
+               "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2, "cost": 0.02}}
+        assert json.loads(request.content)["usage"] == {"include": True}
+        body = sse_body(['{"visual":"map"}']).replace("data: [DONE]", f"data: {json.dumps(end)}\n\ndata: [DONE]")
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+    client = AsyncOpenAI(api_key="test", base_url="https://openrouter.ai/api/v1", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    await OpenRouterSpecWriter(client=client).classify("hello")
+    assert spent["usd"] == 0.02
+
+
+def test_one_client_is_shared_until_the_key_changes(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "one")
+    first = OpenRouterSpecWriter().client
+    assert OpenRouterSpecWriter().client is first
+    monkeypatch.setenv("OPENROUTER_API_KEY", "two")
+    assert OpenRouterSpecWriter().client is not first

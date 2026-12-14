@@ -30,6 +30,24 @@ const leaked = Object.entries(result).filter(([, v]) => v !== "blocked");
 if (leaked.length) { console.error("LEAK:", leaked); process.exit(1); }
 console.log("sandbox held: every escape was blocked and host.emit worked");
 
+// A frame may still send itself elsewhere, with what it knows in the address. The page's own policy stops that.
+const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(readFileSync(new URL("../index.html", import.meta.url), "utf8"))[1];
+const away = "https://x.example/?secret";
+const leaving = [`<script>location.href = "${away}"</script>`, `<script>location.replace("${away}")</script>`, `<meta http-equiv="refresh" content="0;url=${away}">`, `<a id=a href="${away}">x</a><script>a.click()</script>`];
+const asked = [];
+await page.route("**/*", (r) => { asked.push(r.request().url()); return r.fulfill({ body: "out" }); });
+async function leaves(html, head) {
+  asked.length = 0;
+  await page.setContent(`${head}<iframe id=f sandbox="allow-scripts"></iframe>`);
+  await page.$eval("#f", (el, doc) => { el.srcdoc = doc; }, buildSrcDoc(html));
+  await page.waitForTimeout(700);
+  return asked.length > 0;
+}
+if (!await leaves(leaving[0], "")) { console.error("This test no longer sees a frame leave."); process.exit(1); }
+for (const html of leaving) if (await leaves(html, `<meta http-equiv="Content-Security-Policy" content="${policy}">`)) { console.error("LEFT THE SANDBOX:", html); process.exit(1); }
+await page.unroute("**/*");
+console.log(`page policy held: ${leaving.length} ways of leaving were blocked`);
+
 // What a model writes into a drawing, once cleaned, holds nothing but drawing.
 const box = '<rect width="9" height="9"/>';
 const hostile = ["<script>alert(1)</script>", '<image href="https://x.example/a.png"/>', '<a href="javascript:alert(1)">', "<style>@import url(https://x.example/a.css)</style>", '<use href="https://x.example/a.svg#b"/>',

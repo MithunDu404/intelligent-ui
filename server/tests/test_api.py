@@ -10,7 +10,7 @@ def test_ref_fetch_is_scoped_to_the_session():
     c = TestClient(app)
     assert c.get(url, headers={"Authorization": "Bearer sessA"}).json()["spec"] == {"x": 1}
     assert c.get(url, headers={"Authorization": "Bearer sessB"}).status_code == 404
-    assert c.get(url).status_code == 422          # no header at all
+    assert c.get(url).status_code == 401          # no header at all
 
 
 def test_store_evicts_by_ttl_and_lru(monkeypatch):

@@ -8,21 +8,29 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
+from app import model_settings
 from app.api import store_envelope
 from app.lookups import fallback_found, look_up
 from app.router import route
-from app.spec_writer import WIDGET, DocStore, make_writer
-from app.voice_api import limit, same_site, spent
+from app.spec_writer import WIDGET, DocStore, llm_available, make_writer
+from app.spending import not_too_often, over_budget
+from app.voice_api import same_site
+from schemas.check import faults
 from schemas.components import COMPONENTS
 from schemas.streamer import PatchStreamer, envelope_or_ref
 
 router = APIRouter()
+MAX_SPEC = 100_000   # characters; a model that goes on past this is repeating itself
 KINDS = {"auto", "chart", WIDGET, *COMPONENTS}
 
 
@@ -60,6 +68,8 @@ def sse(data: dict, event: str | None = None) -> str:
 async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mode: str | None = None
                            ) -> AsyncIterator[str]:
     docs = DocStore()
+    began = time.monotonic()
+    component = None
     if writer is None:
         writer, classify, mode = make_writer(docs)
     else:
@@ -73,36 +83,45 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
             return
         vid = uuid.uuid4().hex[:12]
         yield sse({"type": "picked", "visual_id": vid, "component": component}, "meta")
-        refs = [docs.put("input", req.text)]
-        if req.data:
-            refs.append(docs.put("data", req.data))
+        refs = [docs.put("data", req.data)] if req.data else []
         streamer, buf = PatchStreamer(vid), ""
         store = lambda v, seq, raw: store_envelope(session, v, seq, raw)  # noqa: E731
-        async for chunk in writer(component, req.text, refs):
-            buf += chunk
+        async with aclosing(writer(component, req.text, refs)) as chunks:
+            async for chunk in chunks:
+                buf += chunk
+                if len(buf) > MAX_SPEC:
+                    raise RuntimeError("it grew far too long")
+                for env in streamer.feed(buf):
+                    yield sse(envelope_or_ref(env, store))
+        if wrong := faults(component, buf):
+            logger.warning("{} came out wrong, asking once more: {}", component, "; ".join(wrong))
+            again = docs.put("your last answer", f"{buf}\n\nIt can't be used: {'; '.join(wrong)}. Write the whole visual again, with that put right.")
+            async with aclosing(writer(component, req.text, [*refs, again])) as chunks:
+                buf = "".join([chunk async for chunk in chunks])
+            if wrong := faults(component, buf):
+                raise RuntimeError(f"the AI model wrote it wrongly twice ({wrong[0]})")
             for env in streamer.feed(buf):
                 yield sse(envelope_or_ref(env, store))
-        if streamer.last is None:
-            raise RuntimeError("the visual didn't arrive")
         demo = os.getenv("INTELLIGENT_UI_DEMO") == "1"
         if found := fallback_found(component, streamer.last, "demo mode looks nothing up") if demo else await look_up(component, streamer.last):
             yield sse(envelope_or_ref(streamer.add(found), store))
+        logger.info("{} written in {:.1f} s", component, time.monotonic() - began)
         yield sse({"type": "done", "visual_id": vid, "seq": streamer.seq}, "meta")
     except Exception as e:  # report, don't hang the stream
+        logger.warning("{} failed after {:.1f} s: {!r}", component or "choosing a visual", time.monotonic() - began, e)
         yield sse({"type": "error", "message": str(e)[:300]}, "meta")
 
 
-@router.post("/api/visualize", dependencies=[Depends(same_site)])
+@router.post("/api/visualize", dependencies=[Depends(same_site), Depends(not_too_often)])
 async def visualize(req: VisualizeRequest):
-    if os.getenv("INTELLIGENT_UI_DEMO") != "1":
-        budget = limit("VOICE_AGENT_BUDGET_USD")
-        if budget and spent["usd"] >= budget:
-            raise HTTPException(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
+    if os.getenv("INTELLIGENT_UI_DEMO") != "1" and over_budget():
+        raise HTTPException(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
     return StreamingResponse(visualize_events(req), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/api/health")
 def health():
-    writer, _, mode = make_writer()
-    return {"ok": True, "mode": mode, "model": getattr(writer, "model", None)}
+    if not llm_available():
+        return {"ok": True, "mode": "demo", "model": None}
+    return {"ok": True, "mode": "openrouter", "model": model_settings.resolve("visuals")["model"]}

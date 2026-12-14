@@ -17,7 +17,6 @@ const BRIDGE = `<script>
   window.host = { reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, emit: function (name, payload) { parent.postMessage({ __widget: true, name: name, payload: payload }, "*"); } };
   window.addEventListener("message", function (e) {
     if (!e.data) return;
-    if (e.data.__data) window.dispatchEvent(new CustomEvent("hostdata", { detail: e.data.__data }));
     if (e.data.__theme) document.documentElement.dataset.theme = e.data.__theme;
     if (e.data.__fonts) e.data.__fonts.forEach(function (f) { new FontFace("Anek", f.data, f.descriptors).load().then(function (x) { document.fonts.add(x); }); });
   });

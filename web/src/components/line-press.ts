@@ -1,4 +1,5 @@
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
+import { xsOf } from "../spec-text.ts";
 import { stackedTo } from "./line-chart-option.ts";
 
 const NEAR_POINT = 18;   // px
@@ -8,7 +9,7 @@ const NEAR_NAME = 28;
 /** What a press on a line chart hit: a point, a line (between its points, or at its name), or else the place along the bottom. `at` is the place along the bottom, in points. */
 export function pressed(spec: Spec, toPixel: (at: [number, number]) => number[], at: number, x: number, y: number): string | undefined {
   type Series = Spec["series"][number];
-  const xs = [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
+  const xs = xsOf(spec);
   const i = Math.round(at);
   if (spec.series.length === 1) return xs[i];
   const value = (s: Series, k: number) => stackedTo(spec, spec.series.indexOf(s), xs[k]);

@@ -143,3 +143,52 @@ def test_visualize_demo_skips_lookups_and_enforces_same_site_and_budget(monkeypa
     monkeypatch.setenv("VOICE_AGENT_BUDGET_USD", "1.0")
     monkeypatch.setitem(voice_api.spent, "usd", 1.5)
     assert c.post("/api/visualize", json={"text": "hi"}).status_code == 402
+
+
+def writes(*answers):
+    """A writer that gives these answers in turn, and keeps what it was asked."""
+    left, seen = list(answers), []
+
+    async def writer(component, intent, refs):
+        seen.append((intent, writer.docs.resolve(refs)))
+        text = left.pop(0)
+        for i in range(0, len(text), 20):
+            yield text[i:i + 20]
+    writer.docs = DocStore()
+    return writer, seen
+
+
+GOOD = json.dumps({"component": "map", "title": "Delhi", "markers": [{"name": "Delhi", "lat": 28.6, "lon": 77.2, "note": None}],
+                   "lines": None, "areas": None, "route": None})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad,why", [(GOOD.replace("28.6", "286"), "not on the earth"), (GOOD[:-30], "the JSON"),
+                                     (GOOD.replace("77.2", '"77.2"'), "valid number")])
+async def test_a_wrong_visual_is_asked_for_once_more_with_the_reason(bad, why):
+    writer, seen = writes(bad, GOOD)
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="Delhi on a map", kind_hint="map"), writer, demo_classify, "x")])
+    envs = [d for k, d in evs if k == "message"]
+    doc = envs[0]["spec"]
+    for e in envs[1:]:
+        doc = jsonpatch.apply_patch(doc, e["ops"])
+    assert doc == json.loads(GOOD) and evs[-1][1]["type"] == "done"
+    assert why in seen[1][1] and seen[0] == ("Delhi on a map", "")       # the question is sent once, not again as data
+
+
+@pytest.mark.asyncio
+async def test_a_visual_that_is_wrong_twice_is_an_error_not_done():
+    empty = json.dumps({"component": "bar_chart", "title": "Sales", "unit": None, "bars": []})
+    writer, seen = writes(empty, empty)
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="sales", kind_hint="bar_chart"), writer, demo_classify, "x")])
+    assert len(seen) == 2 and evs[-1][1]["type"] == "error" and "bars is empty" in evs[-1][1]["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_visual_that_never_ends_is_stopped():
+    async def endless(c, i, r):
+        yield '{"component":"table","title":"'
+        while True:
+            yield "x" * 1000
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="x", kind_hint="table"), endless, demo_classify, "x")])
+    assert evs[-1][1]["type"] == "error" and "too long" in evs[-1][1]["message"]

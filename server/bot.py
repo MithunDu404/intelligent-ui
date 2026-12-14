@@ -7,6 +7,7 @@ text-to-speech provider chosen by TTS_PROVIDER: CARTESIA_API_KEY and CARTESIA_VO
 for cartesia (the default), or SARVAM_API_KEY for sarvam. The web app's "Start voice" button connects to it.
 """
 import os
+import sys
 
 from dotenv import load_dotenv
 from loguru import logger
@@ -34,7 +35,7 @@ from app import model_settings
 from app.spec_writer import WIDGET, DocStore, make_writer
 from app.ui_bridge import SHOW_VISUAL_SCHEMA, VisualStreamProcessor, make_show_visual
 
-load_dotenv(override=True)
+load_dotenv()
 
 SYSTEM_PROMPT = (
     "You are a friendly voice assistant. Your words are spoken aloud, so keep answers short and plain, "
@@ -87,15 +88,15 @@ def make_llm() -> OpenRouterLLMService:
                                                extra={"extra_body": extra} if extra else {}))
 
 
-def build_pipeline(transport_input, transport_output, *, write_spec=None):
+def build_pipeline(transport_input, transport_output, *, write_spec=None, classify=None):
     """Everything between the transport's input and output. Split out so it can be tested."""
     stt = DeepgramSTTService(api_key=os.environ["DEEPGRAM_API_KEY"])
     tts = make_tts()
     llm = make_llm()
     if write_spec is None:
-        write_spec, _classify, mode = make_writer(DocStore())
+        write_spec, classify, mode = make_writer(DocStore())
         logger.info(f"visual spec writer: {mode}")
-    llm.register_function("show_visual", make_show_visual(route_for_voice, write_spec))
+    llm.register_function("show_visual", make_show_visual(route_for_voice, write_spec, classify))
 
     context = LLMContext(messages=[{"role": "system", "content": SYSTEM_PROMPT}],
                          tools=ToolsSchema(standard_tools=[show_visual_function()]))
@@ -127,7 +128,16 @@ async def bot(runner_args: RunnerArguments):
     await PipelineRunner(handle_sigint=runner_args.handle_sigint).run(task)
 
 
+def missing() -> list[str]:
+    """What a call can't start without, and isn't set."""
+    speech = {"cartesia": ["CARTESIA_API_KEY", "CARTESIA_VOICE_ID"], "sarvam": ["SARVAM_API_KEY"]}
+    provider = os.getenv("TTS_PROVIDER", "").strip().lower() or "cartesia"
+    return [n for n in ["OPENROUTER_API_KEY", "DEEPGRAM_API_KEY", *speech.get(provider, [])] if not os.getenv(n)]
+
+
 if __name__ == "__main__":
     from pipecat.runner.run import main
 
+    if names := missing():
+        sys.exit(f"The voice bot can't start. Set {', '.join(names)} in server/.env.")
     main()

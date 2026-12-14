@@ -6,7 +6,7 @@ from schemas.components import COMPONENTS
 
 RULES: list[tuple[str, re.Pattern, str]] = [
     ("heatmap", re.compile(r"\b(heat ?map|by (day|hour|weekday) and (day|hour|weekday))\b", re.I), "heatmap"),
-    ("pie",   re.compile(r"\b(pie|donut|doughnut|share of|proportions?|parts of a whole)\b", re.I), "pie_chart"),
+    ("pie",   re.compile(r"\b(pie(?! (recipe|crust|dough))|donut|doughnut|share of|proportions?|parts of a whole)\b", re.I), "pie_chart"),
     ("scatter", re.compile(r"\b(scatter|bubble chart|correlat\w*)\b", re.I), "scatter_chart"),
     ("radar", re.compile(r"\b(radar|spider (chart|graph))\b", re.I), "radar_chart"),
     ("gauge", re.compile(r"\b(gauge|progress (to|towards?) (the|a|my|our) (goal|target))\b", re.I), "gauge"),
@@ -26,11 +26,11 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("drawing", re.compile(r"\b(illustrat\w*|sketch|labell?ed (drawing|picture)|anatomy of|parts of (a|an|the)|draw (a |the )?(picture|sketch|illustration) of)\b", re.I), "drawing"),
     ("photos", re.compile(r"\b((photo(graph)?s?|pictures?|images?) of|(show|see|find)\b.{0,30}\bphotos?|what .+ looks? like)\b", re.I), "photos"),
     ("animation", re.compile(r"\b(animat\w*|in motion)\b", re.I), "animation"),
-    ("timeline", re.compile(r"\b(time ?line|chronolog\w*|history of|key dates|sequence of events)\b", re.I), "timeline"),
+    ("timeline", re.compile(r"\b(time ?line|chronolog\w*|(?<!price )(?<!sales )(?<!stock )history of|key dates|sequence of events)\b", re.I), "timeline"),
     ("geometry", re.compile(r"\b(triangles?|pythagor\w*|polygons?|perpendicular|angle bisector|circle theorems?|geometric (construction|proof))\b", re.I), "geometry"),
     ("network", re.compile(r"\b(network (of|graph|map)|(relationships?|connections?) (between|among|of)|who knows who|knowledge graph|food (web|chain))\b", re.I), "network"),
-    ("code",  re.compile(r"\b(code|snippet|script)\b", re.I), "code"),
-    ("math",  re.compile(r"\b(equation|formula|integral|derivative|prove|latex)\b", re.I), "math"),
+    ("code",  re.compile(r"\b((?<!zip )(?<!postal )(?<!dress )(?<!qr )(?<!area )(?<!country )code(?! of (conduct|ethics))|snippet|(?<!movie )(?<!film )script)\b", re.I), "code"),
+    ("math",  re.compile(r"\b(equation|formula(?! (one|1|e|milk|student)\b)|integral|derivative|prove|latex)\b", re.I), "math"),
     ("diagram-explicit", re.compile(
         r"\b(diagram|flow ?chart|sequence diagram|mind ?map|gantt( chart)?|kanban|task board|"
         r"state (machine|diagram)|er diagram|entity[- ]relationship|class diagram|(database|db) (schema|design)|"
@@ -44,9 +44,9 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ("map",   re.compile(
         r"\b((?<!\.)(?<!hash )(?<!bit )(?<!source )(?<!flat )(?<!concept )(?<!js )(?<!javascript )(?<!python )map"
         r"(?!\s*(?:\(|function|method|operator|over\b|filter|reduce|array|in (?:js|javascript|python|java|rust|go|ts|typescript)\b))"
-        r"|where is|route|directions|how (do i|to) get (to|from)|near(by)?|location)\b", re.I), "map"),
-    ("diagram", re.compile(r"\b(flow|steps|process|architecture|sequence|pipeline|life ?cycle)\b", re.I), "diagram"),
-    ("line",  re.compile(r"\b(trend|over time|per (day|week|month|year)|growth|history)\b", re.I), "line_chart"),
+        r"|where (is|are)(?!.*\b(bug|errors?|mistakes?|problems?|issues?|fault|code|function|variable|file|setting|button|money|love)\b)|route(?! (handler|param\w*))|directions|how (do i|to) get (to|from)|near(by)?|location)\b", re.I), "map"),
+    ("diagram", re.compile(r"\b((?<!cash )(?<!cash-)flow|steps(?! (per|a|each|walked|taken)\b)|process(?! (of elimination|server))|architecture|sequence|pipeline|life ?cycle)\b", re.I), "diagram"),
+    ("line",  re.compile(r"\b(trend|over time|per (day|week|month|year)|growth|(price|rate|stock|sales|usage|revenue|temperature|population|salary) history)\b", re.I), "line_chart"),
     ("bar",   re.compile(r"\b(breakdown|top \d+|ranking)\b", re.I), "bar_chart"),
     ("table", re.compile(r"\b(compare|comparison|list of|vs\.?|versus)\b", re.I), "table"),
     ("draw",  re.compile(r"\bdraw\b", re.I), "drawing"),

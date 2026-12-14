@@ -1,17 +1,20 @@
 """Turn a streaming tool-call JSON string into seq-numbered RFC 6902 patches."""
 import json
+import re
 from dataclasses import dataclass, field
 import jiter
 import jsonpatch
 
+LAST_NUMBER = re.compile(r"(?<=[\[:,\s])-?\d[\d.eE+-]*$")
 INLINE_LIMIT = 12 * 1024  # bytes; larger specs go by reference over HTTPS
 
 
 def parse_partial(buf: str):
     """Parse an incomplete JSON prefix. 'trailing-strings' keeps a half-written
-    final string; we use 'on' so a string only appears once its closing quote arrives."""
+    final string; we use 'on' so a string only appears once its closing quote arrives.
+    A number at the very end waits too: 4123 arrives as 4, 41, 412."""
     try:
-        return jiter.from_json(buf.encode(), partial_mode="on")
+        return jiter.from_json(LAST_NUMBER.sub("", buf).encode(), partial_mode="on")
     except ValueError:
         return None  # not even a prefix of a value yet (e.g. empty buffer)
 

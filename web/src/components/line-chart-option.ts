@@ -1,7 +1,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
-import { readableLabels, shortNumber, uniqueNames } from "../spec-text.ts";
+import { readableLabels, shortNumber, uniqueNames, xsOf } from "../spec-text.ts";
 import { tipOf, type Layout } from "./bar-chart-option.ts";
 import { fitsValues, moreLegend, themed } from "./chart-theme.ts";
 
@@ -33,9 +33,7 @@ export function namedAtEnds(spec: Spec, width: number): boolean {
 
 export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, picked = [], marked = [], doubtful = [], scale, sideways = false }: Omit<Layout, "done"> = {}): EChartsCoreOption {
   const t = themed(colors, spec.unit);
-  // One shared x axis: every x value that appears in any series, in first-seen order.
-  const xs: string[] = [];
-  for (const s of spec.series) for (const p of s.points) if (!xs.includes(p.x)) xs.push(p.x);
+  const xs = xsOf(spec);
   const look = spec.look ?? "lines";
   const bars = isBars(spec);
   const stacked = look.startsWith("stacked");

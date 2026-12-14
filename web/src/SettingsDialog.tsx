@@ -49,7 +49,7 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
     setMessage(null); setLoadError(null); setAsking(null);
     getSettings().then((s) => { setState(s); setDraft(fromState(s)); had.current = hasKeys(s); })
       .catch((e) => setLoadError(`Couldn't read the settings from the server (${(e as Error).message}).`));
-    if (!models) void loadModels();
+    if (!models || models.error) void loadModels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -130,7 +130,8 @@ export function SettingsDialog({ open, onClose, onSaved, themePref, onThemePref 
                 <span>You can look, but only the computer running the server can change keys and models, since they spend your credit.</span></div>
             )}
             {!state.keys.openrouter.source && keys}
-            <section className="settings-section"><h3>Models</h3><Demo state={state} /></section>
+            <section className="settings-section"><h3>Models</h3><Demo state={state} />
+              {state.problems.map((p) => <div key={p} className="notice notice-warn" role="status"><Icon name="alert" /><span>{p}</span></div>)}</section>
 
             <div className="switch settings-tabs" role="tablist" aria-label="Which part of the app" onKeyDown={moveTab}>
               {ROLES.map((r) => (

@@ -41,3 +41,11 @@ def test_big_envelope_goes_by_reference():
 
 def test_nothing_is_sent_before_there_is_something_to_show():
     assert PatchStreamer("v4").feed("{") == []
+
+
+def test_a_number_waits_until_it_is_whole():
+    text = json.dumps({"value": -4123.5, "rows": [12, 345], "title": "Room 101"})
+    seen = [parse_partial(text[:n]) or {} for n in range(1, len(text) + 1)]
+    assert {s["value"] for s in seen if "value" in s} == {-4123.5}
+    assert {n for s in seen for n in s.get("rows", [])} == {12, 345}
+    assert seen[-1] == json.loads(text)

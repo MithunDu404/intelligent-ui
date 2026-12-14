@@ -3,7 +3,7 @@ import schema from "./visual_spec.schema.json" with { type: "json" };
 import { uniqueNames } from "./spec-text.ts";
 import type { Code, LineChart, VisualSpec } from "./visual-spec.gen.ts";
 
-// The same JSON Schema the server validates with. allErrors helps the repair prompt.
+// Made from the server's models, which check a new visual first (server/schemas/check.py). Here it also guards what comes out of saved chats.
 const ajv = new Ajv.default({ allErrors: true, strict: false });
 const check = ajv.compile<VisualSpec>(schema);
 

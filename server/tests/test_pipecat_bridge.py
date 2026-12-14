@@ -78,5 +78,34 @@ async def test_snapshot_request_gets_a_full_render():
     assert msgs[-1]["seq"] == msgs[-2]["seq"] + 1
 
 
+@pytest.mark.asyncio
+async def test_a_call_without_its_optional_parts_still_shows_something_or_says_it_does_not():
+    async def write_spec(component, intent, refs):
+        assert refs == []
+        yield SPEC
+
+    async def classify(intent):
+        return "bar_chart"
+    handler = make_show_visual(lambda intent, kind: None, write_spec, classify)
+    p = FakeParams({"intent": "sales by quarter"})
+    await handler(p)
+    await asyncio.gather(*p.llm.tasks)
+    assert p.results[0]["component"] == "bar_chart" and p.llm.frames[-1].buffer == SPEC
+    p = FakeParams({})
+    await handler(p)
+    assert p.results[0]["shown"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_visual_that_fails_halfway_is_taken_off_the_page():
+    async def write_spec(component, intent, refs):
+        yield SPEC[:40]
+        raise RuntimeError("cut off")
+    p = FakeParams({"intent": "x", "kind_hint": "chart", "data_refs": []})
+    await make_show_visual(lambda intent, kind: "bar_chart", write_spec)(p)
+    await asyncio.gather(*p.llm.tasks)
+    assert p.llm.frames[-1].data["type"] == "ui.remove" and p.llm.frames[-1].data["visual_id"] == p.results[0]["visual_id"]
+
+
 def test_visual_deltas_survive_interruptions():
     assert VisualDeltaFrame(visual_id="v", buffer="{}").interruptible is False

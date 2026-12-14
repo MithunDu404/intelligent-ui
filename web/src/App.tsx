@@ -191,12 +191,12 @@ export function App() {
       await visualizeText(req.text, req.kind, (m: Meta) => {
         if (m.type === "picked") onType(m.component, m.visual_id);
         if (m.type === "none") { onNone(); if (noneIsWrong) why = "no visual fits this"; }
-        if (m.type === "error") why = m.message;
+        if (m.type === "error") why = plain(m.message);
         if (m.type === "done" || m.type === "none" || m.type === "error") ended = true;
       }, (store) => store.subscribe((_, v) => { if (v) onSpec(v.spec, v.stale); }), fetch, ctrl.signal, req.data);
       if (!ended) why = "the connection closed early";
     } catch (e) {
-      why = ctrl.signal.aborted ? "Stopped" : `the connection failed (${(e as Error).message})`;
+      why = ctrl.signal.aborted ? "Stopped" : `the connection failed (${plain((e as Error).message)})`;
     }
     drawing.current.delete(ctrl);
     return why;
@@ -222,7 +222,7 @@ export function App() {
       if (!why && (made.stale || (made.component !== "widget" && !validateSpec(made.spec).ok))) why = "part of it didn't arrive";
       patch(id, (it) => (why ? { ...it, changing: undefined } : withVersion({ ...it, changing: undefined }, { ...made, req, what: "Redrawn", by: order })));
       if (why) {
-        const note = why === "Stopped" ? "The change was stopped. The visual is as it was." : `That change didn't work: ${plain(why)}. The visual is as it was.`;
+        const note = why === "Stopped" ? "The change was stopped. The visual is as it was." : `That change didn't work: ${why}. The visual is as it was.`;
         setExtras((prev) => ({ ...prev, [order]: { ...prev[order], note } }));
       }
       settle.reject(new Error(why));

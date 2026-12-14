@@ -4,6 +4,25 @@ import { readWhen } from "./when.ts";
 
 export type AnySpec = VisualSpec | { component: "widget"; title: string; html: string };
 
+/** Every place along the bottom of a line chart: dates in their order, and anything else in the order its lines agree on. */
+export function xsOf(spec: LineChart): string[] {
+  const xs: string[] = [];
+  const known = new Set<string>();
+  for (const { points } of spec.series) {
+    const end: string[] = [];
+    let next: string | undefined;   // a new one goes before the next one its line shares with the others
+    for (const x of [...new Set(points.map((p) => p.x))].reverse()) {
+      if (!known.has(x)) { if (next === undefined) { end.unshift(x); continue; } xs.splice(xs.indexOf(next), 0, x); }
+      next = x;
+    }
+    xs.push(...end);
+    for (const x of xs) known.add(x);
+  }
+  if (spec.series.length < 2) return xs;
+  const when = new Map(xs.map((x) => [x, readWhen(x)?.at]));
+  return [...when.values()].every((t) => t !== undefined) ? xs.sort((a, b) => when.get(a)! - when.get(b)!) : xs;
+}
+
 export const formatNumber = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 6 });
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
 /** For printing on a chart: whole up to a million, then "1.14B". */
@@ -58,7 +77,7 @@ export function chartAsTable(spec: Chart, format: (n: number) => string = format
       rows: spec.bars.map((b) => [b.label, format(b.value)]),
     };
   }
-  const xs = [...new Set(spec.series.flatMap((s) => s.points.map((p) => p.x)))];
+  const xs = xsOf(spec);
   return {
     component: "table", title: spec.title,
     columns: [{ key: "x", label: xs.every((x) => DAY.test(x) || MONTH.test(x)) ? "Date" : "Name" }, ...spec.series.map((s, i) => ({ key: `s${i}`, label: s.name }))],

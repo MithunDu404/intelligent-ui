@@ -3,6 +3,7 @@ that streams spec deltas to the browser as RTVI server messages."""
 import uuid
 from dataclasses import dataclass, field
 
+from loguru import logger
 from pipecat.frames.frames import DataFrame, Frame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIClientMessageFrame, RTVIServerMessageFrame
@@ -60,13 +61,20 @@ class VisualStreamProcessor(FrameProcessor):
             await self.push_frame(frame, direction)
 
 
-def make_show_visual(route, write_spec):
+def make_show_visual(route, write_spec, classify=None):
     """route(intent, kind_hint) -> component name or None;
-    write_spec(component, intent, data_refs) -> async iterator of JSON text chunks."""
+    write_spec(component, intent, data_refs) -> async iterator of JSON text chunks;
+    classify(intent) -> the same as route, asked when the model left the choice open and no rule fits."""
 
     async def show_visual(params: FunctionCallParams):
         args = params.arguments
-        component = route(args["intent"], args["kind_hint"])
+        intent, hint = args.get("intent"), args.get("kind_hint") or "auto"
+        if not intent:
+            await params.result_callback({"shown": False, "reason": "intent is missing"})
+            return
+        component = route(intent, hint)
+        if component is None and hint == "auto" and classify:
+            component = await classify(intent)
         if component is None:
             await params.result_callback({"shown": False, "reason": "no visual fits"})
             return
@@ -76,9 +84,13 @@ def make_show_visual(route, write_spec):
 
         async def stream():
             buf = ""
-            async for chunk in write_spec(component, args["intent"], args["data_refs"]):
-                buf += chunk
-                await params.llm.push_frame(VisualDeltaFrame(visual_id=vid, buffer=buf))
+            try:
+                async for chunk in write_spec(component, intent, args.get("data_refs") or []):
+                    buf += chunk
+                    await params.llm.push_frame(VisualDeltaFrame(visual_id=vid, buffer=buf))
+            except Exception:
+                logger.exception("the {} {} could not be written", component, vid)
+                await params.llm.push_frame(RTVIServerMessageFrame(data={"type": "ui.remove", "visual_id": vid, "seq": 0}))
 
         # Run the spec writer as its own task, so a barge-in (which cancels running
         # tool handlers by default) or the tool timeout cannot cut a visual in half.

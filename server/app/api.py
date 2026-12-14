@@ -38,7 +38,7 @@ def store_envelope(session_id: str, visual_id: str, seq: int, raw: bytes) -> str
     return f"/api/visuals/{visual_id}/{seq}"
 
 
-def session_id(authorization: str = Header(...)) -> str:
+def session_id(authorization: str = Header("")) -> str:
     # Replace with real token checks: the same short-lived token the client used to join the call.
     if not authorization.startswith("Bearer "):
         raise HTTPException(401)

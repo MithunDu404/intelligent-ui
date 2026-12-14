@@ -1,5 +1,5 @@
 import { readSSE } from "./sse.ts";
-import { VisualStore, type Envelope } from "./store.ts";
+import { VisualStore, fetchEnvelope, type Envelope } from "./store.ts";
 import type { VisualSpec } from "./visual-spec.gen.ts";
 
 export type Meta =
@@ -22,7 +22,7 @@ export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m
   let token = "";
   const store = new VisualStore(
     () => {},   // the text path has no back channel; a gap just leaves the visual stale
-    async (url) => (await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } })).json() as Promise<Envelope>,
+    (url) => fetchEnvelope(url, { headers: { Authorization: `Bearer ${token}` }, signal }, fetchImpl),
   );
   onStore(store);   // subscribe before the first envelope arrives
   const res = await fetchImpl("/api/visualize", {
@@ -35,7 +35,8 @@ export async function visualizeText(text: string, kindHint: KindHint, onMeta: (m
     let message = `the server answered ${res.status}`;
     if (res.status === 402) message = "this server reached its AI budget";
     if (res.status === 422) message = "the text is empty or longer than 20,000 characters";
-    if (res.status === 404 || res.status === 502 || res.status === 504) message = "the server isn't running on port 8000";
+    if (res.status === 429) message = "too many requests in one minute. Wait a moment";
+    if (res.status === 404 || res.status === 502 || res.status === 504) message = "the server can't be reached";
     onMeta({ type: "error", message });
     return store;
   }

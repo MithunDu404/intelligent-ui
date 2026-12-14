@@ -11,9 +11,9 @@ Keys are never sent to the browser: the page learns where each one came from and
 from __future__ import annotations
 
 import os
+import threading
 import time
 from collections.abc import Awaitable, Callable
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,14 +21,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app import keys
 from app import model_settings as ms
 from app.spec_writer import llm_available
-from app.voice_api import client, read_body, same_site
+from app.voice_api import LOCAL, client, host_of, read_body, same_site
 
 router = APIRouter()
 MODELS_URL = "https://openrouter.ai/api/v1/models"
 CACHE_SECONDS = 600
-LOCAL = {"127.0.0.1", "::1", "localhost"}
+RETRY_SECONDS = 10    # how soon OpenRouter is asked again, even when Refresh is pressed
 
-_cache: dict = {"at": 0.0, "models": None}
+_cache: dict = {"at": 0.0, "models": None, "tried": float("-inf"), "error": None}
+_saving = threading.Lock()
 
 
 async def fetch_openrouter_models() -> list[dict]:
@@ -63,7 +64,7 @@ def trim(raw: dict) -> dict:
         "price_in": per_million(pricing.get("prompt")),
         "price_out": per_million(pricing.get("completion")),
         "tools": "tools" in params,
-        "structured": "structured_outputs" in params or "response_format" in params,
+        "structured": "structured_outputs" in params,
         "reasoning": "reasoning" in params,
         "badge": rec["badge"] if rec else None,
     }
@@ -76,22 +77,31 @@ def offline_list() -> list[dict]:
              "badge": m["badge"]} for m in ms.RECOMMENDED]
 
 
+def kept() -> dict:
+    """The last list, without asking OpenRouter again."""
+    why = f"Couldn't reach OpenRouter's model list ({_cache['error']}). " if _cache["error"] else ""
+    if _cache["models"] is None:
+        return {"models": offline_list(), "source": "offline", "error": f"{why}Showing our picks only; you can still type any model id."}
+    return {"models": _cache["models"], "source": "openrouter", "cached": True, **({"error": f"{why}Showing the list from before."} if why else {})}
+
+
 @router.get("/api/models")
 async def models(refresh: bool = False):
     now = time.monotonic()
-    if not refresh and _cache["models"] is not None and now - _cache["at"] < CACHE_SECONDS:
-        return {"models": _cache["models"], "source": "openrouter", "cached": True}
+    fresh = _cache["models"] is not None and now - _cache["at"] < CACHE_SECONDS
+    if (fresh and not refresh) or now - _cache["tried"] < RETRY_SECONDS:
+        return kept()
+    _cache["tried"] = now
     try:
         raw = await fetcher()
         listed = [trim(m) for m in raw if isinstance(m, dict) and m.get("id")]
     except Exception as e:  # network down, blocked, bad JSON
-        return {"models": offline_list(), "source": "offline",
-                "error": f"Couldn't reach OpenRouter's model list ({type(e).__name__}). "
-                         "Showing our picks only; you can still type any model id."}
+        _cache["error"] = type(e).__name__
+        return kept()
     # Recommended first, in our order; then the rest by name.
     order = {m["id"]: i for i, m in enumerate(ms.RECOMMENDED)}
     listed.sort(key=lambda m: (order.get(m["id"], len(order)), (m["name"] or "").lower()))
-    _cache.update(at=now, models=listed)
+    _cache.update(at=now, models=listed, error=None)
     return {"models": listed, "source": "openrouter", "cached": False}
 
 
@@ -104,6 +114,7 @@ def state(request: Request) -> dict:
         "recommended": ms.RECOMMENDED,
         "default_model": ms.DEFAULT_MODEL,
         "editable": editable,
+        "problems": ms.problems(),
     }
 
 
@@ -113,20 +124,21 @@ def get_settings(request: Request):
 
 
 def can_edit(request: Request) -> bool:
-    """Changing models spends your OpenRouter credit, so only this computer may do it,
-    unless INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS=1."""
+    """Changing models spends your OpenRouter credit, so only this computer may do it, at localhost,
+    unless INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS=1. A proxy on this computer makes everyone look local, so what it
+    says about the visitor counts too."""
     if os.getenv("INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS") == "1":
         return True
-    return bool(request.client) and request.client.host in LOCAL
+    came_from = [a.strip() for a in request.headers.get("x-forwarded-for", "").split(",") if a.strip()]
+    return bool(request.client) and {request.client.host, host_of(request), *came_from} <= LOCAL and "forwarded" not in request.headers
 
 
 @router.put("/api/settings", dependencies=[Depends(same_site)])
 def put_settings(body: ms.SavedSettings, request: Request):
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")
-    current = ms.load_saved()
-    merged = ms.SavedSettings(visuals=body.visuals or current.visuals, voice=body.voice or current.voice)
-    ms.save(merged)
+    with _saving:   # a role that is left out stays as it is; null forgets it
+        ms.save(ms.load_saved().model_copy(update={role: getattr(body, role) for role in body.model_fields_set}))
     return state(request)
 
 
@@ -135,18 +147,15 @@ def reset_settings(request: Request):
     """Forget the page's choices, so .env or our defaults apply again."""
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")
-    ms.settings_path().unlink(missing_ok=True)
+    with _saving:
+        ms.settings_path().unlink(missing_ok=True)
     return state(request)
 
 
 def own_page(request: Request) -> None:
-    """Keys change only from this computer and from this app's own page. The host is checked too, so another website
-    can't pose as this one by pointing its own name at this computer."""
+    """Keys change only from this computer and from this app's own page."""
     same_site(request)
-    if os.getenv("INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS") == "1":
-        return
-    host = urlsplit(f"//{request.headers.get('host', '')}").hostname
-    if not can_edit(request) or host not in LOCAL:
+    if not can_edit(request):
         raise HTTPException(403, "Keys can only be changed from the computer running the server, at localhost.")
 
 

@@ -89,7 +89,7 @@ button:disabled { cursor: not-allowed; }
 code { font-family: var(--mono); font-size: 0.86em; }
 :is(:lang(hi), :lang(bn), :lang(pa), :lang(gu), :lang(or), :lang(ta), :lang(te), :lang(kn), :lang(ml)) { letter-spacing: 0 !important; line-height: 1.65; }
 
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 caption.sr-only { display: block; }
 .quiet, .muted { color: var(--quiet); }
 .small { font-size: 13px; }
@@ -819,7 +819,7 @@ dialog[open] { translate: 0 0; }
   .settings-status:not(:empty) { flex-basis: 100%; }
   .model-tools { flex-direction: column; }
   .select select { width: 100%; }
-  .caps { display: none; }
+  .caps { flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; max-width: 170px; }
   .places .link, .away .link, .plane-zoom .link, .scene-bar .link, .stage-list button { min-height: 44px; }
   :is(.plot-sliders, .scene-bar) input[type="range"] { height: 44px; }
   .turn-acts .link { min-height: 44px; }
@@ -875,3 +875,6 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 .settings a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 4px; }
 .settings a:hover { text-decoration-color: currentColor; }
 @media (max-width: 640px) { .key-form .custom-row { flex-wrap: wrap; } .key-form input { flex-basis: 100%; } .key-acts .link { min-height: 44px; } }
+
+.whole-page { display: grid; justify-items: start; gap: 12px; max-width: 480px; margin: 20vh auto 0; padding: 0 20px; }
+.whole-page h1 { font-size: 20px; }

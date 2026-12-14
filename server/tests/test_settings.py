@@ -10,7 +10,7 @@ from app.main import app
 
 
 def local():
-    return TestClient(app, client=("127.0.0.1", 50000))
+    return TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000))
 
 
 def test_recommended_default_with_thinking_off(monkeypatch):
@@ -116,3 +116,65 @@ def test_models_list_offline_falls_back_to_our_picks(monkeypatch):
     body = local().get("/api/models?refresh=1").json()
     assert body["source"] == "offline" and "ConnectionError" in body["error"]
     assert [m["id"] for m in body["models"]] == [m["id"] for m in ms.RECOMMENDED]
+
+
+def test_a_proxy_on_this_computer_does_not_make_visitors_local():
+    for headers in ({"x-forwarded-for": "203.0.113.9"}, {"forwarded": "for=203.0.113.9"}, {"host": "app.example"}):
+        c = local()
+        assert c.get("/api/settings", headers=headers).json()["editable"] is False
+        assert c.put("/api/settings", json={"voice": {"model": "openai/gpt-6-luna"}}, headers=headers).status_code == 403
+    assert local().get("/api/settings", headers={"x-forwarded-for": "127.0.0.1"}).json()["editable"] is True
+
+
+def test_null_forgets_one_role_and_leaves_the_other():
+    c = local()
+    c.put("/api/settings", json={"voice": {"model": "openai/gpt-6-luna"}, "visuals": {"model": "a/b"}})
+    roles = c.put("/api/settings", json={"voice": None}).json()["roles"]
+    assert roles["voice"]["source"] != "settings" and roles["visuals"]["model"] == "a/b"
+
+
+def test_one_bad_saved_role_keeps_the_other_and_is_reported():
+    ms.settings_path().write_text('{"visuals": {"model": "a/b"}, "voice": {"model": "nonsense"}}')
+    got = local().get("/api/settings").json()
+    assert got["roles"]["visuals"] == {"model": "a/b", "thinking": "auto", "source": "settings"}
+    assert got["roles"]["voice"]["source"] != "settings"
+    assert len(got["problems"]) == 1 and "voice" in got["problems"][0]
+    ms.settings_path().write_text("{half")
+    assert "can't be read" in ms.problems()[0]
+
+
+def test_a_model_from_the_environment_is_checked_too(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_MODEL", "gpt 4")
+    assert ms.resolve("visuals")["source"] == "default"
+    assert "OPENROUTER_MODEL" in ms.problems()[0]
+
+
+def test_a_failed_save_leaves_no_file_behind(monkeypatch):
+    def full(*_):
+        raise OSError("no room")
+    monkeypatch.setattr(ms.os, "replace", full)
+    with pytest.raises(OSError):
+        ms.save(ms.SavedSettings(voice=ms.RoleChoice(model="a/b")))
+    assert list(ms.settings_path().parent.iterdir()) == []
+
+
+def test_the_model_list_is_not_asked_for_again_at_once(monkeypatch):
+    asked = []
+
+    async def down():
+        asked.append(1)
+        raise ConnectionError("blocked")
+    monkeypatch.setattr(settings_api, "fetcher", down)
+    first, again = (local().get("/api/models?refresh=1").json() for _ in range(2))
+    assert first == again and first["source"] == "offline" and len(asked) == 1
+
+    async def up():
+        return [{"id": "a/b", "supported_parameters": ["response_format"]}]
+    monkeypatch.setattr(settings_api, "fetcher", up)
+    settings_api._cache["tried"] = float("-inf")
+    listed = local().get("/api/models").json()
+    assert listed["models"][0]["structured"] is False          # response_format alone doesn't promise the schema
+    settings_api._cache["tried"] = float("-inf")
+    monkeypatch.setattr(settings_api, "fetcher", down)
+    stale = local().get("/api/models?refresh=1").json()
+    assert stale["models"] == listed["models"] and "from before" in stale["error"]

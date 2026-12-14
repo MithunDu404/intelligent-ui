@@ -6,8 +6,8 @@ import { useTheme } from "./theme.ts";
 
 const MAX_HEIGHT = 4000;
 
-export function SandboxFrame({ code, data, onEvent, title }: {
-  code: string; data?: unknown; title: string; onEvent: (name: string, payload: unknown) => void;
+export function SandboxFrame({ code, onEvent, title }: {
+  code: string; title: string; onEvent: (name: string, payload: unknown) => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const theme = useTheme();
@@ -37,7 +37,7 @@ export function SandboxFrame({ code, data, onEvent, title }: {
   useEffect(() => { ref.current?.contentWindow?.postMessage({ __theme: theme }, "*"); }, [theme]);
   const onLoad = () => {
     const frame = ref.current?.contentWindow;
-    frame?.postMessage({ __data: data, __theme: theme }, "*");
+    frame?.postMessage({ __theme: theme }, "*");
     void fontFiles(code).then((__fonts) => frame?.postMessage({ __fonts }, "*"));
   };
   return (

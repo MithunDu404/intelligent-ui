@@ -1,8 +1,7 @@
 import type { EChartsCoreOption } from "echarts/core";
-import { xsOf } from "../edit-spec.ts";
 import type { BarChart as Spec, LineChart } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
-import { readableLabels, shortNumber, uniqueNames } from "../spec-text.ts";
+import { readableLabels, shortNumber, uniqueNames, xsOf } from "../spec-text.ts";
 import { themed } from "./chart-theme.ts";
 
 const CHAR = 7.5;         // average width of a label character

@@ -8,6 +8,12 @@ export type Envelope =
   | { type: "ui.ref"; visual_id: string; seq: number; url: string; bytes: number }
   | { type: "ui.remove"; visual_id: string; seq: number };
 
+export async function fetchEnvelope(url: string, init?: RequestInit, fetchImpl: typeof fetch = fetch): Promise<Envelope> {
+  const res = await fetchImpl(url, init);
+  if (!res.ok) throw new Error(`a part of the visual couldn't be fetched, ${res.status}`);
+  return res.json();
+}
+
 export interface VisualState { spec: unknown; seq: number; stale: boolean }
 type Listener = (id: string, v: VisualState | undefined) => void;
 
@@ -22,7 +28,7 @@ export class VisualStore {
 
   constructor(
     requestSnapshot: (visualId: string) => void,
-    fetchRef: (url: string) => Promise<Envelope> = async (url) => (await fetch(url)).json(),
+    fetchRef: (url: string) => Promise<Envelope> = (url) => fetchEnvelope(url),
   ) {
     this.requestSnapshot = requestSnapshot;
     this.fetchRef = fetchRef;
@@ -35,7 +41,8 @@ export class VisualStore {
     if (env.type === "ui.ref") return this.receive(await this.fetchRef(env.url));
     const cur = this.visuals.get(env.visual_id);
 
-    if (env.type === "ui.render") {                       // full spec: always accepted
+    if (env.type === "ui.render") {                       // full spec: taken unless a newer one is here
+      if (cur && env.seq < cur.seq) return;
       this.set(env.visual_id, { spec: env.spec, seq: env.seq, stale: false });
       return;
     }

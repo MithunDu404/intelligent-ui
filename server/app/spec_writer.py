@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from collections.abc import AsyncIterator, Callable
 
 from schemas.components import COMPONENTS, Widget
@@ -20,6 +21,7 @@ from schemas.strict_check import to_strict
 from app import keys, model_settings
 from app.guides import guide_for
 from app.model_settings import DEFAULT_MODEL  # noqa: F401  (re-exported)
+from app.spending import spent
 
 WIDGET = "widget"
 
@@ -322,22 +324,32 @@ async def _unwrap_json(chunks: AsyncIterator[str]) -> AsyncIterator[str]:
             yield piece
 
 
+# Answers of OpenRouter's that asking in another way won't change.
+HOPELESS = re.compile(r"not a valid model|no endpoints found for|context.length|too long|credits", re.I)
+_shared: tuple[tuple, object] | None = None
+
+
+def shared_client():
+    """One client for as long as the key stays the same, so a visual reuses an open connection."""
+    global _shared
+    from openai import AsyncOpenAI
+    made_for = (os.getenv("OPENROUTER_BASE_URL", keys.OPENROUTER_BASE_URL), keys.get("openrouter"))
+    if _shared is None or _shared[0] != made_for:
+        _shared = made_for, AsyncOpenAI(base_url=made_for[0], api_key=made_for[1], default_headers={"X-Title": "Intelligent UI"})
+    return _shared[1]
+
+
 class OpenRouterSpecWriter:
     """Writes specs with any OpenRouter model through its OpenAI-compatible API.
 
     It asks for structured output (`response_format` json_schema, strict) and tells OpenRouter to route
     only to providers that support it, so the streamed text is a prefix of JSON that fits the schema.
-    If the chosen model has no structured-output support at all, it retries once in plain JSON mode
-    with the schema in the prompt; the browser validates the result either way."""
+    If no provider takes the thinking setting along with that, it asks again without it, and if the model has no
+    structured-output support at all, in plain JSON mode with the schema in the prompt."""
 
     def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None,
                  extra: dict | None = None):
-        if client is None:
-            from openai import AsyncOpenAI
-            client = AsyncOpenAI(base_url=os.getenv("OPENROUTER_BASE_URL", keys.OPENROUTER_BASE_URL),
-                                 api_key=keys.get("openrouter"),
-                                 default_headers={"X-Title": "Intelligent UI"})
-        self.client = client
+        self.client = client or shared_client()
         if model is None:   # the model chosen on the settings page, in .env, or our default
             chosen = model_settings.resolve("visuals")
             model = chosen["model"]
@@ -347,34 +359,52 @@ class OpenRouterSpecWriter:
         self.extra = dict(extra or {})   # e.g. {"reasoning": {"enabled": False}}
         self.docs = docs or DocStore()
 
-    def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True) -> dict:
+    def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True, think: bool = True) -> dict:
+        extra = {"usage": {"include": True}, **(self.extra if think else {k: v for k, v in self.extra.items() if k != "reasoning"})}
         if strict:
             response_format = {"type": "json_schema",
                                "json_schema": {"name": name, "strict": True, "schema": schema}}
-            extra_body = {**self.extra, "provider": {"require_parameters": True}}
+            extra_body = {**extra, "provider": {"require_parameters": True}}
         else:   # fallback for models without json_schema support
             system += "\n\nReply with only a JSON object that matches this JSON Schema:\n" + json.dumps(schema)
-            response_format, extra_body = {"type": "json_object"}, dict(self.extra)
+            response_format, extra_body = {"type": "json_object"}, extra
         return dict(model=self.model, response_format=response_format, extra_body=extra_body,
                     messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
 
     async def _stream(self, req: dict) -> AsyncIterator[str]:
-        stream = await self.client.chat.completions.create(stream=True, **req)
-        async for chunk in stream:
-            if not chunk.choices:
-                continue
-            choice = chunk.choices[0]
-            if choice.delta and choice.delta.content:
-                yield choice.delta.content
-            if choice.finish_reason == "length":
-                raise RuntimeError("the AI model stopped before the end"
-                                   + (". Free models often do; a better one can be chosen in Settings" if "free" in self.model else ""))
-            if choice.finish_reason == "content_filter":
-                raise RuntimeError("the model declined to write this visual")
+        finish = None
+        async with await self.client.chat.completions.create(stream=True, **req) as stream:
+            async for chunk in stream:
+                spent["usd"] += getattr(chunk.usage, "cost", None) or 0
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                finish = choice.finish_reason or finish
+                if choice.delta and choice.delta.content:
+                    yield choice.delta.content
+        if finish == "length":
+            raise RuntimeError("the AI model stopped before the end"
+                               + (". Free models often do; a better one can be chosen in Settings" if "free" in self.model else ""))
+        if finish == "content_filter":
+            raise RuntimeError("the model declined to write this visual")
 
-    async def __call__(self, component: str, intent: str, data_refs: list[str]) -> AsyncIterator[str]:
+    async def _ask(self, system: str, user: str, schema: dict, name: str) -> AsyncIterator[str]:
         from openai import BadRequestError, NotFoundError
 
+        ways = [{"strict": True}, *([{"strict": True, "think": False}] if "reasoning" in self.extra else []), {"strict": False}]
+        for way in ways:
+            sent = False
+            text = self._stream(self._request(system, user, schema, name, **way))
+            try:
+                async for piece in text if way["strict"] else _unwrap_json(text):
+                    sent = True
+                    yield piece
+                return
+            except (BadRequestError, NotFoundError) as e:
+                if sent or way is ways[-1] or HOPELESS.search(str(e)):
+                    raise
+
+    async def __call__(self, component: str, intent: str, data_refs: list[str]) -> AsyncIterator[str]:
         data = self.docs.resolve(data_refs)
         user = f"Visual type: {component}\nWhat it should show: {intent}"
         if guide := guide_for(component, intent):
@@ -382,28 +412,17 @@ class OpenRouterSpecWriter:
         if data:
             user += f"\n\nData:\n{data}"
         system = WIDGET_SYSTEM if component == WIDGET else SPEC_SYSTEM
-        schema = component_schema(component)
-        sent = False
-        try:
-            async for text in self._stream(self._request(system, user, schema, component)):
-                sent = True
-                yield text
-        except (BadRequestError, NotFoundError):
-            if sent:
-                raise
-            # No provider for this model supports json_schema: plain JSON mode instead.
-            async for text in _unwrap_json(self._stream(self._request(system, user, schema, component, strict=False))):
-                yield text
+        async for text in self._ask(system, user, component_schema(component), component):
+            yield text
 
     async def classify(self, intent: str) -> str | None:
         """LLM fallback for the rules router: pick a component, the widget, or none."""
         schema = {"type": "object", "properties": {"visual": {"type": "string", "enum": CHOICES}},
                   "required": ["visual"], "additionalProperties": False}
+        text = "".join([t async for t in self._ask(CLASSIFY_SYSTEM, intent, schema, "pick_visual")])
         try:
-            text = "".join([t async for t in self._stream(
-                self._request(CLASSIFY_SYSTEM, intent, schema, "pick_visual"))])
             choice = json.loads(text)["visual"]
-        except (ValueError, KeyError, TypeError, RuntimeError):
+        except (ValueError, KeyError, TypeError):
             return None
         return choice if choice in COMPONENTS or choice == WIDGET else None
 
