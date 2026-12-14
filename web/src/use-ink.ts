@@ -9,14 +9,14 @@ export function useInk<T extends HTMLElement>(text: string, live: boolean) {
   const el = useRef<T>(null);
   const length = useRef(0);
   const came = useRef<{ from: number; to: number; at: number }[]>([]);
-  const frame = useRef(0);
+  const next = useRef(0);
   useLayoutEffect(() => {
     const now = el.current!.textContent!.length;
     const from = length.current;
     length.current = now;
     if (!live || now <= from || !("highlights" in CSS) || still()) return;
     came.current.push({ from, to: now, at: performance.now() });
-    cancelAnimationFrame(frame.current);
+    clearTimeout(next.current);
     const paint = () => {
       const time = performance.now();
       came.current = came.current.filter((c) => time - c.at < DRY.at(-1)!);
@@ -37,10 +37,10 @@ export function useInk<T extends HTMLElement>(text: string, live: boolean) {
         start += node.length;
       }
       shades.forEach((s, i) => { if (s.size) CSS.highlights.set(`ink-${i}`, s); });
-      frame.current = requestAnimationFrame(paint);
+      next.current = window.setTimeout(paint, Math.min(...came.current.map((c) => DRY.find((d) => time - c.at < d)! - (time - c.at))));   // when a shade is next due
     };
     paint();
   }, [text, live]);
-  useLayoutEffect(() => () => { cancelAnimationFrame(frame.current); if (came.current.length) wipe(); }, []);
+  useLayoutEffect(() => () => { clearTimeout(next.current); if (came.current.length) wipe(); }, []);
   return el;
 }

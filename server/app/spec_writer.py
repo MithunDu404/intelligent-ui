@@ -15,6 +15,8 @@ import os
 import re
 from collections.abc import AsyncIterator, Callable
 
+from loguru import logger
+
 from schemas.components import COMPONENTS, Widget
 from schemas.strict_check import to_strict
 
@@ -326,17 +328,30 @@ async def _unwrap_json(chunks: AsyncIterator[str]) -> AsyncIterator[str]:
 
 # Answers of OpenRouter's that asking in another way won't change.
 HOPELESS = re.compile(r"not a valid model|no endpoints found for|context.length|too long|credits", re.I)
-_shared: tuple[tuple, object] | None = None
+KEEP_OPEN = 300   # seconds: opening a connection again costs a third of a second
+_shared: tuple[tuple, object, object] | None = None
 
 
 def shared_client():
     """One client for as long as the key stays the same, so a visual reuses an open connection."""
     global _shared
-    from openai import AsyncOpenAI, Timeout
+    from openai import AsyncOpenAI, DefaultAsyncHttpxClient, Timeout
+    from httpx2 import Limits
     made_for = (os.getenv("OPENROUTER_BASE_URL", keys.OPENROUTER_BASE_URL), keys.get("openrouter"))
     if _shared is None or _shared[0] != made_for:
-        _shared = made_for, AsyncOpenAI(base_url=made_for[0], api_key=made_for[1], timeout=Timeout(120, connect=10), default_headers={"X-Title": "Intelligent UI"})
+        http = DefaultAsyncHttpxClient(timeout=Timeout(120, connect=10), limits=Limits(keepalive_expiry=KEEP_OPEN))
+        _shared = made_for, AsyncOpenAI(base_url=made_for[0], api_key=made_for[1], http_client=http, default_headers={"X-Title": "Intelligent UI"}), http
     return _shared[1]
+
+
+async def warm_writer(url: str) -> None:
+    """Loads the library, which takes most of a second, and opens the connection before the first visual is asked for."""
+    from httpx2 import HTTPError
+    await asyncio.to_thread(shared_client)
+    try:
+        await _shared[2].head(url)
+    except HTTPError as e:
+        logger.debug(f"could not open a connection to {url} early: {e!r}")
 
 
 class OpenRouterSpecWriter:

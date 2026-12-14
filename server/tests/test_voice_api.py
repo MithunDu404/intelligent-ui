@@ -56,9 +56,20 @@ def test_chat_uses_our_model_and_limits_whatever_the_page_asks(api, upstream):
     assert r.status_code == 200 and r.content == SSE
     assert r.headers["content-type"].startswith("text/event-stream")
     body = json.loads(sent[0].content)
-    assert body["model"] == "anthropic/claude-haiku-5.5" and body["max_tokens"] == 2400
+    assert body["model"] == "anthropic/claude-haiku-5.5" and body["max_tokens"] == 4000
     assert body["reasoning"] == {"enabled": False} and body["stream"] is True and "models" not in body
     assert sent[0].headers["authorization"] == "Bearer secret-OPENROUTER_API_KEY"
+
+
+def test_claude_keeps_the_instructions_between_questions(api, upstream, monkeypatch):
+    sent, _ = upstream
+    ask = {"messages": [{"role": "system", "content": "You are it."}, {"role": "system", "content": "now"}, {"role": "user", "content": "hi"}]}
+    api.post(f"{BASE}/chat", json=ask)
+    first, *rest = json.loads(sent[0].content)["messages"]
+    assert first["content"] == [{"type": "text", "text": "You are it.", "cache_control": {"type": "ephemeral"}}] and rest == ask["messages"][1:]
+    monkeypatch.setenv("OPENROUTER_VOICE_MODEL", "openai/gpt-6-luna")
+    api.post(f"{BASE}/chat", json=ask)
+    assert json.loads(sent[1].content)["messages"] == ask["messages"]
 
 
 def test_chat_stops_at_the_budget(api, upstream, monkeypatch):

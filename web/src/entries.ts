@@ -100,23 +100,27 @@ export function entriesFrom(turns: Turn[], talk = 0, channel = ""): Entry[] {
   return out;
 }
 
-/** The entry a visual belongs to. A question that was replaced while being answered hands its visuals to the next one. */
-export function ownerOf(item: Item, entries: Entry[]): Entry | undefined {
-  return entries.find((e) => e.order >= item.order);
+/** The first entry from this order on. Entries are kept in order, so halving finds it in a long history too. */
+function entryFrom(order: number, entries: Entry[]): Entry | undefined {
+  let [low, high] = [0, entries.length];
+  while (low < high) { const mid = (low + high) >> 1; if (entries[mid].order >= order) high = mid; else low = mid + 1; }
+  return entries[low];
 }
+/** The entry a visual belongs to. A question that was replaced while being answered hands its visuals to the next one. */
+export const ownerOf = (item: Item, entries: Entry[]): Entry | undefined => entryFrom(item.order, entries);
 
 /** Where a visual stands now, and every reply it has been in. It moves down to the last question that did something to it. */
 export function placesOf(item: Item, entries: Entry[]): { home?: Entry; been: Entry[] } {
   const owner = ownerOf(item, entries);
   if (!owner || owner.gone) return { been: [] };
-  const been = [item.order, item.changing, ...(item.touched ?? [])].flatMap((o) => (o === undefined ? [] : entries.find((e) => e.order >= o) ?? []))
+  const been = [item.order, item.changing, ...(item.touched ?? [])].flatMap((o) => (o === undefined ? [] : entryFrom(o, entries) ?? []))
     .filter((e, i, all) => !e.gone && e.talk === owner.talk && all.indexOf(e) === i).sort((a, b) => a.order - b.order);
   return { home: been.at(-1), been };
 }
 
 /** Takes back what these questions did to visuals, for when they are asked again or replaced. */
 export function without(items: Item[], orders: Set<number>, entries: Entry[]): Item[] {
-  const undone = (o: number | undefined) => { const e = o === undefined ? undefined : entries.find((x) => x.order >= o); return !!e && orders.has(e.order); };
+  const undone = (o: number | undefined) => { const e = o === undefined ? undefined : entryFrom(o, entries); return !!e && orders.has(e.order); };
   return items.map((it) => {
     const touched = it.touched?.filter((o) => !undone(o));
     const from = it.versions?.findIndex((v) => undone(v.by)) ?? -1;
@@ -129,7 +133,7 @@ export function without(items: Item[], orders: Set<number>, entries: Entry[]): I
 /** Whether the numbers in a visual changed after the words above it were written. */
 export function outdated(item: Item, entry: Entry, entries: Entry[]): boolean {
   if (!item.versions || !entry.text) return false;
-  const by = (o: number | undefined) => o !== undefined && entries.find((e) => e.order >= o) === entry;
+  const by = (o: number | undefined) => o !== undefined && entryFrom(o, entries) === entry;
   const made = Math.max(...item.versions.map((v, i) => (by(v.words) || by(v.by) ? i : -1)));
   const then = made >= 0 ? made : ownerOf(item, entries) === entry ? 0 : -1;
   return then >= 0 && entry.text !== `${item.versions[then].what}.` && differs(item, then, item.at ?? 0);

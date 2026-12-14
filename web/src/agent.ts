@@ -2,11 +2,14 @@ import type { AgentTool } from "voice-agent";
 import { sizeOf, type Attached } from "./attach.ts";
 import { CHANGES, type Change } from "./edit-spec.ts";
 import { COMPONENT_META } from "./icons.tsx";
+import { asText, fromRows, LOOKS, ROW_GUIDE, rowsIn } from "./rows.ts";
+import type { AnySpec } from "./spec-text.ts";
 import type { KindHint } from "./text-client.ts";
 
 /** The kit cuts questions at 1,200 characters, so longer text goes straight to the visual writer. */
 export const AGENT_MAX_CHARS = 1200;
-const SPEC_CHARS = 1200;
+/** How much of each visual the agent is shown. */
+export const SPEC_CHARS = 1200;
 /** The kit cuts the page's context at 6,000 characters. */
 const CONTEXT_CHARS = 5600;
 const FILE_CHARS = 1800;
@@ -16,8 +19,10 @@ export interface Picked { id: string; component: string }
 export type Origin = "user" | "memory" | "both" | "estimate" | "apps" | "sample";
 const ORIGINS: Origin[] = ["user", "memory", "both", "estimate", "apps"];
 export interface DrawRequest { text: string; kind: KindHint; data?: string; origin: Origin; assumed?: string; withFile?: boolean }
+/** What the agent wrote itself. `spec` is the finished visual, when it didn't leave that to the visual writer. */
+export interface Made { call?: string; spec?: AnySpec }
 /** Starts a visual, or a new version of the one called `replaces`. Resolves once its type is known (null when none fits); it goes on streaming after that. */
-export type Draw = (req: DrawRequest, replaces?: string) => Promise<Picked | null>;
+export type Draw = (req: DrawRequest, replaces: string | undefined, made: Made) => Promise<Picked | null>;
 
 export const SYSTEM_PROMPT = `You are Intelligent UI, a chatbot that answers in words, with a visual, or with both. Pick what answers this message best.
 
@@ -36,13 +41,14 @@ A visual alone:
 When unsure between words and a visual, ask yourself whether the user would miss the visual. If not, use words.
 
 Making and changing visuals:
-- The visual writer cannot see this conversation. Put every fact and number the visual needs in data. Use numbers the user gave or that are widely known, say so when they are approximate, and never make up the user's own figures.
+- Charts, tables and timelines appear at once when you fill columns and rows yourself, so always do, and leave data out. Anything else is made by a visual writer that cannot see this conversation: put every fact and number it needs in data.
+- Use numbers the user gave or that are widely known, say so when they are approximate, and never make up the user's own figures.
 - To change a visual in the conversation (its type, order, title, or which parts are shown or highlighted), call change_visual. It is instant and keeps the numbers exact. The user can undo it.
 - For a change that change_visual cannot make, such as new numbers or a redrawn diagram, call show_visual with replaces set to the id of that visual and everything the new version needs. Leave replaces out when the user asks about something new.
 - A changed visual moves down to your new reply by itself.
 - When the user picked parts of a visual, words like "this", "these" and "it" mean those parts. Otherwise they mean the visual the user is looking at.
 - When a question could mean clearly different things and the answer would change, or it needs numbers only the user has, call ask_user instead of guessing. Never ask when a sensible assumption will do: make it, and say it in assumed.
-- When the user attached a file, you see only its start. Set use_file to true for any visual made from it: the app then gives the visual writer the whole file, so do not copy its rows into data. Say nothing about rows you cannot see.
+- When the user attached a file, you see only its start. Set use_file to true for any visual made from it: the app then gives the visual writer the whole file, so do not copy its rows. Say nothing about rows you cannot see.
 - <page_context> lists this conversation's visuals with their ids and data, what the user picked, and which visual they are looking at. Use it for questions about them and for follow-ups.`;
 
 const EARLIER_CHARS = 12_000;
@@ -97,7 +103,7 @@ export const KINDS: Record<Exclude<KindHint, "chart">, string> = {
   auto: "let the app choose",
 };
 
-interface ShowArgs extends Record<string, unknown> { intent: string; kind: KindHint; data: string; origin: Origin; replaces?: string; assumed?: string; use_file?: boolean; alone?: boolean }
+interface ShowArgs extends Record<string, unknown> { intent: string; kind: KindHint; data?: string; title?: string; unit?: string; look?: string; columns?: string[]; rows?: string[][]; origin: Origin; replaces?: string; assumed?: string; use_file?: boolean; alone?: boolean }
 type ShowResult = { shown: true; id: string; visual: string; note: string } | { shown: false; reason: string };
 
 const named = (component: string) => (COMPONENT_META[component]?.label ?? "Visual").toLowerCase().replace("3d", "3D");
@@ -109,33 +115,43 @@ export function showVisualTool(draw: Draw): AgentTool<ShowArgs, ShowResult> {
     parameters: {
       type: "object",
       properties: {
-        intent: { type: "string", description: "What the visual should show, in one sentence, in the user's language." },
         kind: {
           type: "string", enum: Object.keys(KINDS),
           description: Object.entries(KINDS).map(([kind, when]) => `${kind}: ${when}.`).join(" "),
         },
-        data: { type: "string", description: "Every fact and number the visual needs, as plain text. Empty only when intent already says it all." },
+        intent: { type: "string", description: "What the visual should show, in one sentence, in the user's language." },
         origin: {
           type: "string", enum: ORIGINS,
-          description: "Where the facts in data come from, shown to the user. user: the user gave them. memory: you know them. both: some of each. estimate: your own guess. apps: a connected app gave them.",
+          description: "Where the facts come from, shown to the user. user: the user gave them. memory: you know them. both: some of each. estimate: your own guess. apps: a connected app gave them.",
         },
         replaces: { type: "string", description: "Only when redrawing a visual on screen: its id. The old version can be brought back." },
         assumed: { type: "string", description: "Only when you had to assume something that changes the result: what, in a few words, in the user's language. Example: 20 years at 8.5% interest." },
         alone: { type: "boolean", description: "true when this visual is the whole answer and words would add nothing." },
-        use_file: { type: "boolean", description: "Only when a file is attached: true when the visual is made from it." },
+        use_file: { type: "boolean", description: "Only when a file is attached: true when the visual is made from it. Then leave out columns and rows." },
+        data: { type: "string", description: "Only for a kind that takes no rows: every fact and number the visual needs, as plain text. Leave it out when intent already says it all." },
+        title: { type: "string", description: "With rows: a short title, in the user's language." },
+        unit: { type: "string", description: "With rows: what the numbers count, such as %, ₹ or km. Never part of a name or a cell." },
+        look: { type: "string", enum: LOOKS, description: "Only for line_chart. lines for change over time, area when the amount itself matters, stacked_area when the series add up to a whole, bars for several series side by side in each category, stacked_bars when they add up." },
+        columns: { type: "array", items: { type: "string" }, description: `The column headings. ${Object.entries(ROW_GUIDE).map(([kind, what]) => `${kind}: ${what}.`).join(" ")} Other kinds take no rows.` },
+        rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "The cells of each row, in the order of columns. An empty string where there is nothing. Numbers are plain digits. Write title, unit and columns before the rows: the visual grows on the page while you write them." },
       },
-      required: ["intent", "kind", "data", "origin"],
+      required: ["kind", "intent", "origin"],
     },
     running: () => "Choosing a visual",
     label: (_args, r) => (r.shown ? `Showing a ${named(r.visual)}` : "No visual fits this"),
-    run: async ({ intent, kind, data, origin, replaces, assumed, use_file, alone }, { spoken }) => {
+    last: ({ alone }, r, { spoken }) => !!alone && r.shown && !spoken,
+    run: async (args, { spoken, callId }) => {
+      const { intent, kind, data, origin, replaces, assumed, use_file, alone } = args;
       if (!intent.trim()) throw new Error("intent is empty");
       if (!(kind in KINDS)) throw new Error(`kind must be one of ${Object.keys(KINDS).join(", ")}`);
       if (!ORIGINS.includes(origin)) throw new Error(`origin must be one of ${ORIGINS.join(", ")}`);
-      const picked = await draw({ text: intent, kind, data, origin, ...(assumed?.trim() && { assumed: assumed.trim() }), ...(use_file && { withFile: true }) }, replaces?.trim() || undefined);
+      const rows = use_file ? null : rowsIn(args);
+      const facts = [data?.trim(), rows && asText(rows)].filter(Boolean).join("\n\n");
+      const spec = rows && fromRows(kind, { ...rows, title: rows.title || intent });
+      const picked = await draw({ text: intent, kind, data: facts, origin, ...(assumed?.trim() && { assumed: assumed.trim() }), ...(use_file && { withFile: true }) },
+        replaces?.trim() || undefined, { ...(callId && { call: callId }), ...(spec && { spec }) });
       return picked
-        ? { shown: true, id: picked.id, visual: picked.component, note: spoken ? "It is being drawn now. Say one short line about it." : alone ? "It is being drawn now and is the whole answer. Reply with nothing."
-            : "It is being drawn now and appears in a few seconds." }
+        ? { shown: true, id: picked.id, visual: picked.component, note: spoken ? "It is being drawn now. Say one short line about it." : alone ? "It is the whole answer. Reply with nothing." : spec ? "It is on the page now." : "It is being drawn now and appears in a few seconds." }
         : { shown: false, reason: "no visual fits this" };
     },
   };

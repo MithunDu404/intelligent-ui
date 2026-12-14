@@ -252,6 +252,13 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 
 Spec requests ask OpenRouter for strict `json_schema` output and set `provider.require_parameters` so they only go to providers that support it. If your model has no such provider, the writer retries once in `json_object` mode with the schema in the prompt; the browser validates every spec either way.
 
+## Speed
+
+- **One model where one is enough.** For charts, tables and timelines the agent writes the rows itself, and the page draws them as they arrive (`web/src/rows.ts`, `sketches.ts`). Only other visuals, and any made from a file, wait for the visual writer. So the model for the **conversation** decides how fast a chart is, and the one for **visuals** how fast a drawing, map or widget is. Free models can take 10 to 25 seconds.
+- **Warm connections.** The server connects to OpenRouter when the page opens or you start typing, and keeps the connection for five minutes.
+- **Less to send.** Claude keeps the instructions and tools between questions (prompt caching), which makes follow-up questions several times cheaper. `npm run build` packs every file, and the browser keeps them.
+- **Less to draw.** Typing redraws only the text box, charts out of sight wait until the page is idle, and a save writes only the chat that changed.
+
 ## Tests
 
 ```bash

@@ -24,7 +24,8 @@ async def run(text, kind="auto"):
 
 
 @pytest.mark.asyncio
-async def test_text_task_streams_patches_that_rebuild_a_valid_spec():
+async def test_text_task_streams_patches_that_rebuild_a_valid_spec(monkeypatch):
+    monkeypatch.setattr("app.text_api.BEAT", 0)
     evs = await run("compare the three phone plans")
     assert evs[0][1]["type"] == "session" and evs[0][1]["mode"] == "demo"
     assert evs[1][1] == {"type": "picked", "visual_id": evs[1][1]["visual_id"], "component": "table"}

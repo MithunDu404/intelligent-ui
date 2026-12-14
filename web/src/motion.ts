@@ -115,6 +115,7 @@ export const keep = (key: string, what: unknown) => {
   else if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value!);
   kept.set(key, what);
 };
+export const isKept = (key: string) => kept.has(key);
 export function recall<T>(key: string): T | undefined {
   const was = kept.get(key) as T | undefined;
   kept.delete(key);

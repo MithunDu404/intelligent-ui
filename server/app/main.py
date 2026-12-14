@@ -1,6 +1,8 @@
 """The HTTP app: by-reference envelopes (app.api), the text path (app.text_api), the agent's routes (app.voice_api),
 and, after `npm run build` in web/, the built browser app itself."""
+import mimetypes
 import pathlib
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 
@@ -19,7 +21,7 @@ from app.media import router as media_router  # noqa: E402
 from app.memory import router as memory_router  # noqa: E402
 from app.settings_api import router as settings_router  # noqa: E402
 from app.text_api import router  # noqa: E402
-from app.voice_api import router as voice_router  # noqa: E402
+from app.voice_api import router as voice_router, warm_up  # noqa: E402
 
 for problem in model_settings.problems():
     logger.warning(problem)
@@ -31,6 +33,13 @@ async def unreadable(request: Request, e: model_settings.Unreadable) -> JSONResp
     return JSONResponse({"detail": str(e)}, 500)
 
 
+@asynccontextmanager
+async def lifespan(_app):
+    warm_up()
+    yield
+
+
+app.router.lifespan_context = lifespan
 app.include_router(router)
 app.include_router(media_router)
 app.include_router(chem_router)
@@ -40,5 +49,23 @@ app.include_router(connectors_router)
 app.include_router(memory_router)
 
 DIST = pathlib.Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+class Built(StaticFiles):
+    """The built page. `npm run build` leaves a packed copy next to each file, and puts a hash of the content in the names under assets/."""
+
+    async def get_response(self, path, scope):
+        takes = next((v.decode() for k, v in scope["headers"] if k == b"accept-encoding"), "")
+        encoding = next((e for e, end in PACKED.items() if e in takes and self.lookup_path(path + end)[1]), None)
+        res = await super().get_response(path + PACKED.get(encoding, ""), scope)
+        if encoding and res.status_code == 200:
+            res.headers["Content-Encoding"] = encoding
+            res.headers["Content-Type"] = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        res.headers["Vary"] = "Accept-Encoding"
+        res.headers["Cache-Control"] = "public, max-age=31536000, immutable" if path.replace("\\", "/").startswith("assets/") and res.status_code < 400 else "no-cache"
+        return res
+
+
+PACKED = {"br": ".br", "gzip": ".gz"}
 if DIST.is_dir():
-    app.mount("/", StaticFiles(directory=DIST, html=True), name="web")
+    app.mount("/", Built(directory=DIST, html=True), name="web")

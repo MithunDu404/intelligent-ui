@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { init, type ECharts, type EChartsCoreOption } from "echarts/core";
 import { fadeLine, foldBars } from "./fold.ts";
-import { MS, keep, recall, still } from "../motion.ts";
+import { MS, isKept, keep, recall, still } from "../motion.ts";
+import { whenNear } from "../near.ts";
 import { usePicking } from "../pick.ts";
 import type { Chart } from "../kinds.ts";
 import type { Shape } from "./charts/drawing.ts";
@@ -33,7 +34,10 @@ export function useChart(spec: Chart, option: (width: number, height: number) =>
   shape.current = onShape;
   const { id, live } = usePicking();
   const last = useRef<Drawn | null>(null);
+  const [near, setNear] = useState(() => !!live || isKept(`chart-${id}`));   // one that grows or moves is drawn at once
+  useEffect(() => (near ? undefined : whenNear(el.current!, () => setNear(true))), [near]);
   useLayoutEffect(() => {
+    if (!near) return;
     const box = el.current!;
     chart.current = init(box, undefined, { renderer: "svg" });
     chart.current.getZr().on("click", (e) => { if (last.current) press.current?.(chart.current!, e.offsetX, e.offsetY, !!(e.event as unknown as MouseEvent).shiftKey, !!e.target); });
@@ -48,7 +52,7 @@ export function useChart(spec: Chart, option: (width: number, height: number) =>
     });
     ro.observe(box);
     return () => { ro.disconnect(); chart.current?.dispose(); if (last.current) keep(`chart-${id}`, last.current); last.current = null; };
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [near]);   // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (!width) return;
     const full = option(width, height);

@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, memo, useRef, type ComponentType, type ReactNode } from "react";
+import { Component, memo, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { CannotDraw } from "./kinds.ts";
 import { finishedSoFar, validateSpec } from "./validate.ts";
 import { Skeleton } from "./Skeleton.tsx";
@@ -13,24 +13,19 @@ const drawn = (load: () => Promise<{ default: unknown }>): Loader => async () =>
   return { default: chartOf(drawing.default as never) as ComponentType<any> };
 };
 const chart = (() => import("./components/ChartView.tsx")) as Loader;
-type View = ReturnType<typeof lazy> | Awaited<ReturnType<Loader>>["default"];
-const made = new Map<Loader, View>();
-const missed = new Set<Loader>();   // their code didn't arrive
-function lazily(load: Loader): View {
-  if (!made.has(load)) made.set(load, lazy(() => load().catch((e) => { missed.add(load); throw e; })));
-  return made.get(load)!;
+type Kind = VisualSpec["component"];
+const ready = new Map<Loader, ComponentType<any>>();   // by loader, so bars that turn into a line stay the same chart
+const coming = new Map<Loader, Promise<void>>();
+function fetched(kind: Kind): Promise<void> {
+  const load = registry[kind];
+  if (!coming.has(load)) coming.set(load, load().then((m) => { ready.set(load, m.default); }, (e) => { coming.delete(load); throw e; }));   // asked for again when it is next needed
+  return coming.get(load)!;
 }
-const ready: Partial<Record<VisualSpec["component"], View>> = {};
-/** Fetches the code of the most common visuals while the answer is being thought about. React holds back a lazy one for a
- *  third of a second even when its code is already here, so these are used directly once they are. */
-export async function getReady() {
-  const [charts, tables, timelines] = await Promise.all([import("./components/ChartView.tsx"), import("./components/TableView.tsx"), import("./components/TimelineView.tsx")]);
-  ready.bar_chart = ready.line_chart = charts.default as View;
-  ready.table = tables.default as View;
-  ready.timeline = timelines.default as View;
-}
+/** Fetches the code of some visuals ahead of time, such as while the answer is being thought about. */
+export const getReady = (kinds: string[] = ["bar_chart", "table", "timeline"]) => Promise.all(kinds.filter((k): k is Kind => Object.hasOwn(registry, k)).map(fetched));
+
 // One entry per `component` value in the schema. Each library loads only when first used.
-const registry: Record<VisualSpec["component"], Loader> = {
+const registry: Record<Kind, Loader> = {
   bar_chart: chart,
   line_chart: chart,
   pie_chart: drawn(() => import("./components/charts/pie.ts")),
@@ -67,8 +62,6 @@ class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFai
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(e: Error) {
-    for (const load of missed) made.delete(load);   // fetched again when it is next needed
-    missed.clear();
     if (!this.props.streaming) this.props.onFail?.(e instanceof CannotDraw ? e.message : undefined);
   }
   componentDidUpdate(before: { spec: unknown; streaming: boolean }) {
@@ -81,23 +74,27 @@ class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFai
 const component = (s: unknown) => (s && typeof s === "object" ? (s as { component?: string }).component : undefined);
 const Failed = () => <p role="status" className="visual-error">This visual could not be shown.</p>;
 
+/** A visual, once its code is here. React's own way of waiting (Suspense) holds it back for a third of a second longer than it takes. */
+function Drawn({ kind, spec, streaming, onFail }: { kind: Kind; spec: unknown; streaming: boolean; onFail?: OnFail }) {
+  const [, arrived] = useState<Kind>();
+  const [missed, setMissed] = useState<Error>();
+  useEffect(() => { if (!ready.has(registry[kind])) fetched(kind).then(() => arrived(kind), setMissed); }, [kind]);
+  if (missed) throw missed;
+  const View = ready.get(registry[kind]);
+  return View ? <View spec={spec} streaming={streaming} onFail={onFail} /> : <Skeleton component={kind} />;
+}
+
 /** `component` is what was chosen, which is known before its first words arrive. */
 export const Visual = memo(function Visual({ spec, component: chosenKind, streaming, onFail }: { spec: unknown; component?: string; streaming: boolean; onFail?: OnFail }) {
   const all = validateSpec(spec);
   const v = all.ok || !streaming ? all : validateSpec(finishedSoFar(spec));
-  const chosen = useRef(new Map<unknown, View>());   // one that is on the page is never swapped for its other form
   if (!v.ok) {
     // While patches are still arriving a spec may be incomplete; show a skeleton, not an error.
     return streaming ? <Skeleton component={component(spec) ?? chosenKind} /> : <Failed />;
   }
-  const own = lazily(registry[v.spec.component]);
-  if (!chosen.current.has(own)) chosen.current.set(own, ready[v.spec.component] ?? own);
-  const View = chosen.current.get(own)!;
   return (
     <ErrorBoundary spec={spec} streaming={streaming} onFail={onFail} fallback={streaming || onFail ? null : <Failed />}>
-      <Suspense fallback={<Skeleton component={v.spec.component} />}>
-        <View spec={v.spec} streaming={streaming} onFail={onFail} />
-      </Suspense>
+      <Drawn kind={v.spec.component} spec={v.spec} streaming={streaming} onFail={onFail} />
     </ErrorBoundary>
   );
 });

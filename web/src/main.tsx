@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/anek-devanagari/standard.css";
+import "@fontsource-variable/anek-devanagari/wght.css";
 import "katex/dist/katex.min.css";
 import "leaflet/dist/leaflet.css";
 import "voice-agent/styles.css";

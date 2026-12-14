@@ -24,12 +24,13 @@ from app.lookups import fallback_found, look_up
 from app.router import route
 from app.spec_writer import WIDGET, DocStore, llm_available, make_writer
 from app.spending import not_too_often, over_budget
-from app.voice_api import same_site
+from app.voice_api import same_site, warm_up
 from schemas.check import faults
 from schemas.components import COMPONENTS
 from schemas.streamer import PatchStreamer, envelope_or_ref
 
 router = APIRouter()
+BEAT = 0.06   # seconds between two patches: a chart takes longer than this to move to its next form
 MAX_SPEC = 100_000   # characters; a model that goes on past this is repeating itself
 KINDS = {"auto", "chart", WIDGET, *COMPONENTS}
 
@@ -84,15 +85,20 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
         vid = uuid.uuid4().hex[:12]
         yield sse({"type": "picked", "visual_id": vid, "component": component}, "meta")
         refs = [docs.put("data", req.data)] if req.data else []
-        streamer, buf = PatchStreamer(vid), ""
+        streamer, buf, fed = PatchStreamer(vid), "", 0.0
         store = lambda v, seq, raw: store_envelope(session, v, seq, raw)  # noqa: E731
         async with aclosing(writer(component, req.text, refs)) as chunks:
             async for chunk in chunks:
                 buf += chunk
                 if len(buf) > MAX_SPEC:
                     raise RuntimeError("it grew far too long")
+                if (now := time.monotonic()) - fed < BEAT:
+                    continue
+                fed = now
                 for env in streamer.feed(buf):
                     yield sse(envelope_or_ref(env, store))
+        for env in streamer.feed(buf):
+            yield sse(envelope_or_ref(env, store))
         if wrong := faults(component, buf):
             logger.warning("{} came out wrong, asking once more: {}", component, "; ".join(wrong))
             again = docs.put("your last answer", f"{buf}\n\nIt can't be used: {'; '.join(wrong)}. Write the whole visual again, with that put right.")
@@ -125,7 +131,8 @@ async def visualize(req: VisualizeRequest):
 
 
 @router.get("/api/health")
-def health():
+async def health():
+    warm_up()
     if not llm_available():
         return {"ok": True, "mode": "demo", "model": None}
     return {"ok": True, "mode": "openrouter", "model": model_settings.resolve("visuals")["model"]}

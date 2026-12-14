@@ -176,6 +176,7 @@ main { flex: 1; }
 .chats-list h2 { margin: 14px 0 2px; padding-left: 8px; font-size: 13px; font-weight: 500; color: var(--quiet); }
 .chats-list > p { padding: 8px; }
 .chats li { position: relative; border-radius: 8px; }
+.chats-list li { content-visibility: auto; contain-intrinsic-height: auto max(34px, var(--tap)); }
 .chats li:hover, .chats li:focus-within { background: var(--hover); }
 .chats li:has([aria-current]) { background: var(--hover); }
 .chat-pick { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 0 10px; width: 100%; min-height: max(34px, var(--tap)); padding: 6px 8px 4px; border: 0; background: none; text-align: left; line-height: 1.4; }
@@ -618,7 +619,7 @@ button.photo { cursor: zoom-in; }
 .box { border: 1px solid var(--rule); border-radius: 16px; background: var(--surface); box-shadow: var(--lift); transition: border-color 120ms; }
 .box:has(textarea:focus-visible) { border-color: var(--border); }
 .box textarea {
-  display: block; width: 100%; min-height: 38px; max-height: min(40vh, 320px); resize: none; padding: 13px 16px 1px; border: 0; outline: 0; background: transparent;
+  display: block; field-sizing: content; width: 100%; min-height: 38px; max-height: min(40vh, 320px); resize: none; padding: 13px 16px 1px; border: 0; outline: 0; background: transparent;
   font-size: 16px; line-height: 24px; scrollbar-width: thin;
 }
 .box textarea::placeholder { color: var(--quiet); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

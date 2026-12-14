@@ -1,6 +1,19 @@
-import jsonpatch, { type Operation } from "fast-json-patch";
-// fast-json-patch ships CommonJS to Node; the default import works in Node and in bundlers.
-const { applyPatch, deepClone } = jsonpatch;
+/** The two changes the server sends (server/schemas/streamer.py), as in RFC 6902. */
+export interface Operation { op: "add" | "replace"; path: string; value: unknown }
+
+/** Puts a value in, copying only what it changes. The rest stays the same object, so what is drawn from it needn't be worked out again. */
+function put(doc: unknown, [key, ...deeper]: string[], { op, path, value }: Operation): unknown {
+  if (key === undefined) return value;
+  const list = Array.isArray(doc);
+  if (!doc || typeof doc !== "object") throw new Error(`there is nothing at ${path}`);
+  const at = !list ? key.replace(/~1/g, "/").replace(/~0/g, "~") : key === "-" ? doc.length : Number(key);
+  const here = Object.hasOwn(doc, at);
+  if (!here && (deeper.length || op === "replace" || (list && at !== doc.length))) throw new Error(`there is nothing at ${path}`);
+  const next = deeper.length ? put((doc as Record<string, unknown>)[at], deeper, { op, path, value }) : value;
+  if (!list) return { ...doc, [at]: next };
+  const i = at as number;
+  return [...doc.slice(0, i), next, ...doc.slice(op === "add" && !deeper.length ? i : i + 1)];
+}
 
 export type Envelope =
   | { type: "ui.render"; visual_id: string; seq: number; spec: unknown }
@@ -57,8 +70,7 @@ export class VisualStore {
       return;
     }
     try {
-      // validate=true makes a bad op throw instead of corrupting the spec
-      const next = applyPatch(deepClone(cur.spec), env.ops, true, false).newDocument;
+      const next = env.ops.reduce((doc, op) => put(doc, op.path.split("/").slice(1), op), cur.spec);
       this.set(env.visual_id, { spec: next, seq: env.seq, stale: false });
     } catch {
       this.set(env.visual_id, { ...cur, stale: true });

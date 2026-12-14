@@ -1,16 +1,20 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { langOf, type Entry, type Item } from "./entries.ts";
 import { COMPONENT_META, Icon } from "./icons.tsx";
+import { closedStill } from "./late.tsx";
 import { searcher } from "./search.ts";
 import { useDialog } from "./use-dialog.ts";
 
 const SEARCH_FROM = 7;
 
 /** Chooses a second visual to put next to the first. `choices` is newest first, with the question each was made for. */
-export function CompareWith({ open, choices, talk, onClose, onPick }: {
+export const CompareWith = memo(function CompareWith({ open, choices: now, talk, onClose, onPick }: {
   open: boolean; choices: { item: Item; entry: Entry }[]; talk: number; onClose: () => void; onPick: (id: string) => void;
 }) {
   const dialog = useDialog(open, onClose);
+  const last = useRef(now);
+  if (open) last.current = now;
+  const choices = last.current;   // still there while it fades away
   const [query, setQuery] = useState("");
   useEffect(() => { if (open) setQuery(""); }, [open]);
   const matches = query.trim() ? searcher(query, choices.map((c) => c.item), (it) => choices.find((c) => c.item === it)?.entry) : null;
@@ -49,4 +53,4 @@ export function CompareWith({ open, choices, talk, onClose, onPick }: {
       </div>
     </dialog>
   );
-}
+}, closedStill);

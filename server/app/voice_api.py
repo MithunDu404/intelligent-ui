@@ -16,6 +16,8 @@ import json
 import math
 import os
 import re
+import time
+from collections.abc import Coroutine
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -26,12 +28,12 @@ from loguru import logger
 
 from app import keys, model_settings
 from app.keys import DEEPGRAM_GRANT_URL, OPENROUTER_BASE_URL, SARVAM_URL
-from app.spec_writer import llm_available
+from app.spec_writer import KEEP_OPEN, llm_available, warm_writer
 from app.spending import limit, not_too_often, over_budget, spent
 
 MAX_BODY = 96 * 1024
 MAX_CHAT_BODY = 1024 * 1024   # the tools of every connector go along with each question
-MAX_ANSWER_TOKENS = 2400
+MAX_ANSWER_TOKENS = 4000
 TTS_MAX_CHARS = 600
 TTS_VOICES = {"bulbul:v4-flash": "ishita_enhi_companion", "bulbul:v3": "ishita"}   # model -> default voice
 VOICE_ID = re.compile(r"^[a-z0-9_]{2,60}$")
@@ -39,13 +41,14 @@ COST = re.compile(r'"cost":\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*[,}]')
 
 _client: httpx.AsyncClient | None = None
 _warming: set[asyncio.Task] = set()
+_warmed = -math.inf
 
 
 def client() -> httpx.AsyncClient:
     """One shared client, so each sentence reuses an open connection instead of a new TLS handshake."""
     global _client
     if _client is None:
-        _client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10))
+        _client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10), limits=httpx.Limits(keepalive_expiry=KEEP_OPEN))
     return _client
 
 
@@ -111,11 +114,38 @@ async def read_body(request: Request, most: int = MAX_BODY) -> dict | None:
     return body if isinstance(body, dict) else None
 
 
+def later(job: Coroutine) -> None:
+    task = asyncio.create_task(job)
+    _warming.add(task)
+    task.add_done_callback(_warming.discard)
+
+
+def warm_up() -> None:
+    """Opens the model's connections now, so the next answer doesn't wait for them."""
+    global _warmed
+    if not llm_available() or time.monotonic() - _warmed < KEEP_OPEN / 2:
+        return
+    _warmed = time.monotonic()
+    url = f"{os.getenv('OPENROUTER_BASE_URL', OPENROUTER_BASE_URL)}/models"
+    later(warm(url))
+    later(warm_writer(url))
+
+
 @router.get("/status")
-def status():
+async def status():
+    warm_up()
     chat = llm_available()
     return {"chat": chat, "stt": bool(keys.get("deepgram")), "tts": bool(keys.get("sarvam")),
             "models": [model_settings.resolve("voice")["model"]] if chat else []}
+
+
+def remembered(messages: list, model: str) -> list:
+    """Has Claude keep the tools and the instructions for five minutes: they are most of every question, and cost a tenth from then on.
+    Other models do so unasked, or not at all."""
+    first = messages[0] if messages else None
+    if not model.startswith("anthropic/") or not isinstance(first, dict) or first.get("role") != "system" or not isinstance(first.get("content"), str):
+        return messages
+    return [{**first, "content": [{"type": "text", "text": first["content"], "cache_control": {"type": "ephemeral"}}]}, *messages[1:]]
 
 
 @router.post("/chat", dependencies=[Depends(same_site), Depends(not_too_often)])
@@ -127,11 +157,13 @@ async def chat(request: Request):
     body = await read_body(request, MAX_CHAT_BODY)
     if body is None or not isinstance(body.get("messages"), list):
         return fail(400, "Bad request body.")
+    model = model_settings.resolve("voice")["model"]
     asked = body.get("max_tokens")
     tokens = asked if isinstance(asked, int) and asked > 0 else 700
     payload = {
-        **{k: body[k] for k in ("messages", "tools", "tool_choice", "temperature", "provider") if k in body},
-        "model": model_settings.resolve("voice")["model"],
+        **{k: body[k] for k in ("tools", "tool_choice", "temperature", "provider") if k in body},
+        "messages": remembered(body["messages"], model),
+        "model": model,
         "max_tokens": min(tokens, MAX_ANSWER_TOKENS),
         "stream": True,
         "usage": {"include": True},
@@ -178,9 +210,7 @@ async def stt_token():
         return fail(503, "There is no Deepgram key. Add it in Settings.")
     # A conversation is starting: connect to the other services now, so the first reply doesn't wait for it.
     for url in (SARVAM_URL, f"{OPENROUTER_BASE_URL}/models"):
-        task = asyncio.create_task(warm(url))
-        _warming.add(task)
-        task.add_done_callback(_warming.discard)
+        later(warm(url))
     try:
         r = await client().post(DEEPGRAM_GRANT_URL, json={"ttl_seconds": 60}, headers={"Authorization": f"Token {key}"})
     except httpx.HTTPError as e:

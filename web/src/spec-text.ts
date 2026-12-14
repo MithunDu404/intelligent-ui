@@ -24,7 +24,9 @@ export function xsOf(spec: LineChart): string[] {
   return [...when.values()].every((t) => t !== undefined) ? xs.sort((a, b) => when.get(a)! - when.get(b)!) : xs;
 }
 
-export const formatNumber = (n: number) => (n === 0 ? 0 : n).toLocaleString(undefined, n && Math.abs(n) < 1e-5 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 6 });
+const tiny = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
+const usual = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
+export const formatNumber = (n: number) => (n && Math.abs(n) < 1e-5 ? tiny : usual).format(n === 0 ? 0 : n);
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
 /** For printing on a chart: whole up to a million, then "1.14B". */
 export const shortNumber = (n: number) => (Math.abs(n) >= 1e6 ? compact.format(n) : formatNumber(n));
@@ -36,14 +38,19 @@ const MONTH = /^\d{4}-\d{2}$/;
 const TIME = /^(\d{4}|q[1-4]( \d{4})?|(mon|tue|wed|thu|fri|sat|sun)[a-z]*|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?( \d{2,4})?|(day|week|month|year) \d+)$/i;
 
 const SUFFIX = / \(\d+\)$/;
+const dates = new Map<string, Intl.DateTimeFormat>();   // making one takes longer than all else here
+function dateFormat(day: boolean, year: boolean): Intl.DateTimeFormat {
+  const key = `${day}${year}`;
+  if (!dates.has(key)) dates.set(key, new Intl.DateTimeFormat("en-GB", { ...(day && { day: "numeric" }), month: "short", ...(year && { year: "numeric" }), timeZone: "UTC" }));
+  return dates.get(key)!;
+}
 /** Dates as people write them: "1 Jan", with the year only when there is more than one. Anything else is left alone. */
 export function readableLabels(labels: string[]): string[] {
   const parts = labels.map((l) => { const m = SUFFIX.exec(l); return m ? [l.slice(0, m.index), m[0]] as const : [l, ""] as const; });
   const bases = parts.map(([b]) => b);
   const days = bases.length > 0 && bases.every((l) => DAY.test(l));
   if (!days && !(bases.length > 0 && bases.every((l) => MONTH.test(l)))) return labels;
-  const year = new Set(bases.map((l) => l.slice(0, 4))).size > 1 || !days ? ({ year: "numeric" } as const) : {};
-  const format = new Intl.DateTimeFormat("en-GB", { ...(days && { day: "numeric" }), month: "short", ...year, timeZone: "UTC" });
+  const format = dateFormat(days, !days || new Set(bases.map((l) => l.slice(0, 4))).size > 1);
   return parts.map(([b, end], i) => { const d = new Date(b); return Number.isNaN(d.getTime()) ? labels[i] : `${format.format(d)}${end}`; });
 }
 

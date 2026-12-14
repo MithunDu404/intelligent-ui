@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { prerenderToNodeStream } from "react-dom/static";
-import { Visual } from "../src/registry.tsx";
+import { getReady, Visual } from "../src/registry.tsx";
+
+await getReady(["table", "math"]);
 
 async function html(el: React.ReactElement) {
   const { prelude } = await prerenderToNodeStream(el);   // waits for lazy components
   let out = ""; for await (const c of prelude) out += c; return out;
 }
 
-test("registry renders a valid table spec through the lazy component", async () => {
+test("registry renders a valid table spec once its code is here", async () => {
   const out = await html(<Visual streaming={false} spec={{ component: "table", title: "Plans",
     columns: [{ key: "n", label: "Name" }], rows: [["Pro"]] }} />);
   assert.match(out, /<caption class="sr-only">Plans<\/caption>/);

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { LONG_PASTE, sizeOf, type Attached } from "./attach.ts";
 import { appendSpoken, type VoicePhase } from "voice-agent";
 import { VoiceNotice, useDictation, useServerAbilities, type UseVoiceAgent } from "voice-agent/react";
+import type { Draft } from "./draft.ts";
 import { langOf } from "./entries.ts";
 import { Icon } from "./icons.tsx";
 import { MAX_TEXT } from "./text-client.ts";
@@ -19,11 +20,13 @@ const PHASE_TEXT: Record<VoicePhase, string> = {
 };
 
 /** The text box, dictation and the live conversation, in one place. */
-export function Composer({ agent, text, onText, onSend, onStop, onSettings, working, input, start, note, last, hint, file, onFiles, onPaste, onDropFile }: {
-  agent: UseVoiceAgent; text: string; onText: (t: string) => void; onSend: (text: string) => void; onStop: () => void; onSettings: () => void;
+export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, working, input, start, note, last, hint, file, onFiles, onPaste, onDropFile }: {
+  agent: UseVoiceAgent; draft: Draft; onTyped: () => void; onSend: (text: string) => void; onStop: () => void; onSettings: () => void;
   working: boolean; input: RefObject<HTMLTextAreaElement | null>; start: boolean; note: string; last?: string; hint: string;
   file: Attached | null; onFiles: (files: FileList) => void; onPaste: (text: string) => void; onDropFile: () => void;
 }) {
+  const text = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+  const onText = (t: string) => { draft.set(t); onTyped(); };
   const { phase, on, heard, muted } = agent;
   const server = useServerAbilities();
   const chooser = useRef<HTMLInputElement>(null);
@@ -33,7 +36,7 @@ export function Composer({ agent, text, onText, onSend, onStop, onSettings, work
   const dictating = dictation.state !== "off";
 
   useEffect(() => {
-    const el = input.current; if (!el) return;
+    const el = input.current; if (!el || CSS.supports("field-sizing", "content")) return;
     const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
     fit();
     window.addEventListener("resize", fit);

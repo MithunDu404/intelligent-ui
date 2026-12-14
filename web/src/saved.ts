@@ -33,18 +33,20 @@ export function renumber(talks: Talk[]): Saved {
   return out;
 }
 
-/** What is in storage now, as far as this tab knows, and what this tab would write for it. */
-export interface Store { seen: Map<number, string>; written: Map<number, string> }
+/** What is in storage now, as far as this tab knows, what this tab wrote there, and the very objects it wrote that from. */
+export interface Store { seen: Map<number, string>; written: Map<number, string>; made?: Map<number, Talk> }
 
-function pack(entries: Entry[], items: Item[], owner: (item: Item) => Entry | undefined): Map<number, string> {
+function byTalk(entries: Entry[], items: Item[], owner: (item: Item) => Entry | undefined): Map<number, Talk> {
   const talks = new Map<number, Talk>();
-  for (const { gone: _, ...e } of entries) {
+  for (const e of entries) {
     if (!talks.has(e.talk)) talks.set(e.talk, { entries: [], items: [] });
     talks.get(e.talk)!.entries.push(e);
   }
   for (const it of items) { const e = owner(it); if (e) talks.get(e.talk)?.items.push(it); }
-  return new Map([...talks].map(([talk, t]) => [talk, JSON.stringify(t)]));
+  return talks;
 }
+const pack = ({ entries, items }: Talk) => JSON.stringify({ entries: entries.map(({ gone: _, ...e }) => e), items });
+const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Reads every conversation. One that can't be read is left where it is and counted in `damaged`. */
 export function loadTalks(): Saved & Store & { damaged: number } {
@@ -60,21 +62,26 @@ export function loadTalks(): Saved & Store & { damaged: number } {
     seen.set(t.entries[0].talk, raw);
   }
   const saved = renumber(talks);
-  return { ...saved, damaged, seen, written: pack(saved.entries, saved.items, (it) => ownerOf(it, saved.entries)) };
+  return { ...saved, damaged, seen, written: new Map(seen), made: byTalk(saved.entries, saved.items, (it) => ownerOf(it, saved.entries)) };
 }
 
 /** Writes the conversations that changed and drops the ones that are gone. One that another tab changed meanwhile is left
  *  alone and this tab's copy gets a new place: the result says from where to where. */
-export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entry | undefined, { seen, written }: Store): Map<number, number> {
-  const talks = pack(entries, items, owner);
+export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entry | undefined, store: Store): Map<number, number> {
+  const { seen, written } = store;
+  const made = store.made ??= new Map();
+  const talks = byTalk(entries, items, owner);
   const changedElsewhere = (talk: number) => { const now = localStorage.getItem(PREFIX + talk); return now !== null && now !== seen.get(talk); };
   for (const talk of [...written.keys()]) if (!talks.has(talk)) {
     if (!changedElsewhere(talk)) localStorage.removeItem(PREFIX + talk);
-    written.delete(talk); seen.delete(talk);
+    written.delete(talk); seen.delete(talk); made.delete(talk);
   }
   const moved = new Map<number, number>();
-  for (const [talk, json] of talks) {
-    if (written.get(talk) === json) continue;
+  for (const [talk, t] of talks) {
+    const was = made.get(talk);
+    if (was && same(was.entries, t.entries) && same(was.items, t.items)) continue;   // most chats, so a save costs what changed
+    const json = pack(t);
+    if (written.get(talk) === json) { made.set(talk, t); continue; }
     let to = talk;
     let text = json;
     if (changedElsewhere(talk)) {
@@ -83,7 +90,7 @@ export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entr
       text = JSON.stringify({ ...t, entries: t.entries.map((e) => ({ ...e, talk: to })) });
     }
     localStorage.setItem(PREFIX + to, text);
-    if (to !== talk) { moved.set(talk, to); written.delete(talk); seen.delete(talk); }
+    if (to !== talk) { moved.set(talk, to); written.delete(talk); seen.delete(talk); made.delete(talk); } else made.set(talk, t);
     written.set(to, text); seen.set(to, text);
   }
   return moved;

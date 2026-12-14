@@ -1,11 +1,6 @@
-import Ajv from "ajv";
-import schema from "./visual_spec.schema.json" with { type: "json" };
+import { misfitOf } from "./fits.ts";
 import { uniqueNames } from "./spec-text.ts";
 import type { Code, LineChart, VisualSpec } from "./visual-spec.gen.ts";
-
-// Made from the server's models, which check a new visual first (server/schemas/check.py). Here it also guards what comes out of saved chats.
-const ajv = new Ajv.default({ allErrors: true, strict: false });
-const check = ajv.compile<VisualSpec>(schema);
 
 const apart = new WeakMap<LineChart, LineChart>();
 /** A line with two values for one date gets "Mar (1)" and "Mar (2)", so that neither is lost. */
@@ -27,9 +22,13 @@ function inLines(spec: Code): Code {
   return split.get(spec)!;
 }
 
-export function validateSpec(spec: unknown): { ok: true; spec: VisualSpec } | { ok: false; errors: string[] } {
-  if (check(spec)) return { ok: true, spec: spec.component === "line_chart" ? toldApart(spec) : spec.component === "code" ? inLines(spec) : spec };
-  return { ok: false, errors: (check.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message}`) };
+type Checked = { ok: true; spec: VisualSpec } | { ok: false; errors: string[] };
+/** Holds a visual against the server's models, which check a new one first (server/schemas/check.py). Here it also guards what comes out of saved chats. */
+export function validateSpec(given: unknown): Checked {
+  const why = misfitOf(given);
+  if (why) return { ok: false, errors: [why] };
+  const spec = given as VisualSpec;
+  return { ok: true, spec: spec.component === "line_chart" ? toldApart(spec) : spec.component === "code" ? inLines(spec) : spec };
 }
 
 /** The lists of the visuals that take long to write, in the order they are written. */

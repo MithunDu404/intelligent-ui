@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { langOf, nameOf, type Entry, type Item } from "./entries.ts";
 import { Icon, Kind } from "./icons.tsx";
 import { searcher } from "./search.ts";
@@ -28,30 +28,61 @@ export function dayOf(time: number, now = new Date()): string {
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : "Earlier";
 }
 
+interface Doings { onOpen: (talk: number, order?: number) => void; onRename: (talk: number, name: string) => void; onDelete: (talk: number) => void }
+
+/** One chat. `hit` is the question a search found in it, and `where` the channel it is in. */
+const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, order, where, onOpen, onRename, onDelete }: Doings & {
+  talk: number; name: string; kind?: string; here: boolean; answering: boolean; hit?: string; order?: number; where?: string;
+}) {
+  const [naming, setNaming] = useState(false);
+  function named(box: HTMLInputElement) {
+    if (box.value !== box.defaultValue) onRename(talk, box.value);
+    setNaming(false);
+  }
+  return (
+    <li data-stay={`chat-${talk}`}>
+      {naming ? (
+        <form className="chat-rename" onSubmit={(e) => { e.preventDefault(); named(e.currentTarget.elements[0] as HTMLInputElement); }}>
+          <input aria-label="Name of this chat" autoFocus defaultValue={name.slice(0, NAME_CHARS)} maxLength={NAME_CHARS} autoComplete="off" onFocus={(e) => e.target.select()}
+            onBlur={(e) => named(e.target)}
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.currentTarget.value = e.currentTarget.defaultValue; setNaming(false); } }} />
+        </form>
+      ) : <>
+      <button type="button" className="chat-pick" aria-current={here ? "page" : undefined} title={name.slice(0, 200)} onClick={() => onOpen(talk, order)}>
+        <Kind of={kind} />
+        <span className="chat-name" lang={langOf(name)}>{name}</span>
+        {hit && <span className="chat-more" lang={langOf(hit)}>{hit}</span>}
+        {where && <span className="chat-more">In {where}</span>}
+        {answering && <span className="chat-more">Answering</span>}
+      </button>
+      <span className="chat-acts">
+        <button type="button" className="icon-btn" aria-label={`Rename: ${name.slice(0, 60)}`} title="Rename" onClick={() => setNaming(true)}><Icon name="pen" size={15} /></button>
+        <button type="button" className="icon-btn" aria-label={`Delete: ${name.slice(0, 60)}`} title="Delete" onClick={() => onDelete(talk)}><Icon name="close" size={16} /></button>
+      </span></>}
+    </li>
+  );
+});
+
 /** The sidebar: every chat kept in this browser, and the ways into the app. */
-export function Chats({ entries, items, owner, open, answering, channels, channel, channelOf, onChannel, onNew, onOpen, onRename, onDelete, onClear, onSettings, onConnectors, onMemory, onHide, hideLabel, children }: {
+export const Chats = memo(function Chats({ entries, items, owner, open, answering, channels, channel, channelOf, onChannel, onNew, onOpen, onRename, onDelete, onClear, onSettings, onConnectors, onMemory, onHide, hideLabel, children }: Doings & {
   entries: Entry[]; items: Item[]; owner: (item: Item) => Entry | undefined;
   /** The chat on the page, and the one being answered. */
   open: number; answering: number;
   /** Main ("") and one for each connected app, the one on the page, and the one an entry is in. */
   channels: Channel[]; channel: string; channelOf: (e: Entry) => string; onChannel: (id: string) => void;
-  onNew: () => void; onOpen: (talk: number, order?: number) => void; onRename: (talk: number, name: string) => void; onDelete: (talk: number) => void; onClear: () => void; onSettings: () => void; onConnectors: () => void; onMemory: () => void;
+  onNew: () => void; onClear: () => void; onSettings: () => void; onConnectors: () => void; onMemory: () => void;
   onHide: () => void; hideLabel: string; children?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [sure, setSure] = useState(false);
-  const [naming, setNaming] = useState<number | null>(null);   // the chat whose name is being typed
-  const all = chatsOf(entries);
+  const all = useMemo(() => chatsOf(entries), [entries]);
   const matches = query.trim() ? searcher(query, items, owner) : null;
   const found = matches ? all.map((c) => ({ ...c, hit: c.entries.filter(matches).at(-1) })).filter((c) => c.hit) : all.filter((c) => channelOf(c.entries[0]) === channel).map((c) => ({ ...c, hit: undefined }));
-  const days = [...new Set(found.map((c) => dayOf(c.used)))];
+  const today = new Date();
+  const daysUsed = found.map((c) => dayOf(c.used, today));
   const drew = new Map<number, string>();   // what each chat drew last
   for (const it of items) { const home = owner(it); if (home && !it.removed && it.component) drew.set(home.talk, it.component); }
 
-  function named(talk: number, box: HTMLInputElement) {
-    if (box.value !== box.defaultValue) onRename(talk, box.value);
-    setNaming(null);
-  }
   return (
     <div className="chats">
       <div className="chats-head">
@@ -74,31 +105,14 @@ export function Chats({ entries, items, owner, open, answering, channels, channe
       )}
       <nav className="chats-list" aria-label="Your chats">
         <p className="sr-only" role="status">{matches && `${found.length} chat${found.length === 1 ? "" : "s"} found`}</p>
-        {days.map((day) => (
+        {[...new Set(daysUsed)].map((day) => (
           <section key={day}>
             {!matches && <h2>{day}</h2>}
             <ul>
-              {found.filter((c) => dayOf(c.used) === day).map(({ talk, entries: [first], hit }) => (
-                <li key={talk} data-stay={`chat-${talk}`}>
-                  {naming === talk ? (
-                    <form className="chat-rename" onSubmit={(e) => { e.preventDefault(); named(talk, e.currentTarget.elements[0] as HTMLInputElement); }}>
-                      <input aria-label="Name of this chat" autoFocus defaultValue={nameOf(first).slice(0, NAME_CHARS)} maxLength={NAME_CHARS} autoComplete="off" onFocus={(e) => e.target.select()}
-                        onBlur={(e) => named(talk, e.target)}
-                        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.currentTarget.value = e.currentTarget.defaultValue; setNaming(null); } }} />
-                    </form>
-                  ) : <>
-                  <button type="button" className="chat-pick" aria-current={talk === open ? "page" : undefined} title={nameOf(first).slice(0, 200)} onClick={() => onOpen(talk, hit?.order)}>
-                    <Kind of={drew.get(talk)} />
-                    <span className="chat-name" lang={langOf(nameOf(first))}>{nameOf(first)}</span>
-                    {hit && hit !== first && <span className="chat-more" lang={langOf(hit.question)}>{hit.question}</span>}
-                    {matches && channels.length > 1 && <span className="chat-more">In {channels.find((c) => c.id === channelOf(first))!.name}</span>}
-                    {talk === answering && <span className="chat-more">Answering</span>}
-                  </button>
-                  <span className="chat-acts">
-                    <button type="button" className="icon-btn" aria-label={`Rename: ${nameOf(first).slice(0, 60)}`} title="Rename" onClick={() => setNaming(talk)}><Icon name="pen" size={15} /></button>
-                    <button type="button" className="icon-btn" aria-label={`Delete: ${nameOf(first).slice(0, 60)}`} title="Delete" onClick={() => onDelete(talk)}><Icon name="close" size={16} /></button>
-                  </span></>}
-                </li>
+              {found.filter((_, i) => daysUsed[i] === day).map(({ talk, entries: [first], hit }) => (
+                <ChatRow key={talk} talk={talk} name={nameOf(first)} kind={drew.get(talk)} here={talk === open} answering={talk === answering}
+                  hit={hit && hit !== first ? hit.question : undefined} order={hit?.order} where={matches && channels.length > 1 ? channels.find((c) => c.id === channelOf(first))!.name : undefined}
+                  onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
               ))}
             </ul>
           </section>
@@ -116,4 +130,4 @@ export function Chats({ entries, items, owner, open, answering, channels, channe
       </div>
     </div>
   );
-}
+});

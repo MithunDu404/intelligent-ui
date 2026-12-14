@@ -52,3 +52,15 @@ test("schema rejects extra keys and wrong types", () => {
   assert.equal(r.ok, false);
   if (!r.ok) console.log(r.errors);
 });
+
+test("a patch leaves what it doesn't touch as the same object", async () => {
+  const s = new VisualStore(() => {});
+  await s.receive({ type: "ui.render", visual_id: "v", seq: 1, spec: { component: "bar_chart", bars: [{ label: "a", value: 1 }, { label: "b" }], "x/y": {} } });
+  const before = s.get("v")!.spec as any;
+  await s.receive({ type: "ui.patch", visual_id: "v", seq: 2, ops: [{ op: "add", path: "/bars/1/value", value: 2 }, { op: "add", path: "/bars/2", value: { label: "c" } }, { op: "replace", path: "/x~1y", value: 1 }] });
+  const after = s.get("v")!.spec as any;
+  assert.deepEqual(after, { component: "bar_chart", bars: [{ label: "a", value: 1 }, { label: "b", value: 2 }, { label: "c" }], "x/y": 1 });
+  assert.ok(after.bars[0] === before.bars[0] && before.bars.length === 2 && !("value" in before.bars[1]));
+  await s.receive({ type: "ui.patch", visual_id: "v", seq: 3, ops: [{ op: "add", path: "/bars/9", value: {} }] });
+  assert.ok(s.get("v")!.stale);
+});

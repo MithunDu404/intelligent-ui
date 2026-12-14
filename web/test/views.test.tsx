@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { prerenderToNodeStream } from "react-dom/static";
-import { Visual } from "../src/registry.tsx";
+import { getReady, Visual } from "../src/registry.tsx";
 import { VisualCard } from "../src/VisualCard.tsx";
 import { toLineOption } from "../src/components/line-chart-option.ts";
+
+await getReady(["table", "math"]);
 
 async function html(el: React.ReactElement) {
   const { prelude } = await prerenderToNodeStream(el);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from "react-dom";
 import { probeServer, routes } from "voice-agent";
 import { useVoiceAgent, type UseVoiceAgent } from "voice-agent/react";
-import { AGENT_MAX_CHARS, askUserTool, changeVisualTool, screenContext, showVisualTool, systemFor, type DrawRequest, type OnScreen, type Picked } from "./agent.ts";
+import { AGENT_MAX_CHARS, SPEC_CHARS, askUserTool, changeVisualTool, screenContext, showVisualTool, systemFor, type DrawRequest, type Made, type OnScreen, type Picked } from "./agent.ts";
 import { attach, readFile, type Attached } from "./attach.ts";
 import { Before } from "./Before.tsx";
 import { channelTools, Desk, now as timeNow, aboutChannels, type Ask, type Handed } from "./channels.ts";
@@ -10,7 +10,8 @@ import { Chats } from "./Chats.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
-import { Connectors } from "./Connectors.tsx";
+import { Draft } from "./draft.ts";
+import { late } from "./late.tsx";
 import { aboutApp, appTools, checkConnector, getConnectors, type ConnectorList } from "./connectors.ts";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
 import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
@@ -18,14 +19,14 @@ import { fetchHealth, type Health } from "./health.ts";
 import { Icon, Kind } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
 import { getMemory, memoryTools, rememberedIn, type Memory } from "./memory.ts";
-import { MemoryDialog } from "./MemoryDialog.tsx";
 import { glide, leave, notice, travel, type Places } from "./motion.ts";
 import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
-import { SettingsDialog } from "./SettingsDialog.tsx";
+import { newId, Sketches } from "./sketches.ts";
 import { Shortcuts } from "./Shortcuts.tsx";
 import { copyText, type AnySpec } from "./spec-text.ts";
+import type { VisualState } from "./store.ts";
 import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client.ts";
 import { Toast } from "./Toast.tsx";
 import { ThemeContext, useThemePref } from "./theme.ts";
@@ -34,9 +35,13 @@ import { onPlaying } from "./playing.ts";
 import { TurnView, type Beside, type Doing } from "./Turn.tsx";
 import { useDialog } from "./use-dialog.ts";
 import { useScroll, visualsInView } from "./use-scroll.ts";
-import { useNarrow, useSettled } from "./use-settled.ts";
+import { alikeIn, useNarrow, useSame, useSettled } from "./use-settled.ts";
 import { validateSpec } from "./validate.ts";
 import { ReplyNet } from "./WholePage.tsx";
+
+const Connectors = late(async () => (await import("./Connectors.tsx")).Connectors);
+const MemoryDialog = late(async () => (await import("./MemoryDialog.tsx")).MemoryDialog);
+const SettingsDialog = late(async () => (await import("./SettingsDialog.tsx")).SettingsDialog);
 
 /** One for each way of answering. Without the AI, only the ones with a `kind` work. */
 const EXAMPLES: { text: string; kind: KindHint }[] = [
@@ -49,6 +54,7 @@ const EXAMPLES: { text: string; kind: KindHint }[] = [
 const SHORT_QUESTION = 200;
 const HISTORY_TURNS = 30;
 const TOOL_ROUNDS = 8;   // look up, act, and draw, in more than one app
+const TOOL_TOKENS = 4000;   // a table of about a hundred rows
 const DRAFT = "iui-draft";
 const DRAFT_FILE = "iui-draft-file";
 const PLACE = "iui-place";
@@ -59,6 +65,12 @@ const SHOW_HANDED = 5;
 const HANDED_CHARS = 200;
 const LOOK_AGAIN_MS = 5000;   // for a server that is not running
 const BEFORE = "before";
+const SAVE_MS = 250;     // after the last change
+const NONE: never[] = [];
+const QUIET_MS = 1500;
+const WARM_MS = 150_000;   // half of KEEP_OPEN in server/app/spec_writer.py
+const sameChats = alikeIn<Entry>("order", "talk", "name", "question", "at", "channel", "pending");
+const sameVisuals = alikeIn<Item>("id", "component", "removed", "order", "touched", "at", "streaming", "failed");
 const POINTED = "iui-pointed";
 const PART_NAME: Record<string, string> = { bar_chart: "bar", line_chart: "point", table: "row", diagram: "box", map: "pin", code: "line" };
 
@@ -99,7 +111,7 @@ export function App() {
   const [health, setHealth] = useState<Health | null | undefined>(undefined);
   const [online, setOnline] = useState(navigator.onLine);
   const [saved] = useState(readSaved);
-  const [text, setText] = useState(saved.draft);
+  const [draft] = useState(() => new Draft(saved.draft));
   const [file, setFile] = useState(saved.file);            // goes along with the next question
   const [replacing, setReplacing] = useState<number | null>(null);   // the message being edited
   const [items, showItems] = useState<Item[]>(saved.items); // oldest first
@@ -137,7 +149,7 @@ export function App() {
   const drawing = useRef(new Map<AbortController, string>());   // visuals being written, with their id once picked
   const agentNow = useRef<UseVoiceAgent>(null);
   const itemsNow = useRef(items);
-  const onScreen = useRef<(OnScreen & { talk: number })[]>([]);
+  const onScreen = useRef<() => (OnScreen & { talk: number })[]>(() => []);
   const about = useRef<{ inView: string[]; picked: PickedParts | null; file?: Attached } | null>(null);   // how things were when a question was typed
   const lastPicked = useRef<PickedParts | null>(null);
   const asked = useRef<PickedParts | null>(null);          // what the last typed question was about, to ask it again
@@ -152,6 +164,10 @@ export function App() {
   const [looking, setLooking] = useState(false);
   const refreshHealth = useCallback(() => { setLooking(true); void fetchHealth().then((h) => { setHealth(h); setLooking(false); }); }, []);
   useEffect(refreshHealth, [refreshHealth]);
+  useEffect(() => {   // typing after a pause: the server opens its connections again before the question comes
+    let last = Date.now();
+    return draft.subscribe(() => { if (Date.now() - last > WARM_MS) { last = Date.now(); refreshHealth(); } });
+  }, [draft, refreshHealth]);
   useEffect(() => {
     if (health !== null) return;
     const t = setInterval(() => void fetchHealth().then((h) => h && setHealth(h)), LOOK_AGAIN_MS);
@@ -162,10 +178,17 @@ export function App() {
     try {
       const now = await getConnectors();
       setApps(now); wrong("apps");
-      if (ask) for (const c of now.connectors) if (c.on) setApps(await checkConnector(c.id));
+      const on = ask ? now.connectors.filter((c) => c.on) : [];
+      if (!on.length) return;
+      await Promise.all(on.map((c) => checkConnector(c.id)));
+      setApps(await getConnectors());
     } catch (e) { wrong("apps", `Your connectors couldn't be loaded (${(e as Error).message}).`); }
   }, [wrong]);
   const refreshMemory = useCallback(() => { getMemory().then((m) => { setMemory(m); wrong("memory"); }).catch((e) => wrong("memory", `What is remembered couldn't be loaded (${(e as Error).message}).`)); }, [wrong]);
+  useEffect(() => {   // what is likely to be wanted next comes while the page is quiet
+    const t = setTimeout(() => { void getReady(); for (const dialog of [SettingsDialog, Connectors, MemoryDialog]) void dialog.get(); }, QUIET_MS);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => { if (health) { void refreshApps(true); refreshMemory(); } }, [!!health]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setOnline(navigator.onLine);
@@ -202,7 +225,7 @@ export function App() {
     const ctrl = new AbortController();
     const after = writtenNow();
     drawing.current.set(ctrl, again?.id ?? "");
-    if (again) patch(again.id, { streaming: true, spec: undefined, stale: false, failed: undefined });
+    if (again) patch(again.id, { req, streaming: true, spec: undefined, stale: false, failed: undefined });
     let settle!: { resolve: (p: Picked | null) => void; reject: (e: Error) => void };
     const type = new Promise<Picked | null>((resolve, reject) => { settle = { resolve, reject }; });
     const failure = (async () => {
@@ -225,32 +248,52 @@ export function App() {
     return { picked: type, failure };
   }
 
+  const [sketches] = useState(() => new Sketches({ add: (item) => setItems((prev) => [...prev, item]), show: patch, order: () => askedNow(), written: writtenNow }));
+  /** Shows what the agent wrote, or gives it to the visual writer when that isn't a whole visual. */
+  function place(req: DrawRequest, order: number, { call, spec }: Made): Promise<Picked | null> {
+    const id = sketches.take(call);
+    const sketch = itemsNow.current.find((it) => it.id === id);
+    if (sketch?.removed) return Promise.resolve({ id: sketch.id, component: sketch.component! });
+    if (!spec) return start(req, order, sketch && { ...sketch, req }).picked;
+    const whole: Item = { id: newId(), order, ...sketch, req, component: spec.component, spec, streaming: false, stale: false, after: writtenNow() };
+    setItems((prev) => (sketch ? prev.map((it) => (it.id === sketch.id ? whole : it)) : [...prev, whole]));
+    return Promise.resolve({ id: whole.id, component: spec.component });
+  }
+
   /** Runs one request to the visual writer. Resolves with what went wrong, or "". */
   async function write(req: DrawRequest, ctrl: AbortController, onType: (component: string, id: string) => void,
     onSpec: (spec: unknown, stale: boolean) => void, onNone: () => void, noneIsWrong: boolean): Promise<string> {
     let ended = false;
     let why = "";
+    let newest: VisualState | undefined;
+    let frame = 0;
+    const draw = () => { cancelAnimationFrame(frame); frame = 0; if (newest) onSpec(newest.spec, newest.stale); newest = undefined; };
     try {
       await visualizeText(req.text, req.kind, (m: Meta) => {
         if (m.type === "picked") onType(m.component, m.visual_id);
         if (m.type === "none") { onNone(); if (noneIsWrong) why = "no visual fits this"; }
         if (m.type === "error") why = plain(m.message);
         if (m.type === "done" || m.type === "none" || m.type === "error") ended = true;
-      }, (store) => store.subscribe((_, v) => { if (v) onSpec(v.spec, v.stale); }), fetch, ctrl.signal, req.data);
+      }, (store) => store.subscribe((_, v) => { newest = v; frame ||= requestAnimationFrame(draw); }), fetch, ctrl.signal, req.data);
       if (!ended) why = "the connection closed early";
     } catch (e) {
       why = ctrl.signal.aborted ? "Stopped" : `the connection failed (${plain((e as Error).message)})`;
     }
+    draw();
     drawing.current.delete(ctrl);
     return why;
   }
 
   /** Draws a new version of a visual. The one on the page stays until the new one is whole. */
-  function redrawAs(req: DrawRequest, order: number, id: string) {
+  function redrawAs(req: DrawRequest, order: number, id: string, { spec: ready }: Made) {
     const item = itemsNow.current.find((it) => it.id === id && !it.removed);
     if (!item) throw new Error(`There is no visual ${id}. The ids are in page_context.`);
     if (item.streaming || item.changing !== undefined) throw new Error("That visual is still being drawn. Tell the user to wait for it.");
     if (editing.current === id) throw new Error("The user is editing its data right now. Tell them to save or cancel that first.");
+    if (ready && JSON.stringify(item.spec).length < SPEC_CHARS) {   // the agent only saw the start of a longer one
+      patch(id, (it) => withVersion(it, { component: ready.component, spec: ready, stale: false, req, what: "Redrawn", by: order }));
+      return Promise.resolve({ id, component: ready.component });
+    }
     const ctrl = new AbortController();
     drawing.current.set(ctrl, id);
     patch(id, { changing: order });
@@ -321,20 +364,22 @@ export function App() {
   const app = connectors.find((c) => c.id === talkIn.current);
   const own = useMemo(() => (app ? appTools([app], (d) => { details.current = d; }, () => void refreshApps()) : []), [app, refreshApps]);
   const agent = useVoiceAgent({
-    system: () => systemFor(before.current, app ? `You are in the ${app.name} channel. For another app, the user asks in Main or in its own channel. For a visual of this app's figures, copy them exactly into data and set origin to apps.\n${app.on ? aboutApp(app) : `The user switched ${app.name} off under Connectors, so you can't use it.`}` : aboutChannels(connectors),
+    system: () => systemFor(before.current, app ? `You are in the ${app.name} channel. For another app, the user asks in Main or in its own channel. For a visual of this app's figures, copy them exactly and set origin to apps.\n${app.on ? aboutApp(app) : `The user switched ${app.name} off under Connectors, so you can't use it.`}` : aboutChannels(connectors),
       rememberedIn(talkIn.current, memory?.notes ?? [])),
     maxHistory: HISTORY_TURNS,
     maxToolRounds: TOOL_ROUNDS,
+    maxTokens: { tools: TOOL_TOKENS },
+    onToolDraft: (draft) => sketches.hear(draft),
     context: () => {
       const inView = about.current?.inView ?? visualsInView();
       const parts = about.current ? about.current.picked : lastPicked.current;
-      const shown = onScreen.current.filter((it) => it.talk === talk.current || it.id === beside?.with);
+      const shown = onScreen.current().filter((it) => it.talk === talk.current || it.id === beside?.with);
       const lately = app ? handed.filter((h) => h.channel === app.id).slice(-SHOW_HANDED).map((h) => `- ${h.task.slice(0, HANDED_CHARS)} → ${h.result.slice(0, HANDED_CHARS)}`) : [];
       const told = [`It is now ${timeNow()}.`, ...news.current.splice(0), ...(lately.length ? ["Done here for Main lately:", ...lately] : [])].join("\n");
       return `${told}\n` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
     },
     tools: [
-      showVisualTool((req, replaces) => (replaces ? redrawAs(req, askedNow(), replaces) : start(req, askedNow()).picked)),
+      showVisualTool((req, replaces, made) => (replaces ? redrawAs(req, askedNow(), replaces, made) : place(req, askedNow(), made))),
       changeVisualTool((id, kind, names, title) => changeItem(id, kind, names, title, askedNow())),
       askUserTool((choices) => { const order = askedNow(); setExtras((prev) => ({ ...prev, [order]: { ...prev[order], choices } })); }, () => agentNow.current!.on),
       ...(app ? own : channelTools(connectors, desk, askedNow, () => fileAt(Infinity))),
@@ -342,25 +387,41 @@ export function App() {
     ],
   });
   agentNow.current = agent;
+  useEffect(() => {
+    if (agent.busy) return;
+    for (const id of sketches.left()) {   // the agent was stopped, or gave up, before the call was whole
+      if (itemsNow.current.find((it) => it.id === id)?.spec) patch(id, { streaming: false, failed: "Stopped" });
+      else setItems((prev) => prev.filter((it) => it.id !== id));
+    }
+  }, [agent.busy, sketches, patch, setItems]);
 
   if (!agent.turns.length && !direct.length) talk.current = opened.current;
   else talk.current ||= Date.now();
-  const current = [...entriesFrom(agent.turns, talk.current, talkIn.current), ...direct.map((e) => ({ ...e, talk: talk.current }))].sort((a, b) => a.order - b.order);
-  const entries: Entry[] = [...past, ...current].map((e) => ({ ...e, ...extras[e.order], ...((gone.has(e.order) || swap?.hide.includes(e.order)) && { gone: true }) }));
+  const [talkNow, talkInNow] = [talk.current, talkIn.current];
+  const merged = useCallback((e: Entry): Entry => {   // an entry nothing was added to stays the same object
+    const hidden = gone.has(e.order) || !!swap?.hide.includes(e.order);
+    return extras[e.order] || hidden ? { ...e, ...extras[e.order], ...(hidden && { gone: true }) } : e;
+  }, [extras, gone, swap]);
+  const settled = useMemo(() => past.map(merged), [past, merged]);
+  const pastOrders = useMemo(() => new Set(past.map((e) => e.order)), [past]);
+  const entries = useMemo(() => {
+    const current = [...entriesFrom(agent.turns, talkNow, talkInNow), ...direct.map((e) => ({ ...e, talk: talkNow }))].sort((a, b) => a.order - b.order);
+    return [...settled, ...current.map(merged)];
+  }, [settled, agent.turns, direct, talkNow, talkInNow, merged]);
   entriesNow.current = entries;
-  const alive = entries.filter((e) => !e.gone);
+  const alive = useMemo(() => entries.filter((e) => !e.gone), [entries]);
   const now = talk.current ? alive.filter((e) => e.talk === talk.current) : [];
   const newest = now.at(-1);
   const open = view ?? talk.current;                       // the chat on the page
   const shown = open ? alive.filter((e) => e.talk === open) : [];
   const channel = shown.length ? channelOf(shown[0]) : known(chosen);   // the one on the page
   const working = agent.busy || waits.busy || direct.some((e) => e.pending) || items.some((it) => it.streaming || it.changing !== undefined);
-  before.current = now.filter((e) => past.some((p) => p.order === e.order));
+  before.current = now.filter((e) => pastOrders.has(e.order));
 
-  const places = new Map(items.map((it) => [it.id, placesOf(it, entries)]));
-  const homeOf = (it: Item) => places.get(it.id)!.home;
-  const standing = items.filter((it) => !it.removed && homeOf(it));
-  onScreen.current = standing.map((it) => ({ ...it, prompt: it.req.text, talk: homeOf(it)!.talk })).reverse();
+  const places = useMemo(() => new Map(items.map((it) => [it.id, placesOf(it, entries)])), [items, entries]);
+  const homeOf = (it: Item) => places.get(it.id)?.home;
+  const standing = useMemo(() => items.filter((it) => !it.removed && places.get(it.id)!.home), [items, places]);
+  onScreen.current = () => standing.map((it) => ({ ...it, prompt: it.req.text, talk: homeOf(it)!.talk })).reverse();
   lastPicked.current = view === null ? picked : null;      // what is picked in another chat is not for this one
   const pickedItem = picked && items.find((it) => it.id === picked.item && !it.removed && !it.streaming);
   const pickedSpec = pickedItem && (pickedItem.spec as AnySpec | undefined);
@@ -420,7 +481,7 @@ export function App() {
   const still = (it: Item): Item => (it.streaming ? { ...it, streaming: false, failed: "Stopped" } : it.changing !== undefined ? { ...it, changing: undefined } : it);
   // Chats are written when nothing is moving, one at a time.
   function save(closing = false) {
-    const kept = entries.filter((e) => !gone.has(e.order)).map(({ gone: _, ...e }) => e);   // replaced messages too, until the new one has its answer
+    const kept = entries.filter((e) => !gone.has(e.order));   // replaced messages too, until the new one has its answer
     try {
       const moved = saveTalks({
         entries: closing ? kept.map((e) => (e.pending ? { ...e, pending: false, stopped: true } : e)) : kept,
@@ -432,7 +493,7 @@ export function App() {
         sessionStorage.setItem(PLACE, JSON.stringify(place));
       } else sessionStorage.removeItem(PLACE);
       if (moved.size) {
-        setPast((prev) => prev.map((e) => ({ ...e, talk: moved.get(e.talk) ?? e.talk })));
+        setPast((prev) => prev.map((e) => (moved.has(e.talk) ? { ...e, talk: moved.get(e.talk)! } : e)));
         opened.current = moved.get(opened.current) ?? opened.current;
         talk.current = moved.get(talk.current) ?? talk.current;
         setView((v) => (v === null ? v : moved.get(v) ?? v));
@@ -444,21 +505,34 @@ export function App() {
         : `New answers aren't being kept: ${(e as Error).message}`);
     }
   }
-  useEffect(() => { if (!working) save(); }, [working, agent.turns, direct, past, items, gone, extras, open]);   // eslint-disable-line react-hooks/exhaustive-deps
   const saveNow = useRef(save);
   saveNow.current = save;
+  useEffect(() => {
+    if (working) return;
+    const t = setTimeout(() => saveNow.current(), SAVE_MS);
+    return () => clearTimeout(t);
+  }, [working, agent.turns, direct, past, items, gone, extras, open]);
   useEffect(() => {
     const on = () => saveNow.current(true);
     window.addEventListener("pagehide", on);
     return () => window.removeEventListener("pagehide", on);
   }, []);
   useEffect(() => {
-    try {
-      if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT);
-      if (file) sessionStorage.setItem(DRAFT_FILE, JSON.stringify(file)); else sessionStorage.removeItem(DRAFT_FILE);
-      wrong("draft");
-    } catch (e) { wrong("draft", `Your unsent question isn't being kept: ${(e as Error).message}`); }
-  }, [text, file, wrong]);
+    let t = 0;
+    const keep = () => {
+      clearTimeout(t);
+      const text = draft.get();
+      try {
+        if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT);
+        if (file) sessionStorage.setItem(DRAFT_FILE, JSON.stringify(file)); else sessionStorage.removeItem(DRAFT_FILE);
+        wrong("draft");
+      } catch (e) { wrong("draft", `Your unsent question isn't being kept: ${(e as Error).message}`); }
+    };
+    keep();
+    const off = draft.subscribe(() => { clearTimeout(t); t = window.setTimeout(keep, SAVE_MS); });
+    window.addEventListener("pagehide", keep);
+    return () => { clearTimeout(t); off(); window.removeEventListener("pagehide", keep); };
+  }, [draft, file, wrong]);
 
   /** Text to visual with no agent in between: demo mode, and when only the visual writer has a key. */
   const lastDirect = useRef(0);
@@ -506,7 +580,7 @@ export function App() {
     void getReady();
     const here = talk.current;
     await probeServer();
-    if (talk.current !== here) return setText((t) => t || raw);   // the user went to another chat meanwhile
+    if (talk.current !== here) return draft.set(draft.get() || raw);   // the user went to another chat meanwhile
     const noAgent = routes().chat === "none";
     if (noAgent) return drawDirectly(question, kind, health?.mode === "demo");
     await agent.ask(question);
@@ -518,7 +592,7 @@ export function App() {
     sending.current = true;
     const why = await blocked().finally(() => { sending.current = false; });
     if (why) return setNote(`${why}, so this wasn't sent. It stays here${navigator.onLine ? "" : " until you are back"}.`);
-    setText(""); setFile(null); setReplacing(null);
+    draft.set(""); setFile(null); setReplacing(null);
     const old = shown.find((e) => e.order === replacing);
     if (old) putAway(old);
     await ask(typed.trim() || (/\.\w+$/.test(file!.name) ? `What stands out in ${file!.name}?` : "What stands out in this text?"), { file: file ?? undefined });
@@ -587,7 +661,7 @@ export function App() {
     if (working) stop();
     if (swap) { putBack(swap); setSwap(null); }
     rewording.current = null; replacingNext.current = false; about.current = null;
-    setPast(entries.map(({ gone: _, ...e }) => ({ ...e, pending: false, stopped: e.stopped || e.pending })));
+    setPast(entries.map((e) => (e.gone || e.pending ? { ...e, gone: undefined, pending: false, stopped: e.stopped || e.pending } : e)));
     setDirect([]);
     agent.clear(); desk.reset(); news.current = [];
     const first = entries.find((e) => e.talk === to);
@@ -669,9 +743,10 @@ export function App() {
   }
 
   function edit(entry: Entry) {
+    const text = draft.get();
     const was = { text, file, replacing };
-    if ((text.trim() && text !== entry.question) || (file && file !== entry.file)) setUndo({ text: "What you had typed was put aside.", at: Date.now(), run: () => { setText(was.text); setFile(was.file); setReplacing(was.replacing); } });
-    setText(entry.question); setFile(entry.file ?? null); setReplacing(entry.order);
+    if ((text.trim() && text !== entry.question) || (file && file !== entry.file)) setUndo({ text: "What you had typed was put aside.", at: Date.now(), run: () => { draft.set(was.text); setFile(was.file); setReplacing(was.replacing); } });
+    draft.set(entry.question); setFile(entry.file ?? null); setReplacing(entry.order);
     input.current?.focus();
   }
 
@@ -717,7 +792,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const given = (of: number) => entries.filter((e) => e.talk === of && !e.gone).map((e) => `${e.question}\n${e.file?.text ?? ""}`).join("\n");
+  const given = (of: number) => alive.filter((e) => e.talk === of).map((e) => `${e.question}\n${e.file?.text ?? ""}`).join("\n");
   const questions = given(open);
   const saidNumbers = useMemo(() => numbersIn(questions), [questions]);
   const finished = standing.filter((it) => !it.streaming && it.spec !== undefined && !it.failed);
@@ -770,8 +845,10 @@ export function App() {
     },
   });
 
+  const inTurn = new Map<Entry, Item[]>(shown.map((e) => [e, []]));
+  for (const it of items) for (const e of places.get(it.id)!.been) inTurn.get(e)?.push(it);
   function turnFor(e: Entry) {
-    const mine = items.filter((it) => places.get(it.id)!.been.includes(e));
+    const mine = inTurn.get(e)!;
     const here = mine.filter((it) => !it.removed && homeOf(it) === e && it !== pair?.item);
     const away = mine.filter((it) => !it.removed && !here.includes(it));
     const pairHere = here.some((it) => it === left) ? pair : undefined;
@@ -800,8 +877,7 @@ export function App() {
     : kind && !pointed ? `Reply, or ${coarse ? "tap" : "click"} ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} to ask about it` : "Reply";
 
   const dock = useRef<HTMLDivElement>(null);
-  const page = useRef<HTMLDivElement>(null);
-  const fitDock = useCallback(() => page.current!.style.setProperty("--dock", `${dock.current!.offsetHeight}px`), []);
+  const fitDock = useCallback(() => document.querySelector<HTMLElement>(".thread")?.style.setProperty("--dock", `${dock.current!.offsetHeight}px`), []);   // only there, as all that inherits it is styled again
   useLayoutEffect(() => {
     const ro = new ResizeObserver(fitDock);
     ro.observe(dock.current!);
@@ -810,7 +886,7 @@ export function App() {
 
   // Whatever is still on the page after one of these changes travels to its new place.
   const placed = useRef<Places | null>(null);
-  const when = [open, newest?.order, alive.length, side && !narrow, pair?.to, pair?.item.id, ...standing.map((it) => `${it.id}@${homeOf(it)!.order}`)].join(" ");
+  const when = [open, newest?.order, alive.length, side && !narrow, pair?.to, pair?.item.id, ...standing.flatMap((it) => (homeOf(it)!.talk === open ? `${it.id}@${homeOf(it)!.order}` : []))].join(" ");
   useLayoutEffect(() => {
     const was = placed.current;
     if (was) queueMicrotask(() => {   // once what this change set off has been drawn too
@@ -831,16 +907,21 @@ export function App() {
   const inDrawer = narrow && panel === "chats";
   const drawer = useDialog(inDrawer, () => setPanel(null));
   const newChat = (into = channel) => { startNew(into); requestAnimationFrame(() => input.current?.focus()); };   // once the drawer is closed
+  const channels = useMemo(() => [{ id: "", name: "Main" }, ...connectors], [connectors]);
+  const ofSide = useSettled({
+    owner: homeOf, channelOf, onChannel: newChat, onNew: () => newChat(), onOpen: openChat, onRename: rename, onDelete: forget, onClear: clearAll,
+    onSettings: () => setPanel("settings"), onConnectors: () => setPanel("connectors"), onMemory: () => setPanel("memory"), onHide: () => (narrow ? setPanel(null) : showSide(false)),
+  });
+  const listed = useSame(alive, sameChats);
+  const drawn = useSame(items, sameVisuals);
   const chats = (
-    <Chats entries={alive} items={items} owner={homeOf} open={open} answering={working ? talk.current : 0}
-      channels={[{ id: "", name: "Main" }, ...connectors]} channel={channel} channelOf={channelOf} onChannel={newChat}
-      onNew={() => newChat()} onOpen={openChat} onRename={rename} onDelete={forget} onClear={clearAll} onSettings={() => setPanel("settings")} onConnectors={() => setPanel("connectors")} onMemory={() => setPanel("memory")}
-      onHide={() => (narrow ? setPanel(null) : showSide(false))} hideLabel={narrow ? "Close" : "Hide the sidebar"}>{inDrawer && toast}</Chats>
+    <Chats entries={listed} items={drawn} open={open} answering={working ? talk.current : 0} channels={channels} channel={channel}
+      hideLabel={narrow ? "Close" : "Hide the sidebar"} {...ofSide}>{inDrawer && toast}</Chats>
   );
 
   return (
     <ThemeContext value={theme}>
-      <div ref={page} className={`app${side && !narrow ? " app-side" : ""}${shown.length ? "" : " app-start"}${dropping ? " app-drop" : ""}`} onDrop={drop}
+      <div className={`app${side && !narrow ? " app-side" : ""}${shown.length ? "" : " app-start"}${dropping ? " app-drop" : ""}`} onDrop={drop}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}>
         <a className="skip" href="#prompt">Skip to the text box</a>
@@ -880,8 +961,8 @@ export function App() {
             {!inDrawer && toast}
             {view !== null && newest && <p className="toast" role="status">{working ? "Your other question is still being answered." : "Your other answer is ready."} <button type="button" className="link" onClick={() => openChat(talk.current)}>Show it</button></p>}
             {pickBar}
-            {replacing !== null && <p className="toast" role="status">This replaces that message{shown.at(-1)?.order !== replacing && " and everything after it"}. <button type="button" className="link" onClick={() => { setReplacing(null); setText(""); setFile(null); input.current?.focus(); }}>Cancel</button></p>}
-            <Composer agent={agent} text={text} onText={(t) => { setText(t); setNote(""); }} note={note} last={shown.at(-1)?.question} onSend={(t) => void send(t)} onStop={stop} onSettings={() => setPanel("settings")}
+            {replacing !== null && <p className="toast" role="status">This replaces that message{shown.at(-1)?.order !== replacing && " and everything after it"}. <button type="button" className="link" onClick={() => { setReplacing(null); draft.set(""); setFile(null); input.current?.focus(); }}>Cancel</button></p>}
+            <Composer agent={agent} draft={draft} onTyped={() => setNote("")} note={note} last={shown.at(-1)?.question} onSend={(t) => void send(t)} onStop={stop} onSettings={() => setPanel("settings")}
               working={working} input={input} start={!shown.length} hint={hint}
               file={file} onFiles={(f) => void take(f)} onPaste={(t) => setFile(attach("Pasted text", t))} onDropFile={() => setFile(null)} />
           </div>
@@ -908,7 +989,7 @@ export function App() {
         </div>
       </div>
       <CompareWith open={choosing !== null} onClose={() => setChoosing(null)} talk={open}
-        choices={finished.filter((it) => it.id !== choosing).map((item) => ({ item, entry: homeOf(item)! })).sort((a, b) => b.entry.order - a.entry.order)}
+        choices={choosing === null ? NONE : finished.filter((it) => it.id !== choosing).map((item) => ({ item, entry: homeOf(item)! })).sort((a, b) => b.entry.order - a.entry.order)}
         onPick={(id) => { setBeside({ to: choosing!, with: id }); setChoosing(null); }} />
       <Shortcuts open={panel === "keys"} onClose={() => setPanel(null)} />
       <Connectors open={panel === "connectors"} onClose={() => setPanel(null)} list={apps} onList={setApps} />

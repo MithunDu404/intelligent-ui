@@ -1,6 +1,8 @@
 import json
+import random
+import time
 import jsonpatch
-from schemas.streamer import PatchStreamer, envelope_or_ref, parse_partial
+from schemas.streamer import PatchStreamer, changes, envelope_or_ref, parse_partial
 
 FULL = json.dumps({"component": "bar_chart", "title": "Sales by quarter", "unit": "INR",
                    "bars": [{"label": f"Q{i}", "value": i * 10} for i in range(1, 5)]})
@@ -49,3 +51,27 @@ def test_a_number_waits_until_it_is_whole():
     assert {s["value"] for s in seen if "value" in s} == {-4123.5}
     assert {n for s in seen for n in s.get("rows", [])} == {12, 345}
     assert seen[-1] == json.loads(text)
+
+
+def test_a_patch_turns_any_document_into_any_other():
+    r = random.Random(4)
+
+    def made(depth=0):
+        kind = r.randrange(7 if depth < 3 else 4)
+        if kind == 4:
+            return [made(depth + 1) for _ in range(r.randrange(4))]
+        if kind > 4:
+            return {r.choice(["a", "b/c", "d~e", "f"]): made(depth + 1) for _ in range(r.randrange(4))}
+        return [None, True, r.choice([1, 2, 3.5]), r.choice("xyz")][kind]
+
+    for _ in range(5000):
+        a, b = {"r": made()}, {"r": made()}
+        assert jsonpatch.apply_patch(a, changes(a, b)) == b
+
+
+def test_a_long_visual_costs_no_more_at_its_end():
+    full = json.dumps({"bars": [{"label": f"City {i}", "value": i * 37} for i in range(400)]})
+    s, began = PatchStreamer("v"), time.perf_counter()
+    for n in range(1, len(full), 8):
+        s.feed(full[:n])
+    assert time.perf_counter() - began < 2   # it was 7.5 s when each patch compared everything

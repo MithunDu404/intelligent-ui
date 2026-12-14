@@ -23,7 +23,7 @@ async function standalone(svg: SVGSVGElement, width: number, height: number): Pr
   copy.setAttribute("width", String(width)); copy.setAttribute("height", String(height));
   copy.style.maxWidth = "none";
   const faces = await Promise.all((await fontFiles(svg.textContent ?? "")).map(async (f) =>
-    `@font-face{font-family:"Anek Devanagari Variable";src:url(${await dataUrl("font/woff2", f.data)});font-weight:${f.descriptors.weight};font-stretch:${f.descriptors.stretch};unicode-range:${f.descriptors.unicodeRange}}`));
+    `@font-face{font-family:"Anek Devanagari Variable";src:url(${await dataUrl("font/woff2", f.data)});font-weight:${f.descriptors.weight};unicode-range:${f.descriptors.unicodeRange}}`));
   const css = document.createElementNS("http://www.w3.org/2000/svg", "style");
   css.textContent = faces.join("");
   copy.prepend(css);
