@@ -20,7 +20,7 @@ from loguru import logger
 from schemas.components import COMPONENTS, Widget
 from schemas.strict_check import to_strict
 
-from app import keys, model_settings
+from app import decide, keys, model_settings
 from app.guides import guide_for
 from app.model_settings import DEFAULT_MODEL  # noqa: F401  (re-exported)
 from app.spending import spent
@@ -262,24 +262,43 @@ WIDGET_SYSTEM = (
     "gradients, and do not add a title. For any colour use only these CSS variables: --ink, --muted, --rule, "
     "--border, --surface, --mark (the one highlight) and --soft (its quiet version)."
 )
+CHOICE_CRITERIA: dict[str, str] = {
+    "bar_chart": "one value for each category.",
+    "line_chart": "values over time, or several series: as lines, areas, side-by-side bars or stacked bars.",
+    "pie_chart": "parts of one whole.",
+    "scatter_chart": "how two measures of the same things go together; a third can be the size.",
+    "heatmap": "a value for each pair, such as day and hour.",
+    "radar_chart": "one to four things scored on three or more qualities.",
+    "gauge": "one value against a limit or a goal.",
+    "funnel": "how many are left after each step.",
+    "sankey": "amounts flowing from some places to others, such as a budget.",
+    "treemap": "parts within parts, by size.",
+    "box_plot": "how values are spread within groups.",
+    "candlestick": "open, high, low and close prices.",
+    "table": "comparisons and lists.",
+    "diagram": "steps, flows, structures, states, class and database designs, schedules, mind maps, kanban boards, git branches, user journeys, packet layouts, 2 by 2 matrices.",
+    "timeline": "what happened when: history, a project, a life, a day, or millions of years.",
+    "map": "places, areas, flights, and road routes between places.",
+    "math": "a formula.",
+    "network": "who or what is linked to whom, when it is no flow of steps: people, characters, food webs, what depends on what.",
+    "photos": "real photos of a real thing, place, animal or public figure, or several to compare.",
+    "video": "a real video, for what is best seen moving or done by hand.",
+    "sound": "what something sounds like, or notes, chords and tones that the page plays itself.",
+    "scene3d": "something to turn around in 3D: solids, orbits, vectors, surfaces z = f(x, y).",
+    "globe": "the whole Earth, to turn: long flights and voyages, places far apart, countries coloured by a number.",
+    "molecule": "the structure of a chemical, a protein or DNA.",
+    "score": "sheet music, scales, chord progressions and tunes in notes.",
+    "plot": "the graph of a function or equation, with sliders for what can change in it.",
+    "geometry": "a figure of points, lines, triangles and circles that the user can drag.",
+    "drawing": "what something looks like and what its parts are called, such as a cell, an engine or the eye.",
+    "animation": "how something moves or works, step by step.",
+    "code": "code to read or explain line by line.",
+    "widget": "something the user should interact with, such as a calculator or simulator.",
+    "none": "a visual would not help.",
+}
 CLASSIFY_SYSTEM = (
     "Pick the single best visual for the request, or none if a visual would not help. "
-    "bar_chart: one value for each category. line_chart: values over time, or several series: as lines, areas, side-by-side bars or stacked bars. "
-    "pie_chart: parts of one whole. scatter_chart: how two measures of the same things go together; a third can be the size. heatmap: a value for each pair, "
-    "such as day and hour. radar_chart: one to four things scored on three or more qualities. gauge: one value against a limit or a goal. "
-    "funnel: how many are left after each step. sankey: amounts flowing from some places to others, such as a budget. treemap: parts within parts, by size. "
-    "box_plot: how values are spread within groups. candlestick: open, high, low and close prices. table: comparisons and lists. "
-    "diagram: steps, flows, structures, states, class and database designs, schedules, mind maps, kanban boards, git branches, user journeys, packet layouts, 2 by 2 matrices. "
-    "timeline: what happened when: history, a project, a life, a day, or millions of years. map: places, areas, flights, and road routes between places. math: a formula. "
-    "network: who or what is linked to whom, when it is no flow of steps: people, characters, food webs, what depends on what. "
-    "photos: real photos of a real thing, place, animal or public figure, or several to compare. video: a real video, for what is best seen moving or done by hand. "
-    "sound: what something sounds like, or notes, chords and tones that the page plays itself. scene3d: something to turn around in 3D: solids, orbits, vectors, surfaces z = f(x, y). "
-    "globe: the whole Earth, to turn: long flights and voyages, places far apart, countries coloured by a number. molecule: the structure of a chemical, a protein or DNA. "
-    "score: sheet music, scales, chord progressions and tunes in notes. "
-    "plot: the graph of a function or equation, with sliders for what can change in it. geometry: a figure of points, lines, triangles and circles that the user can drag. "
-    "drawing: what something looks like and what its parts are called, such as a cell, an engine or the eye. "
-    "animation: how something moves or works, step by step. code: code to read or explain line by line. "
-    "widget: something the user should interact with, such as a calculator or simulator."
+    + " ".join(f"{k}: {v}" for k, v in CHOICE_CRITERIA.items() if k != "none")
 )
 CHOICES = [*COMPONENTS, WIDGET, "none"]
 
@@ -444,6 +463,21 @@ class OpenRouterSpecWriter:
 
     async def classify(self, intent: str) -> str | None:
         """LLM fallback for the rules router: pick a component, the widget, or none."""
+        if model_settings.decide().visuals and decide.available():
+            ans = (await decide.ask(intent, {
+                "visual": {
+                    "type": "choice",
+                    "instructions": "Pick the single best visual for the request, or none if a visual would not help.",
+                    "criteria": CHOICE_CRITERIA,
+                }
+            }))["visual"]
+            if ans["confidence"] >= 0.5:
+                choice = ans["choice"]
+                if choice == "none":
+                    return None
+                if choice in COMPONENTS or choice == WIDGET:
+                    return choice
+                raise decide.DecisionFailed("Gemini Decision picked an unknown visual.")
         schema = {"type": "object", "properties": {"visual": {"type": "string", "enum": CHOICES}},
                   "required": ["visual"], "additionalProperties": False}
         text = "".join([t async for t in self._ask(CLASSIFY_SYSTEM, intent, schema, "pick_visual")])

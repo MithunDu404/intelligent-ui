@@ -41,6 +41,8 @@ ROLE_OF: dict[str, Role] = {   # the rest: "visuals"
 FOLLOWS: dict[Role, Role] = {"exact": "visuals", "interactive": "drawing", "drawing": "complex", "complex": "visuals"}
 Thinking = Literal["auto", "off", "low", "medium", "high"]
 Charts = Literal["voice", "visuals"]
+Hearing = Literal["deepgram", "gemini"]   # who writes down what you say
+Talking = Literal["separate", "live"]     # hear, answer and speak in three steps, or Gemini Live does all three
 
 # Our picks, read from OpenRouter's model pages on 12 Dec 2026. Prices are USD per million
 # tokens. They are suggestions shown with a badge on the settings page, never forced.
@@ -88,6 +90,20 @@ class RoleChoice(BaseModel):
         return v
 
 
+class LiveChoice(BaseModel):
+    voice: str = Field("Zephyr", pattern=r"^[A-Za-z][A-Za-z0-9_-]{1,39}$")
+    language: Literal["auto", "en-IN", "hi-IN"] = "auto"
+    thinking: Literal["minimal", "low"] = "minimal"
+
+
+class Decide(BaseModel):
+    """What Gemini Decision chooses instead of a model call, or where nothing chose before."""
+    visuals: bool = False    # which kind of visual, when the rules router can't tell
+    memory: bool = False     # which notes go with a question
+    photos: bool = False     # which found photos show what was asked for
+    drawings: bool = False   # whether a finished drawing looks right, else it is drawn once more
+
+
 class SavedSettings(BaseModel):
     visuals: RoleChoice | None = None
     exact: RoleChoice | None = None
@@ -96,6 +112,10 @@ class SavedSettings(BaseModel):
     complex: RoleChoice | None = None
     voice: RoleChoice | None = None
     charts: Charts | None = None
+    hearing: Hearing | None = None
+    talking: Talking | None = None
+    live: LiveChoice | None = None
+    decide: Decide | None = None
 
 
 def settings_path() -> pathlib.Path:
@@ -127,6 +147,12 @@ def _read() -> tuple[SavedSettings, list[str]]:
         good["charts"] = TypeAdapter(Charts | None).validate_python(raw.get("charts"))
     except ValueError:
         bad.append(f"Who makes charts in {path.name} is neither voice nor visuals, so it is not used.")
+    for name, of, what in (("hearing", Hearing, "Who hears you"), ("talking", Talking, "How you talk"),
+                           ("live", LiveChoice, "The Gemini Live voice"), ("decide", Decide, "What Gemini Decision chooses")):
+        try:
+            good[name] = TypeAdapter(of | None).validate_python(raw.get(name))
+        except ValueError:
+            bad.append(f"{what} in {path.name} is not valid, so it is not used.")
     return SavedSettings(**good), bad
 
 
@@ -210,6 +236,22 @@ def role_of(component: str, simple: bool = False) -> Role:
 
 def charts_by() -> Charts:
     return load_saved().charts or "voice"
+
+
+def hearing() -> Hearing:
+    return load_saved().hearing or "deepgram"
+
+
+def talking() -> Talking:
+    return load_saved().talking or "separate"
+
+
+def live() -> LiveChoice:
+    return load_saved().live or LiveChoice()
+
+
+def decide() -> Decide:
+    return load_saved().decide or Decide()
 
 
 def reasoning_param(model: str, thinking: str) -> dict | None:

@@ -13,13 +13,14 @@ import type { ThemePref } from "./theme.ts";
 import { useDialog } from "./use-dialog.ts";
 import { useNarrow } from "./use-settled.ts";
 import {
-  CHARTS_TEXT, FOLLOWS, ROLE_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatPrice,
+  CHARTS_TEXT, DECIDE_TEXT, FOLLOWS, HEARING_TEXT, LIVE_LANGUAGES, LIVE_VOICES, ROLE_TEXT, TALKING_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatPrice,
   getModels, getSettings, isModelId, resetSettings, saveSettings,
-  type ChartsBy, type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
+  type ChartsBy, type Decide, type Hearing, type Talking, type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
 } from "./settings-client.ts";
 
-export type Page = "general" | "models" | "keys" | "connectors" | "memory" | "shortcuts";
-const PAGES: [Page, string, IconName][] = [["general", "General", "settings"], ["models", "Models", "model"], ["keys", "Keys", "key"],
+export type Page = "general" | "models" | "voice" | "choices" | "keys" | "connectors" | "memory" | "shortcuts";
+const PAGES: [Page, string, IconName][] = [["general", "General", "settings"], ["models", "Models", "model"], ["voice", "Voice", "talk"],
+  ["choices", "Quick choices", "check"], ["keys", "Keys", "key"],
   ["connectors", "Connectors", "plug"], ["memory", "Memory", "memory"], ["shortcuts", "Shortcuts", "keyboard"]];
 const ROLES: Role[] = ["voice", "visuals", "exact", "interactive", "drawing", "complex"];
 const CHARTS: ChartsBy[] = ["voice", "visuals"];
@@ -83,6 +84,8 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
           <div className="settings-body">
             {at === "general" && <General themePref={themePref} onThemePref={onThemePref} chats={chats} onClearChats={onClearChats} />}
             {at === "models" && needs((s) => <Models state={s} onState={told} role={role} onRole={setRole} />)}
+            {at === "voice" && needs((s) => <Voice state={s} onState={told} onKeys={() => onPage("keys")} />)}
+            {at === "choices" && needs((s) => <QuickChoices state={s} onState={told} onKeys={() => onPage("keys")} />)}
             {at === "keys" && needs((s) => <Keys state={s} onState={told} />)}
             {at === "connectors" && <Connectors list={apps} onList={onApps} />}
             {at === "memory" && <MemoryNotes memory={memory} onMemory={onMemory} channels={apps?.connectors ?? []} />}
@@ -94,7 +97,85 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
   );
 }
 
-const hasKeys = (s: SettingsState) => `${s.mode} ${Object.values(s.keys).map((k) => !!k.source)}`;
+const hasKeys = (s: SettingsState) => `${s.mode} ${s.hearing} ${s.talking} ${s.decide.memory} ${s.decide.drawings} ${Object.values(s.keys).map((k) => !!k.source)}`;
+
+/** Saves one change and shows why it wasn't saved. */
+function useKeep(onState: (s: SettingsState) => void) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function keep(job: () => Promise<SettingsState>) {
+    setBusy(true); setProblem("");
+    try { onState(await job()); }
+    catch (e) { setProblem(`Not saved: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  }
+  return { busy, problem, keep };
+}
+
+function NeedsGoogle({ state, onKeys }: { state: SettingsState; onKeys: () => void }) {
+  return state.keys.gemini.source ? null
+    : <p className="small warn-text" role="status"><Icon name="alert" size={14} />This needs your Google AI Studio key. <button type="button" className="link" onClick={onKeys}>Add it</button></p>;
+}
+
+/** Who hears you, and whether one Gemini Live model does all of the talking. */
+function Voice({ state, onState, onKeys }: { state: SettingsState; onState: (s: SettingsState) => void; onKeys: () => void }) {
+  const { busy, problem, keep } = useKeep(onState);
+  const off = !state.editable || busy;
+  const google = state.hearing === "gemini" || state.talking === "live";
+  return (
+    <>
+      {problem && <p className="problem small" role="alert">{problem}</p>}
+      {!state.editable && <p className="small muted">Only the computer running the server can change these.</p>}
+      {google && <NeedsGoogle state={state} onKeys={onKeys} />}
+      <div className="set-row">
+        <span id="talking-h">Talking<span className="muted small">{TALKING_TEXT[state.talking].does}</span></span>
+        <div className="switch" role="radiogroup" aria-labelledby="talking-h">
+          {(Object.keys(TALKING_TEXT) as Talking[]).map((t) => <label key={t}><input type="radio" name="talking" checked={state.talking === t} disabled={off} onChange={() => void keep(() => saveSettings({ talking: t }))} />{TALKING_TEXT[t].label}</label>)}
+        </div>
+      </div>
+      {state.talking === "live" && <>
+        <label className="set-row select"><span>Voice</span>
+          <select value={state.live.voice} disabled={off} onChange={(e) => void keep(() => saveSettings({ live: { ...state.live, voice: e.target.value } }))}>
+            {[...new Set([state.live.voice, ...LIVE_VOICES])].map((v) => <option key={v}>{v}</option>)}
+          </select></label>
+        <label className="set-row select"><span>Language<span className="muted small">Any lets it follow you between Hindi and English</span></span>
+          <select value={state.live.language} disabled={off} onChange={(e) => void keep(() => saveSettings({ live: { ...state.live, language: e.target.value as typeof state.live.language } }))}>
+            {LIVE_LANGUAGES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select></label>
+        <label className="set-row select"><span>Thinking<span className="muted small">Minimal answers soonest</span></span>
+          <select value={state.live.thinking} disabled={off} onChange={(e) => void keep(() => saveSettings({ live: { ...state.live, thinking: e.target.value as typeof state.live.thinking } }))}>
+            <option value="minimal">Minimal</option><option value="low">Low</option>
+          </select></label>
+        <p className="small muted">Typed questions still go to the Chat model, outside a call.</p>
+      </>}
+      <div className="set-row">
+        <span id="hearing-h">{state.talking === "live" ? "Writing down what you say" : "Hearing"}<span className="muted small">{HEARING_TEXT[state.hearing].does}</span></span>
+        <div className="switch" role="radiogroup" aria-labelledby="hearing-h">
+          {(Object.keys(HEARING_TEXT) as Hearing[]).map((h) => <label key={h}><input type="radio" name="hearing" checked={state.hearing === h} disabled={off} onChange={() => void keep(() => saveSettings({ hearing: h }))} />{HEARING_TEXT[h].label}</label>)}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Small yes-or-no and one-of-many choices that Gemini Decision makes in a moment, for free. */
+function QuickChoices({ state, onState, onKeys }: { state: SettingsState; onState: (s: SettingsState) => void; onKeys: () => void }) {
+  const { busy, problem, keep } = useKeep(onState);
+  const off = !state.editable || busy;
+  return (
+    <>
+      <p className="small muted">Gemini Decision answers these in a fraction of a second.</p>
+      {problem && <p className="problem small" role="alert">{problem}</p>}
+      {Object.values(state.decide).some(Boolean) && <NeedsGoogle state={state} onKeys={onKeys} />}
+      {(Object.keys(DECIDE_TEXT) as (keyof Decide)[]).map((d) => (
+        <label key={d} className="set-row">
+          <span>{DECIDE_TEXT[d].title}<span className="muted small">{DECIDE_TEXT[d].does}</span></span>
+          <input type="checkbox" role="switch" checked={state.decide[d]} disabled={off} onChange={(e) => void keep(() => saveSettings({ decide: { ...state.decide, [d]: e.target.checked } }))} />
+        </label>
+      ))}
+    </>
+  );
+}
 
 /** The look, and the chats. They are only in this browser, so a copy is the one way to keep them safe or to take them along. */
 function General({ themePref, onThemePref, chats, onClearChats }: { themePref: ThemePref; onThemePref: (p: ThemePref) => void; chats: number; onClearChats: () => void }) {
@@ -139,19 +220,12 @@ function General({ themePref, onThemePref, chats, onClearChats }: { themePref: T
 /** Which model does what. With a `role`, the models to choose from for it. */
 function Models({ state, onState, role, onRole }: { state: SettingsState; onState: (s: SettingsState) => void; role: Role | null; onRole: (r: Role | null) => void }) {
   const [models, setModels] = useState<ModelList | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+  const { busy, problem, keep } = useKeep(onState);
   async function loadModels(refresh = false) {
     try { setModels(await getModels(refresh)); }
     catch (e) { setModels({ models: [], source: "offline", error: `The list of models couldn't be loaded (${(e as Error).message}).` }); }
   }
   useEffect(() => { void loadModels(); }, []);
-  async function keep(job: () => Promise<SettingsState>) {
-    setBusy(true); setProblem("");
-    try { onState(await job()); }
-    catch (e) { setProblem(`Not saved: ${(e as Error).message}`); }
-    finally { setBusy(false); }
-  }
   const nameOf = (id: string) => (models?.models.find((m) => m.id === id) ?? state.recommended.find((p) => p.id === id))?.name.replace(/^[^:]+: /, "") ?? id;
   const off = !state.editable || busy;
   const chosen = ROLES.some((r) => state.roles[r].source === "settings") || state.charts !== "voice";

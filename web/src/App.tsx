@@ -18,7 +18,9 @@ import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, 
 import { fetchHealth, type Health } from "./health.ts";
 import { Icon, IconButton, Kind } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
-import { getMemory, memoryTools, rememberedIn, type Memory } from "./memory.ts";
+import { checkDrawing, checksDrawings } from "./decide.ts";
+import { pictureOf } from "./save-image.ts";
+import { getMemory, memoryTools, relevantNotes, rememberedIn, type Memory } from "./memory.ts";
 import { glide, leave, notice, travel, type Places } from "./motion.ts";
 import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
@@ -106,6 +108,8 @@ interface Swap { hide: number[]; items: Map<string, Item>; by?: number }
 
 export function App() {
   const [pref, setPref, theme] = useThemePref();
+  const themeNow = useRef(theme);
+  themeNow.current = theme;
   const [health, setHealth] = useState<Health | null | undefined>(undefined);
   const [online, setOnline] = useState(navigator.onLine);
   const [saved] = useState(readSaved);
@@ -242,6 +246,10 @@ export function App() {
         settle.resolve({ id, component });
       }, (spec, stale) => patch(id, { spec, stale }), () => settle.resolve(null), !!again);
       if (id) patch(id, { streaming: false, ...(why && { failed: why }), ...(again && !begun && { component: again.component, spec: again.spec, stale: again.stale }) });
+      const made = itemsNow.current.find((it) => it.id === id);
+      if (!why && (made?.component === "drawing" || made?.component === "animation")) {
+        checkDrawn(id, req, order).catch((e) => setExtras((prev) => ({ ...prev, [order]: { ...prev[order], note: `The drawing couldn't be checked: ${plain((e as Error).message)}.` } })));
+      }
       settle.reject(new Error(why));   // does nothing when a type was picked
       return why;
     })();
@@ -282,6 +290,16 @@ export function App() {
     draw();
     drawing.current.delete(ctrl);
     return why;
+  }
+
+  /** Gemini Decision looks at a finished drawing, when Settings asks for that; a poor one is drawn once more with what is wrong in it. */
+  async function checkDrawn(id: string, req: DrawRequest, order: number) {
+    if (!(await checksDrawings())) return;
+    await new Promise(requestAnimationFrame);
+    const svg = document.getElementById(`figure-${id}`)?.closest(".figure")?.querySelector<SVGSVGElement>("svg.picture");
+    if (!svg) return;   // removed meanwhile
+    const { looks_right, reason } = await checkDrawing(await pictureOf(svg, themeNow.current), req.text);
+    if (!looks_right) redrawAs({ ...req, text: `${req.text}\n\nA look at the finished picture found this wrong: ${reason} Draw it again with that put right.` }, order, id, {}).catch(() => {});   // the visual itself says what went wrong
   }
 
   /** Draws a new version of a visual. The one on the page stays until the new one is whole. */
@@ -365,18 +383,20 @@ export function App() {
   const own = useMemo(() => (app ? appTools([app], (d) => { details.current = d; }, () => void refreshApps()) : []), [app, refreshApps]);
   const agent = useVoiceAgent({
     system: () => systemFor(before.current, app ? `You are in the ${app.name} channel. For another app, the user asks in Main or in its own channel. For a visual of this app's figures, copy them exactly and set origin to apps.\n${app.on ? aboutApp(app) : `The user switched ${app.name} off under Connectors, so you can't use it.`}` : aboutChannels(connectors),
-      rememberedIn(talkIn.current, memory?.notes ?? [])),
+      memory?.chosen ? "" : rememberedIn(talkIn.current, memory?.notes ?? [])),
     maxHistory: HISTORY_TURNS,
     maxToolRounds: TOOL_ROUNDS,
     maxTokens: { tools: TOOL_TOKENS },
     onToolDraft: (draft) => sketches.hear(draft),
-    context: () => {
+    context: async () => {
+      const question = agentNow.current!.agent.state().turns.filter((t) => t.role === "user").at(-1)?.text ?? "";
+      const notes = memory?.chosen ? rememberedIn(talkIn.current, await relevantNotes(question, talkIn.current)) : "";
       const inView = about.current?.inView ?? visualsInView();
       const parts = about.current ? about.current.picked : lastPicked.current;
       const shown = onScreen.current().filter((it) => it.talk === talk.current || it.id === beside?.with);
       const lately = app ? handed.filter((h) => h.channel === app.id).slice(-SHOW_HANDED).map((h) => `- ${h.task.slice(0, HANDED_CHARS)} → ${h.result.slice(0, HANDED_CHARS)}`) : [];
       const told = [`It is now ${timeNow()}.`, ...news.current.splice(0), ...(lately.length ? ["Done here for Main lately:", ...lately] : [])].join("\n");
-      return `${told}\n` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
+      return `${told}\n${notes && `${notes}\n`}` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
     },
     tools: [
       showVisualTool((req, replaces, made) => (replaces ? redrawAs(req, askedNow(), replaces, made) : place(req, askedNow(), made)), health?.charts !== "visuals"),

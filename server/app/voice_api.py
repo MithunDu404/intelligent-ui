@@ -3,7 +3,9 @@ browser code calls, so the keys never reach the page.
 
 GET  /api/voice-agent/status     which services have a key, and the model that answers
 POST /api/voice-agent/chat       OpenRouter chat, streamed through
-POST /api/voice-agent/stt-token  a 60-second Deepgram token; the page streams the microphone to Deepgram itself
+POST /api/voice-agent/stt-token  a 60-second Deepgram token; the page streams the microphone to Deepgram itself.
+                                 When Settings picks Gemini to hear, a one-use Gemini token with its address and setup
+POST /api/voice-agent/live-token the same for Gemini Live, which hears, answers and speaks, when Settings picks it to talk
 POST /api/voice-agent/tts        one piece of text in, raw 24 kHz PCM from Sarvam out
 
 The kit ships the same routes for Node (its src/server/handler.ts). The difference here is that the model
@@ -26,7 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from loguru import logger
 
-from app import keys, model_settings
+from app import gemini, keys, model_settings
 from app.keys import DEEPGRAM_GRANT_URL, OPENROUTER_BASE_URL, SARVAM_URL
 from app.spec_writer import KEEP_OPEN, llm_available, warm_writer
 from app.spending import limit, not_too_often, over_budget, spent
@@ -135,7 +137,8 @@ def warm_up() -> None:
 async def status():
     warm_up()
     chat = llm_available()
-    return {"chat": chat, "stt": bool(keys.get("deepgram")), "tts": bool(keys.get("sarvam")),
+    return {"chat": chat, "stt": bool(keys.get("gemini" if model_settings.hearing() == "gemini" else "deepgram")),
+            "live": model_settings.talking() == "live", "tts": bool(keys.get("sarvam")),
             "models": [model_settings.resolve("voice")["model"]] if chat else []}
 
 
@@ -204,7 +207,16 @@ async def warm(url: str) -> None:
 
 
 @router.post("/stt-token", dependencies=[Depends(same_site)])
-async def stt_token():
+async def stt_token(request: Request):
+    if model_settings.hearing() == "gemini":
+        body = await read_body(request) or {}
+        words = body.get("keyterms")
+        setup = gemini.transcribe_setup([w for w in words if isinstance(w, str)][:100] if isinstance(words, list) else [])
+        try:
+            token = await gemini.mint(setup, client())
+        except gemini.Refused as e:
+            return fail(502 if keys.get("gemini") else 503, str(e))
+        return JSONResponse({"provider": "gemini", "token": token, "url": gemini.LIVE_WS, "setup": setup}, headers={"Cache-Control": "no-store"})
     key = keys.get("deepgram")
     if not key:
         return fail(503, "There is no Deepgram key. Add it in Settings.")
@@ -225,6 +237,21 @@ async def stt_token():
         logger.warning(f"Deepgram's token can't be read: {e!r}")
         return fail(502, "Deepgram gave an answer that can't be read.")
     return JSONResponse(answer, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/live-token", dependencies=[Depends(same_site), Depends(not_too_often)])
+async def live_token(request: Request):
+    if model_settings.talking() != "live":
+        return fail(409, "Talking isn't set to Gemini Live. Choose it under Settings, Voice.")
+    body = await read_body(request, MAX_CHAT_BODY)
+    setup = gemini.live_setup(body, model_settings.live()) if body is not None else None
+    if setup is None:
+        return fail(400, "Bad request body.")
+    try:
+        token = await gemini.mint(setup, client())
+    except gemini.Refused as e:
+        return fail(502 if keys.get("gemini") else 503, str(e))
+    return JSONResponse({"provider": "gemini-live", "token": token, "url": gemini.LIVE_WS, "setup": setup}, headers={"Cache-Control": "no-store"})
 
 
 def number(value, low: float, high: float, normal: float) -> float:

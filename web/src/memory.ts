@@ -4,12 +4,15 @@ import { json } from "./settings-client.ts";
 
 /** Something kept between chats. Without a `channel` it counts everywhere. */
 export interface Note { id: number; channel: string; text: string; at: number }
-export interface Memory { allowed: boolean; notes: Note[] }
+/** `chosen`: Gemini Decision picks the notes that matter for each question (`relevantNotes`). */
+export interface Memory { allowed: boolean; notes: Note[]; chosen: boolean }
 
 const at = "/api/memory";
 export const getMemory = () => fetch(at).then((r) => json<Memory>(r));
 export const keepNote = (note: { text: string; channel: string; replaces?: number }) =>
   fetch(at, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(note) }).then((r) => json<Memory>(r));
+export const relevantNotes = (question: string, channel: string) =>
+  fetch(`${at}/relevant?${new URLSearchParams({ q: question.slice(0, 2000), channel })}`).then((r) => json<{ notes: Note[] }>(r)).then((m) => m.notes);
 export const forgetNote = (id: number) => fetch(`${at}/${id}`, { method: "DELETE" }).then((r) => json<Memory>(r));
 
 const EVERYWHERE = "everywhere";

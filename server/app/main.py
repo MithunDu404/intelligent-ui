@@ -17,6 +17,7 @@ from app import model_settings  # noqa: E402
 from app.api import app  # noqa: E402
 from app.chem import router as chem_router  # noqa: E402
 from app.connectors_api import router as connectors_router  # noqa: E402
+from app.decide import router as decide_router  # noqa: E402
 from app.media import router as media_router  # noqa: E402
 from app.memory import router as memory_router  # noqa: E402
 from app.settings_api import router as settings_router  # noqa: E402
@@ -47,6 +48,7 @@ app.include_router(settings_router)
 app.include_router(voice_router)
 app.include_router(connectors_router)
 app.include_router(memory_router)
+app.include_router(decide_router)
 
 DIST = pathlib.Path(__file__).resolve().parents[2] / "web" / "dist"
 

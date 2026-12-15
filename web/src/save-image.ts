@@ -108,6 +108,20 @@ async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption):
   return blob;
 }
 
+/** Only the picture, as base64 PNG at its size on the page, for Gemini Decision to look at. */
+export async function pictureOf(svg: SVGSVGElement, theme: Theme): Promise<string> {
+  const { width, height } = svg.getBoundingClientRect();
+  const picture = new Image();
+  picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await standalone(svg, width, height))}`;
+  await picture.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width); canvas.height = Math.ceil(height);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = CHART_COLORS[theme].page; ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(picture, 0, 0, width, height);
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+
 export const saveImage = async (svg: SVGSVGElement, caption: Caption) => download(await png(svg, caption), caption.title, "png");
 /** The clipboard takes a promise, so the copy still counts as part of the click that asked for it. */
 export const copyImage = (svg: SVGSVGElement, caption: Caption) => navigator.clipboard.write([new ClipboardItem({ "image/png": png(svg, caption) })]);

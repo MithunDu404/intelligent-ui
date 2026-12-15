@@ -82,6 +82,14 @@ def test_a_refused_key_is_not_kept(service, status):
     assert keys.get("deepgram") is None
 
 
+@pytest.mark.parametrize("status", [400, 403])
+def test_google_turning_a_key_down_is_said(service, status):
+    service.answer = status
+    r = page().put("/api/keys/gemini", json={"key": GOOD})
+    assert r.status_code == 400 and "Google AI Studio refused this key" in r.json()["detail"]
+    assert keys.get("gemini") is None
+
+
 @pytest.mark.parametrize("answer,checked", [(httpx.ConnectError("offline"), False), (500, False), (422, True)])
 def test_the_page_is_told_when_a_key_could_not_be_checked(service, answer, checked):
     service.answer = answer

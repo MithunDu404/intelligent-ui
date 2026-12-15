@@ -43,10 +43,10 @@ def upstream(monkeypatch):
 
 def test_status_says_what_works_and_names_the_model(api, monkeypatch):
     monkeypatch.setenv("OPENROUTER_VOICE_MODEL", "openai/gpt-6-luna")
-    assert api.get(f"{BASE}/status").json() == {"chat": True, "stt": True, "tts": True, "models": ["openai/gpt-6-luna"]}
+    assert api.get(f"{BASE}/status").json() == {"chat": True, "stt": True, "live": False, "tts": True, "models": ["openai/gpt-6-luna"]}
     monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
     monkeypatch.delenv("SARVAM_API_KEY")
-    assert api.get(f"{BASE}/status").json() == {"chat": False, "stt": True, "tts": False, "models": []}
+    assert api.get(f"{BASE}/status").json() == {"chat": False, "stt": True, "live": False, "tts": False, "models": []}
 
 
 def test_chat_uses_our_model_and_limits_whatever_the_page_asks(api, upstream):
@@ -100,6 +100,53 @@ def test_listening_gets_a_short_lived_token_not_the_key(api, upstream):
     r = api.post(f"{BASE}/stt-token")
     assert r.json() == {"token": "short-lived", "expiresIn": 60}
     assert "secret" not in r.text
+
+
+def test_gemini_hears_with_a_one_use_token_locked_to_its_setup(api, upstream, monkeypatch):
+    from app import model_settings as ms
+    sent, replies = upstream
+    replies["generativelanguage.googleapis.com"] = lambda: httpx.Response(200, json={"name": "auth_tokens/one-use"})
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini")
+    ms.save(ms.SavedSettings(hearing="gemini"))
+    monkeypatch.delenv("DEEPGRAM_API_KEY")
+    assert api.get(f"{BASE}/status").json()["stt"] is True
+    got = api.post(f"{BASE}/stt-token", json={"keyterms": ["Kanban", 3]}).json()
+    assert got["provider"] == "gemini" and got["token"] == "auth_tokens/one-use" and got["url"].endswith("BidiGenerateContentConstrained")
+    assert got["setup"]["inputAudioTranscription"]["customVocabulary"] == ["Kanban"] and "secret" not in json.dumps(got)
+    asked = sent[-1]
+    assert str(asked.url).endswith("/v1beta/auth_tokens") and asked.headers["x-goog-api-key"] == "secret-gemini"
+    body = json.loads(asked.content)
+    assert body["uses"] == 1 and body["bidiGenerateContentSetup"] == got["setup"] and body["expireTime"].endswith("Z")
+    replies["generativelanguage.googleapis.com"] = lambda: httpx.Response(400, json={"error": {"message": "API key not valid."}})
+    r = api.post(f"{BASE}/stt-token")
+    assert r.status_code == 502 and "API key not valid" in r.json()["error"]["message"]
+    monkeypatch.delenv("GEMINI_API_KEY")
+    r = api.post(f"{BASE}/stt-token")
+    assert r.status_code == 503 and "Google AI Studio" in r.json()["error"]["message"]
+    assert api.get(f"{BASE}/status").json()["stt"] is False
+
+
+def test_gemini_live_gets_a_token_locked_to_the_page_tools_and_the_chosen_voice(api, upstream, monkeypatch):
+    from app import model_settings as ms
+    sent, replies = upstream
+    replies["generativelanguage.googleapis.com"] = lambda: httpx.Response(200, json={"name": "auth_tokens/live"})
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini")
+    page = {"system": "Be brief.", "handle": "resume-me",
+            "tools": [{"name": "show_visual", "description": "Shows a visual.", "parameters": {"type": "object", "properties": {"kind": {"type": "string"}}}},
+                      {"name": "bad name!", "description": "dropped"}]}
+    assert api.post(f"{BASE}/live-token", json=page).status_code == 409
+    assert api.get(f"{BASE}/status").json()["live"] is False
+    ms.save(ms.SavedSettings(talking="live", live=ms.LiveChoice(voice="Kore", language="hi-IN", thinking="low")))
+    assert api.get(f"{BASE}/status").json()["live"] is True
+    got = api.post(f"{BASE}/live-token", json=page).json()
+    setup = got["setup"]
+    assert got["provider"] == "gemini-live" and got["token"] == "auth_tokens/live"
+    assert setup["model"] == "models/gemini-4-live" and setup["systemInstruction"]["parts"][0]["text"] == "Be brief."
+    assert [d["name"] for d in setup["tools"][0]["functionDeclarations"]] == ["show_visual"]
+    assert setup["generationConfig"]["speechConfig"] == {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}, "languageCode": "hi-IN"}
+    assert setup["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "LOW"} and setup["sessionResumption"] == {"handle": "resume-me"}
+    assert json.loads(sent[-1].content)["bidiGenerateContentSetup"] == setup
+    assert api.post(f"{BASE}/live-token", json={"system": 3}).status_code == 400
 
 
 def test_speech_is_clamped_and_capped(api, upstream, monkeypatch):

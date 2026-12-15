@@ -6,6 +6,7 @@ const KEYS: { name: KeyName; title: string; does: string; get: string; contact?:
   { name: "openrouter", title: "OpenRouter", does: "Answers and visuals. The one you need.", get: "https://openrouter.ai/settings/keys" },
   { name: "deepgram", title: "Deepgram", does: "Writes down what you say. Your voice goes there.", get: "https://console.deepgram.com" },
   { name: "sarvam", title: "Sarvam", does: "Speaks the answers.", get: "https://dashboard.sarvam.ai" },
+  { name: "gemini", title: "Google AI Studio", does: "Hears you, talks live and makes quick choices, if picked under Voice and Quick choices. Free tier: Google may use what you send.", get: "https://aistudio.google.com/apikey" },
   { name: "youtube", title: "YouTube", does: "Finds videos. Optional.", get: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
   { name: "wikimedia", title: "Wikimedia", does: "Finds free videos. It only asks for a way to reach you. Optional.", get: "https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy", contact: true },
 ];

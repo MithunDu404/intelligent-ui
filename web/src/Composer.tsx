@@ -8,6 +8,7 @@ import { Icon, IconButton } from "./icons.tsx";
 import { MAX_TEXT } from "./text-client.ts";
 import { VoiceLine } from "./VoiceLine.tsx";
 
+const HEARING_KEY = "Deepgram or Google AI Studio";
 const ONE_LINE = 52;   // pixels, with its padding
 const PHASE_TEXT: Record<VoicePhase, string> = {
   off: "",
@@ -64,11 +65,11 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
 
   function withKeys(names: string[], what: string, go: () => void) {
     const missing = server ? names.filter((n) => !(n === "OpenRouter" ? server.chat : server.stt)) : [];
-    setNeeds(missing.length ? `To ${what}, add your ${missing.join(" and ")} key${missing.length > 1 ? "s" : ""} in Settings.` : "");
+    setNeeds(missing.length ? `To ${what}, add your ${missing.join(" key and your ")} key in Settings.` : "");
     if (!missing.length) go();
   }
-  const talk = () => withKeys(["OpenRouter", "Deepgram"], "talk", () => { dictation.stop(); void agent.startVoice(); });
-  const dictate = () => (dictating ? dictation.stop() : withKeys(["Deepgram"], "dictate", () => { void dictation.start(); input.current?.focus({ preventScroll: true }); }));
+  const talk = () => withKeys(server?.live ? [] : ["OpenRouter", HEARING_KEY], "talk", () => { dictation.stop(); void agent.startVoice(); });
+  const dictate = () => (dictating ? dictation.stop() : withKeys([HEARING_KEY], "dictate", () => { void dictation.start(); input.current?.focus({ preventScroll: true }); }));
 
   function send() {
     const all = appendSpoken(text, dictation.interim);
@@ -94,7 +95,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
           {hearing && <span className="say-heard" lang={langOf(hearing)}><span>{hearing}</span></span>}
         </p>
       )}
-      {on && server && !server.tts && <p className="quiet small">Answers are shown, not spoken. <button type="button" className="link" onClick={onSettings}>Add your Sarvam key</button> to hear them.</p>}
+      {on && server && !server.tts && !server.live && <p className="quiet small">Answers are shown, not spoken. <button type="button" className="link" onClick={onSettings}>Add your Sarvam key</button> to hear them.</p>}
       {on && (
         <VoiceNotice reconnecting={agent.reconnecting} pauseSoon={agent.pauseSoon} onKeepListening={agent.keepListening}
           paused={agent.paused} deviceChanged={agent.deviceChanged} onResume={() => agent.pause(false)} />

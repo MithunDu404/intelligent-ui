@@ -6,6 +6,7 @@ Nothing but the search words leaves this server (and that contact, to Wikimedia)
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import os
 import re
@@ -17,7 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
-from app import keys
+from app import decide, keys
+from app import model_settings as ms
 from app.geo import _cache_get, _cache_put
 from app.voice_api import same_site
 
@@ -30,6 +32,7 @@ NOT_HERE = re.compile(r"\b(nud(e|es|ity|ism)|naked|erotic\w*|porn\w*|genital\w*|
 TYPES = re.compile(r"^(image/(jpeg|png|webp|gif)|video/(webm|mp4|ogg)|audio/[\w.+-]+|application/ogg)$")
 YOUTUBE_ID = re.compile(r"^[\w-]{11}$")
 MOST_PHOTOS = 6
+THUMB_MAX = 1024 * 1024
 BIGGEST_IMAGE = 12_000_000
 BIGGEST = 400_000_000
 LONGEST = {"video": 20 * 60, "audio": 4 * 60}     # seconds: a longer one is taken only when there is nothing shorter
@@ -106,7 +109,8 @@ async def _commons(http: httpx.AsyncClient, kind: str, query: str) -> list[dict]
         title = re.sub(r"^File:|\.\w{2,5}$", "", page["title"]).replace("_", " ")
         out.append({"src": _here(src), "poster": _here(poster), "youtube": None, "title": _plain(title), "author": _plain(meta.get("Artist")),
                     "licence": meta["LicenseShortName"], "licence_url": meta.get("LicenseUrl"), "page": info["descriptionurl"],
-                    "width": info.get("width") or None, "height": info.get("height") or None, "seconds": info.get("duration"), "_about": about})
+                    "width": info.get("width") or None, "height": info.get("height") or None, "seconds": info.get("duration"), "_about": about,
+                    "_thumb": src if kind == "image" else None})
     return out
 
 
@@ -139,10 +143,12 @@ async def _openverse(http: httpx.AsyncClient, kind: str, query: str) -> list[dic
         about = f"{r.get('title')} {' '.join(t['name'] for t in r.get('tags') or [])}"
         if NOT_HERE.search(about) or r.get("category") == "pronunciation":
             continue
+        thumb = None
         if kind == "image":
             if not (r.get("width") and r.get("height") and r.get("thumbnail")) or min(r["width"], r["height"]) < 300:
                 continue
-            src = r["thumbnail"] + ("?full_size=true" if r["width"] <= SHARP else "")
+            thumb = r["thumbnail"]
+            src = thumb + ("?full_size=true" if r["width"] <= SHARP else "")
         elif urlsplit(r.get("url") or "").netloc not in ("cdn.freesound.org", "upload.wikimedia.org"):
             continue
         else:
@@ -150,7 +156,8 @@ async def _openverse(http: httpx.AsyncClient, kind: str, query: str) -> list[dic
         out.append({"src": _here(src), "poster": None, "youtube": None, "title": _plain(r.get("title")), "author": _plain(r.get("creator")),
                     "licence": {"cc0": "CC0", "pdm": "Public domain"}.get(r["license"], f"CC {r['license'].upper()} {r.get('license_version') or ''}".strip()),
                     "licence_url": r.get("license_url"), "page": r["foreign_landing_url"], "width": r.get("width"), "height": r.get("height"),
-                    "seconds": r["duration"] / 1000 if r.get("duration") else None, "_about": about, "_tags": {w for t in r.get("tags") or [] for w in _words(t["name"])}})
+                    "seconds": r["duration"] / 1000 if r.get("duration") else None, "_about": about,
+                    "_tags": {w for t in r.get("tags") or [] for w in _words(t["name"])}, "_thumb": thumb})
     return out
 
 
@@ -191,6 +198,57 @@ def _why(e: Exception) -> str:
     return "the search gave an answer that can't be read"
 
 
+async def _thumb(http: httpx.AsyncClient, url_str: str | None) -> tuple[str, str] | None:
+    if not url_str:
+        return None
+    u = url_str
+    try:
+        for _ in range(4):
+            if not (url := allowed(u)):
+                return None
+            headers = {"User-Agent": agent(keys.get("wikimedia"))} if url.host.endswith(".wikimedia.org") else {}
+            async with http.stream("GET", url, headers=headers) as res:
+                if res.is_redirect:
+                    loc = res.headers.get("location")
+                    if not loc:
+                        return None
+                    u = urljoin(u, loc)
+                    continue
+                if res.status_code != 200:
+                    return None
+                mime = res.headers.get("content-type", "").split(";")[0].strip().lower()
+                if not mime.startswith("image/") or not TYPES.match(mime):
+                    return None
+                size = res.headers.get("content-length", "")
+                if size.isdigit() and int(size) > THUMB_MAX:
+                    return None
+                chunks, total = [], 0
+                async for chunk in res.aiter_bytes():
+                    total += len(chunk)
+                    if total > THUMB_MAX:
+                        return None
+                    chunks.append(chunk)
+                return mime, base64.b64encode(b"".join(chunks)).decode("ascii")
+    except httpx.HTTPError:
+        return None
+    return None
+
+
+async def _pick_photos(http: httpx.AsyncClient, query: str, hits: list[dict]) -> list[dict]:
+    candidates = hits[:MOST_PHOTOS]
+    thumbs = await asyncio.gather(*(_thumb(http, h.get("_thumb")) for h in candidates))
+    downloaded = [(i, h, t) for i, (h, t) in enumerate(zip(candidates, thumbs)) if t is not None]
+    if not downloaded:
+        return hits
+    question = {"p": {"type": "noul", "instructions": f"Is this a clear photo of {query}?"}}
+    # One photo a request, all at once: six in one request took Google about 8 s, one each about 2.
+    answers = await asyncio.gather(*(decide.ask([{"type": "image", "mime_type": mime, "data": data}], question, http=http)
+                                     for _, _, (mime, data) in downloaded))
+    scored = [(a["p"]["noul"], idx, h) for (idx, h, _), a in zip(downloaded, answers) if a["p"]["noul"] >= 0.2]
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [h for _, _, h in scored]
+
+
 async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = None) -> dict:
     """One file for each thing asked for, None where there is no free one. `problem` says what went wrong."""
     own = http or _client()
@@ -199,6 +257,7 @@ async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = N
     if kind == "video" and not keys.get("youtube") and not keys.get("wikimedia"):
         return {"files": [None], "problem": NO_VIDEOS}
     early: dict[str, list[dict] | BaseException] = {}
+    ranked: dict[str, list[dict]] = {}
     down = False   # these services are asked one at a time, so the rest would fail too
     if kind == "image" and not keys.get("wikimedia"):   # Wikimedia wants one question at a time
         qs = [q for q in dict.fromkeys(queries[:MOST_PHOTOS]) if q.strip() and not NOT_HERE.search(q)]
@@ -226,6 +285,15 @@ async def find(kind: str, queries: list[str], http: httpx.AsyncClient | None = N
                     problem = f"{youtube}so this is from Wikimedia Commons"
             except UNREADABLE as e:
                 problem, down = _why(e), True
+        if kind == "image" and hits and ms.decide().photos and decide.available():
+            q_key = query.strip().lower()
+            if q_key not in ranked:
+                try:
+                    ranked[q_key] = await _pick_photos(own, query, hits)
+                except decide.DecisionFailed as e:
+                    problem = str(e)
+                    ranked[q_key] = hits
+            hits = ranked[q_key]
         used = {f["page"] for f in files if f}
         best = next((h for h in hits if h["page"] not in used), None)
         files.append({k: v for k, v in best.items() if not k.startswith("_")} if best else None)

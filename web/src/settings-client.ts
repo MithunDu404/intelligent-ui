@@ -3,7 +3,11 @@
 export type Role = "visuals" | "exact" | "interactive" | "drawing" | "complex" | "voice";
 export type ChartsBy = "visuals" | "voice";
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
-export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "wikimedia";
+export type Hearing = "deepgram" | "gemini";
+export type Talking = "separate" | "live";
+export interface LiveChoice { voice: string; language: "auto" | "en-IN" | "hi-IN"; thinking: "minimal" | "low" }
+export interface Decide { visuals: boolean; memory: boolean; photos: boolean; drawings: boolean }
+export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "gemini" | "wikimedia";
 /** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
 export interface KeyState { source: "settings" | "env" | null; ends: string | null }
 /** A role: nothing was chosen, so it uses the model of that one. */
@@ -21,6 +25,10 @@ export interface SettingsState {
   roles: Record<Role, RoleState>;
   /** Whose model makes charts, tables and timelines. */
   charts: ChartsBy;
+  hearing: Hearing;
+  talking: Talking;
+  live: LiveChoice;
+  decide: Decide;
   recommended: Pick[];
   default_model: string;
   editable: boolean;
@@ -54,6 +62,23 @@ export const ROLE_TEXT: Record<Role, { title: string; does: string; needs: "stru
 export const CHARTS_TEXT: Record<ChartsBy, { label: string; does: string }> = {
   voice: { label: "Chat", does: "Made along with the answer. Fastest." },
   visuals: { label: "Basic", does: "Made after the answer is planned. Slower." },
+};
+
+export const HEARING_TEXT: Record<Hearing, { label: string; does: string }> = {
+  deepgram: { label: "Deepgram", does: "Paid. Quick to know when you have finished." },
+  gemini: { label: "Gemini", does: "Free with a Google AI Studio key. Good with Hindi and Hinglish." },
+};
+export const TALKING_TEXT: Record<Talking, { label: string; does: string }> = {
+  separate: { label: "In steps", does: "Hear, answer with the Chat model, speak with Sarvam." },
+  live: { label: "Gemini Live", does: "One Google model hears, answers and speaks. Free, and quick to reply." },
+};
+export const LIVE_VOICES = ["Zephyr", "Puck", "Kore", "Charon", "Aoede", "Fenrir", "Leda", "Orus"];
+export const LIVE_LANGUAGES: [LiveChoice["language"], string][] = [["auto", "Any"], ["en-IN", "English (India)"], ["hi-IN", "Hindi"]];
+export const DECIDE_TEXT: Record<keyof Decide, { title: string; does: string }> = {
+  visuals: { title: "Which visual", does: "Picks the kind of visual in a moment, instead of asking the Basic model." },
+  memory: { title: "Which notes", does: "Sends only the memory notes that matter to each question. Fewer tokens." },
+  photos: { title: "Which photos", does: "Looks at the photos found and keeps those that show what you asked for." },
+  drawings: { title: "Check drawings", does: "Looks at a finished drawing and draws it once more when it looks wrong." },
 };
 
 export const THINKING_TEXT: Record<Thinking, string> = {
@@ -113,7 +138,7 @@ export async function json<T>(r: Response): Promise<T> {
 export const getSettings = (f: typeof fetch = fetch) => f("/api/settings").then((r) => json<SettingsState>(r));
 export const getModels = (refresh = false, f: typeof fetch = fetch) =>
   f(`/api/models${refresh ? "?refresh=1" : ""}`).then((r) => json<ModelList>(r));
-export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking } | null> & { charts: ChartsBy }>, f: typeof fetch = fetch) =>
+export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking } | null> & { charts: ChartsBy; hearing: Hearing; talking: Talking; live: LiveChoice; decide: Decide }>, f: typeof fetch = fetch) =>
   f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => json<SettingsState>(r));
 export const saveKey = (name: KeyName, key: string, f: typeof fetch = fetch) =>

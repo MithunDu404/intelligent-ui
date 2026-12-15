@@ -112,6 +112,22 @@ def test_who_makes_charts_is_saved_beside_the_models(monkeypatch):
     assert got["charts"] == "voice" and got["roles"]["voice"]["model"] == "a/b" and "charts" in got["problems"][0]
 
 
+def test_voice_and_quick_choices_are_kept_and_a_bad_one_costs_nothing_else():
+    c = local()
+    got = c.get("/api/settings").json()
+    assert (got["hearing"], got["talking"], got["live"]["voice"], got["decide"]["visuals"]) == ("deepgram", "separate", "Zephyr", False)
+    got = c.put("/api/settings", json={"hearing": "gemini", "talking": "live", "live": {"voice": "Kore", "language": "hi-IN"},
+                                       "decide": {"visuals": True, "photos": True}}).json()
+    assert (got["hearing"], got["talking"], got["live"], got["decide"]) == (
+        "gemini", "live", {"voice": "Kore", "language": "hi-IN", "thinking": "minimal"},
+        {"visuals": True, "memory": False, "photos": True, "drawings": False})
+    assert c.put("/api/settings", json={"hearing": "someone"}).status_code == 422
+    assert c.put("/api/settings", json={"live": {"voice": "a voice; with spaces"}}).status_code == 422
+    ms.settings_path().write_text('{"hearing": "someone", "talking": "live"}')
+    got = c.get("/api/settings").json()
+    assert got["hearing"] == "deepgram" and got["talking"] == "live" and "Who hears you" in got["problems"][0]
+
+
 def test_only_this_computer_can_change_settings(monkeypatch):
     remote = TestClient(app, client=("203.0.113.9", 50000))
     assert remote.get("/api/settings").json()["editable"] is False

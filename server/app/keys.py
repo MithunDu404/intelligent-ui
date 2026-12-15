@@ -17,13 +17,15 @@ from loguru import logger
 from app import model_settings as ms
 
 ENV = {"openrouter": "OPENROUTER_API_KEY", "deepgram": "DEEPGRAM_API_KEY", "sarvam": "SARVAM_API_KEY", "youtube": "YOUTUBE_API_KEY",
-       "wikimedia": "WIKIMEDIA_CONTACT"}   # not a key but an email address, website or user name: Wikimedia turns programs without one away
-TITLE = {"openrouter": "OpenRouter", "deepgram": "Deepgram", "sarvam": "Sarvam", "youtube": "YouTube", "wikimedia": "Wikimedia"}
+       "gemini": "GEMINI_API_KEY", "wikimedia": "WIKIMEDIA_CONTACT"}   # not a key but an email address, website or user name: Wikimedia turns programs without one away
+TITLE = {"openrouter": "OpenRouter", "deepgram": "Deepgram", "sarvam": "Sarvam", "youtube": "YouTube", "gemini": "Google AI Studio",
+         "wikimedia": "Wikimedia"}
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEEPGRAM_GRANT_URL = "https://api.deepgram.com/v1/auth/grant"
 YOUTUBE_URL = "https://www.googleapis.com/youtube/v3/videos"
 WIKIMEDIA_URL = "https://commons.wikimedia.org/w/api.php?action=query&format=json&meta=siteinfo"
 SARVAM_URL = "https://api.sarvam.ai"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 SHAPE = re.compile(r"^[\x21-\x7e]{12,400}$")
 CONTACT = re.compile(r"^([^\s@()]+@[^\s@()]+\.\w{2,}|https?://[^\s()]{4,}|User:[^\s()]+)$")
 
@@ -61,6 +63,11 @@ def load() -> dict[str, str]:
         return {}
 
 
+def gemini_url() -> str:
+    """Another address that speaks the Gemini API, such as a local stand-in, from GEMINI_BASE_URL."""
+    return os.getenv("GEMINI_BASE_URL", GEMINI_URL)
+
+
 def get(name: str) -> str | None:
     return load().get(name) or os.getenv(ENV[name]) or None
 
@@ -94,6 +101,8 @@ async def refused(name: str, key: str, http: httpx.AsyncClient) -> bool:
         r = await http.post(DEEPGRAM_GRANT_URL, json={"ttl_seconds": 30}, headers={"Authorization": f"Token {key}"})
     elif name == "youtube":   # Google answers 400 to a wrong key, and 403 when YouTube is not switched on for it
         r = await http.get(YOUTUBE_URL, params={"part": "id", "id": "jNQXAC9IVRw"}, headers={"X-Goog-Api-Key": key})
+    elif name == "gemini":   # Google answers 400 to a wrong key
+        r = await http.get(f"{gemini_url()}/models", params={"pageSize": 1}, headers={"x-goog-api-key": key})
     elif name == "wikimedia":
         from app.media import agent
         r = await http.get(WIKIMEDIA_URL, headers={"User-Agent": agent(key)})
@@ -101,4 +110,4 @@ async def refused(name: str, key: str, http: httpx.AsyncClient) -> bool:
         r = await http.post(f"{SARVAM_URL}/text-to-speech", json={}, headers={"api-subscription-key": key})
     if r.status_code >= 500:
         r.raise_for_status()
-    return r.status_code in {"wikimedia": (400, 401, 403, 429), "youtube": (400, 401, 403)}.get(name, (401, 403))
+    return r.status_code in {"wikimedia": (400, 401, 403, 429), "youtube": (400, 401, 403), "gemini": (400, 401, 403)}.get(name, (401, 403))

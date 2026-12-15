@@ -11,7 +11,7 @@ def page(host="localhost", client="127.0.0.1"):
 
 def test_notes_are_kept_replaced_and_forgotten():
     c = page()
-    assert c.get("/api/memory").json() == {"allowed": True, "notes": []}
+    assert c.get("/api/memory").json() == {"allowed": True, "notes": [], "chosen": False}
     c.post("/api/memory", json={"text": " Answer in   short points "})
     c.post("/api/memory", json={"text": "Salary comes on the 1st", "channel": "expenses"})
     notes = c.post("/api/memory", json={"text": "answer in short points"}).json()["notes"]   # the same one again
@@ -37,7 +37,7 @@ def test_what_is_empty_too_long_or_too_much_is_refused(monkeypatch):
 def test_only_this_computers_own_page_sees_them():
     page().post("/api/memory", json={"text": "private"})
     phone = page("192.168.1.5", "192.168.1.9")
-    assert phone.get("/api/memory").json() == {"allowed": False, "notes": []}
+    assert phone.get("/api/memory").json() == {"allowed": False, "notes": [], "chosen": False}
     assert phone.post("/api/memory", json={"text": "x"}).status_code == 403
     for method, at in (("get", ""), ("post", ""), ("delete", "/1")):
         assert getattr(page(), method)(f"/api/memory{at}", headers={"sec-fetch-site": "cross-site"}).status_code == 403

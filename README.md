@@ -195,6 +195,15 @@ Add a Deepgram key (hears you) and a Sarvam key (speaks the answers) in **Settin
 
 Your voice goes from the browser straight to Deepgram, with a token that lasts 60 seconds. Only sound around speech is sent.
 
+With a Google AI Studio key (free tier) there are two more choices under **Settings, Voice**:
+
+- **Hearing: Gemini Transcribe Live** instead of Deepgram, for talking and dictating. It tells Hindi, English and the two mixed apart by itself.
+- **Talking: Gemini Live**. One Google session hears you, answers with the same tools (visuals, apps, memory) and speaks, so OpenRouter, Deepgram and Sarvam are not used during a call. Pick its voice, language and how much it thinks. Typing outside a call still uses your OpenRouter model.
+
+The page opens Google's socket itself with a one-use token the server makes, locked to the setup it wrote, so the key never leaves the server. On the free tier Google may use what is sent to improve its products.
+
+**Settings, Quick choices** lets Gemini Decision (the same key) make small choices that would otherwise cost a model call or not be made at all: picking the visual when no rule fits, sending only the memory notes that matter for a question, putting the photo that best shows the thing first, and looking at a finished drawing to redraw it once when it is poor. Each is off until you turn it on; a failure is shown, never quietly replaced.
+
 Text longer than 1,200 characters skips the agent and goes straight to the visual writer, as everything does in demo mode.
 
 ### On your phone
@@ -250,7 +259,8 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 | `INTELLIGENT_UI_HOSTS` | unset | Names the app may be opened under besides `localhost` and plain addresses, when a proxy on the same computer passes requests on. |
 | `INTELLIGENT_UI_PER_MINUTE` | `60` | How many visuals, and how many answers, one visitor may ask for in a minute. `0` for no limit. |
 | `INTELLIGENT_UI_DEMO` | unset | Set to `1` to force demo mode. |
-| `DEEPGRAM_API_KEY` | unset | Hears you. Needed to talk. |
+| `DEEPGRAM_API_KEY` | unset | Hears you, unless Settings picks Gemini to hear. |
+| `GEMINI_API_KEY` | unset | Google AI Studio: Gemini Transcribe Live, Gemini Live and Gemini Decision, each chosen in Settings. `GEMINI_BASE_URL` points it elsewhere. |
 | `VOICE_AGENT_BUDGET_USD` | no limit | Stop the conversation after this much OpenRouter spend since the server started. Visuals are not counted. |
 | `VOICE_AGENT_TTS_CHAR_LIMIT` | no limit | Stop speaking after this many characters since the server started. |
 | `GEOCODER_URL`, `ROUTING_URL` | OpenStreetMap's free services | Where place names are looked up (Nominatim) and roads are found (OSRM). |

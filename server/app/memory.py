@@ -15,6 +15,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, TypeAdapter
 
+from app import decide
 from app import model_settings as ms
 from app.settings_api import can_edit, own_page
 from app.voice_api import same_site
@@ -53,12 +54,34 @@ def save(notes: list[Note]) -> None:
 
 def everything(request: Request) -> dict:
     allowed = can_edit(request)
-    return {"allowed": allowed, "notes": [n.model_dump() for n in load()] if allowed else []}
+    return {"allowed": allowed, "notes": [n.model_dump() for n in load()] if allowed else [],
+            "chosen": allowed and ms.decide().memory and decide.available()}
 
 
 @router.get("", dependencies=[Depends(same_site)])
 async def every(request: Request):
     return everything(request)
+
+
+@router.get("/relevant", dependencies=[Depends(same_site)])
+async def relevant(request: Request, q: str = "", channel: str = ""):
+    if not can_edit(request):
+        return {"notes": []}
+    notes = [n for n in load() if n.channel in (channel, "")]
+    if ms.decide().memory and decide.available() and len(notes) > 8 and q.strip():
+        questions = {
+            str(n.id): {
+                "type": "noul",
+                "instructions": f"Does this note matter for answering the question?\nNote: {n.text}",
+            }
+            for n in notes
+        }
+        try:
+            answers = await decide.ask(q, questions)
+        except decide.DecisionFailed as e:
+            raise HTTPException(502, str(e))
+        notes = [n for n in notes if answers[str(n.id)]["noul"] >= 0.5]
+    return {"notes": [n.model_dump() for n in notes]}
 
 
 @router.post("", dependencies=[Depends(own_page)])
