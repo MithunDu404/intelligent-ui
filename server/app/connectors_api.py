@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import jsonschema
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -36,6 +37,7 @@ class Changes(BaseModel):
     on: bool | None = None
     name: str | None = Field(None, max_length=40)
     key: str | None = Field(None, max_length=4000)
+    sign_out: bool | None = None
     tools: dict[str, cn.Mode] | None = None
 
 
@@ -91,8 +93,10 @@ async def add(body: New, request: Request):
         if not e.must_sign_in:
             raise HTTPException(400, f"{e} It wasn't added.") from e
         c = c.model_copy(update={"must_sign_in": True, "problem": str(e)})
-    c = c.model_copy(update={"id": cn.new_id(name)})
-    cn.save([*cn.load(), c])
+    async with cn.saving:
+        clean_name(name)
+        c = c.model_copy(update={"id": cn.new_id(name)})
+        cn.save([*cn.load(), c])
     return {**everything(request), "id": c.id}
 
 
@@ -108,20 +112,27 @@ async def edit(id: str, body: Changes, request: Request):
             to = {**await cn.look(c.model_copy(update={"key": key, "sign_in": None})), "key": key, "sign_in": None}
         except cn.CannotConnect as e:
             raise HTTPException(400, f"{e} The key wasn't changed.") from e
-    if body.name is not None:
-        to["name"] = clean_name(body.name, but=id)
-    if body.on is not None:
-        to["on"] = body.on
-    if body.tools:
-        to["tools"] = [t.model_copy(update={"mode": body.tools.get(t.name, t.mode)}) for t in to.get("tools", c.tools)]
-    cn.change(id, **to)
+    async with cn.saving:
+        cur = one(id)
+        if "key" in to:
+            cn.cancel_sign_in(id)
+        if body.sign_out:
+            cn.cancel_sign_in(id)
+            to.update({"sign_in": None, "must_sign_in": True})
+        if body.name is not None:
+            to["name"] = clean_name(body.name, but=id)
+        if body.on is not None:
+            to["on"] = body.on
+        if body.tools:
+            to["tools"] = [t.model_copy(update={"mode": body.tools.get(t.name, t.mode)}) for t in to.get("tools", cur.tools)]
+        cn.change(id, **to)
     return everything(request)
 
 
 @router.delete("/{id}", dependencies=[Depends(own_page)])
 async def remove(id: str, request: Request):
     one(id)
-    cn.forget(id)
+    await cn.aforget(id)
     return everything(request)
 
 
@@ -137,13 +148,24 @@ async def call(id: str, body: Call):
     tool = next((t for t in c.tools if t.name == body.tool), None)
     if tool is None or tool.mode == "off" or not c.on:
         raise HTTPException(403, "This tool is switched off in Settings.")
+    if tool.takes:
+        try:
+            jsonschema.validate(body.args, tool.takes)
+        except jsonschema.ValidationError as e:
+            raise HTTPException(400, f"Invalid arguments for {tool.name}: {e.message}") from e
+        except jsonschema.SchemaError as e:
+            raise HTTPException(400, f"Tool {tool.name} has an invalid input schema.") from e
     try:
         result = await cn.call(c, tool.name, body.args)
     except cn.CannotConnect as e:
-        cn.change(id, problem=str(e), must_sign_in=e.must_sign_in)
+        fix: dict[str, Any] = {"problem": str(e), "must_sign_in": e.must_sign_in}
+        if e.must_sign_in and not c.key:
+            fix["sign_in"] = None
+        await cn.achange(id, **fix)
         raise HTTPException(502, str(e)) from e
-    if c.problem:
-        cn.change(id, problem=None, must_sign_in=False)
+    async with cn.saving:
+        if (fresh := cn.find(id)) and (fresh.problem or fresh.must_sign_in):
+            cn.change(id, problem=None, must_sign_in=False)
     return result
 
 

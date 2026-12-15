@@ -50,7 +50,7 @@ test("a yes from a button does it, and the channel's answer follows", async () =
   says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "May I?" }];
   assert.match(await desk.hand("shop", "Sell a pen", 1, on()), /Not done yet: it needs the user's yes/);
   assert.deepEqual(calls, []); assert.equal(handed.length, 0);
-  assert.deepEqual(desk.asks().map((a) => [a.channel, a.order, a.what, a.details]), [["shop", 1, "Shop: sell (what: pen)", ["what: pen"]]]);
+  assert.deepEqual(desk.asks().map((a) => [a.channel, a.order, a.what, a.details]), [["shop", 1, "Shop: sell (what: pen)", ["What: pen"]]]);
   says = [{ text: "Sold one pen." }];
   await desk.answer("shop", true);
   assert.deepEqual(calls, [{ what: "pen" }]);
@@ -78,7 +78,7 @@ test("a no, or going on to something else, does nothing", async () => {
     says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "May I?" }];
     await desk.hand("shop", "Sell a pen", order, on());
     if (order === 1) assert.match(await desk.answer("shop", false), /said no/);
-    else { desk.drop(5); assert.equal(desk.asks().length, 1); desk.drop(6); }
+    else { await desk.drop(5); assert.equal(desk.asks().length, 1); await desk.drop(6); }
     assert.equal(desk.asks().length, 0);
     assert.equal(works.get(order)!.did[0].state, "dropped");
   }

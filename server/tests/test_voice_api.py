@@ -18,7 +18,7 @@ def api(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     for name in ("OPENROUTER_API_KEY", "DEEPGRAM_API_KEY", "SARVAM_API_KEY"):
         monkeypatch.setenv(name, f"secret-{name}")
-    return TestClient(app)
+    return TestClient(app, headers={"origin": "http://testserver"})
 
 
 @pytest.fixture
@@ -185,7 +185,7 @@ def test_a_website_that_points_its_name_at_this_computer_is_refused(upstream, mo
     monkeypatch.delenv("INTELLIGENT_UI_DEMO", raising=False)
 
     def status(host):
-        return TestClient(app, base_url=f"http://{host}", client=("127.0.0.1", 50000)).post(f"{BASE}/chat", json=ask).status_code
+        return TestClient(app, base_url=f"http://{host}", client=("127.0.0.1", 50000), headers={"origin": f"http://{host}"}).post(f"{BASE}/chat", json=ask).status_code
     assert status("rebound.example") == 403
     assert status("localhost:8000") == status("127.0.0.1:8000") == status("192.168.1.4:5173") == 200
     monkeypatch.setenv("INTELLIGENT_UI_HOSTS", "other.example, rebound.example")
@@ -199,3 +199,112 @@ def test_too_many_requests_in_a_minute(api, upstream, monkeypatch):
     now = spending.time.monotonic()
     monkeypatch.setattr(spending.time, "monotonic", lambda: now + 61)
     assert api.post(f"{BASE}/chat", json=ask).status_code == 200
+
+
+def test_cost_ignores_reply_text_and_counts_only_usage(api, upstream, monkeypatch):
+    _, replies = upstream
+    bad_sse = (
+        b'data: {"choices":[{"delta":{"content":"{\\"cost\\": 500}"}}]}\n\n'
+        b'data: {"choices":[{"delta":{"content":""},"cost":500}]}\n\n'
+        b'data: {"choices":[],"usage":{"cost":0.05}}\n\n'
+        b'data: [DONE]\n\n'
+    )
+    replies["openrouter.ai"] = lambda: httpx.Response(200, content=bad_sse, headers={"content-type": "text/event-stream"})
+    assert api.post(f"{BASE}/chat", json={"messages": [{"role": "user", "content": "hi"}]}).status_code == 200
+    assert spending.spent["usd"] == pytest.approx(0.05)
+
+
+def test_same_site_requires_header_on_mutations_and_checks_scheme_and_case(upstream, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "secret-OPENROUTER_API_KEY")
+    monkeypatch.delenv("INTELLIGENT_UI_DEMO", raising=False)
+    bare = TestClient(app)
+    assert bare.get("/api/connectors").status_code == 200
+    assert bare.post(f"{BASE}/chat", json={"messages": []}).status_code == 403
+    assert bare.post(f"{BASE}/chat", json={"messages": []}, headers={"origin": "HTTP://TestServer"}).status_code == 200
+    assert bare.post(f"{BASE}/chat", json={"messages": []}, headers={"origin": "https://testserver"}).status_code == 403
+
+
+def test_budget_blocks_tokens_and_live_setup_cleans_and_caps(api, upstream, monkeypatch):
+    from app import gemini, model_settings as ms
+
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini")
+    ms.save(ms.SavedSettings(talking="live"))
+
+    setup = gemini.live_setup({
+        "system": "hi",
+        "tools": [{
+            "name": "do_it",
+            "parameters": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$defs": {"Item": {"type": "object", "properties": {"x": {"type": "string"}}, "additionalProperties": False}},
+                "type": "object",
+                "properties": {"item": {"$ref": "#/$defs/Item"}, "nested": {"$schema": "x", "type": "string"}},
+                "additionalProperties": False,
+            },
+        }],
+    }, ms.live())
+    decl = setup["tools"][0]["functionDeclarations"][0]
+    assert decl["description"] == "do_it"
+    assert "$schema" not in json.dumps(decl["parametersJsonSchema"])
+    assert "$defs" not in json.dumps(decl["parametersJsonSchema"])
+    assert "$ref" not in json.dumps(decl["parametersJsonSchema"])
+    assert "additionalProperties" not in json.dumps(decl["parametersJsonSchema"])
+    assert decl["parametersJsonSchema"]["properties"]["item"]["properties"]["x"] == {"type": "string"}
+
+    too_many = {"system": "hi", "tools": [{"name": f"t{i}"} for i in range(129)]}
+    with pytest.raises(ValueError, match="128"):
+        gemini.live_setup(too_many, ms.live())
+    assert api.post(f"{BASE}/live-token", json=too_many).status_code == 400
+
+    monkeypatch.setenv("VOICE_AGENT_BUDGET_USD", "0.1")
+    spending.spent["usd"] = 0.2
+    assert api.post(f"{BASE}/stt-token").status_code == 402
+    assert api.post(f"{BASE}/live-token", json={"system": "hi", "tools": []}).status_code == 402
+
+
+def test_stream_errors_and_stt_openrouter_base_url(api, upstream, monkeypatch):
+    sent, _ = upstream
+
+    class BrokenChatStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'
+            raise httpx.ReadError("drop")
+
+    class BrokenAudioStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"\x01\x02"
+            raise httpx.ReadError("drop")
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        if request.url.path.endswith("/chat/completions"):
+            return httpx.Response(200, stream=BrokenChatStream(), headers={"content-type": "text/event-stream"})
+        if request.url.path.endswith("/text-to-speech/stream"):
+            return httpx.Response(200, stream=BrokenAudioStream())
+        if request.url.host == "api.deepgram.com":
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 60})
+        return httpx.Response(200)
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(voice_api, "client", lambda: http)
+
+    r = api.post(f"{BASE}/chat", json={"messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 200 and b'"error"' in r.content and b'"message"' in r.content
+    t = api.post(f"{BASE}/tts", json={"text": "hi"})
+    assert t.status_code == 200 and t.content == b"\x01\x02"
+
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "http://127.0.0.1:9999/v1")
+    with TestClient(app, headers={"origin": "http://testserver"}) as c:
+        assert c.post(f"{BASE}/stt-token").status_code == 200
+    assert any(str(req.url) == "http://127.0.0.1:9999/v1/models" for req in sent)
+    assert voice_api._warming == set()
+
+
+def test_live_without_a_google_key_says_so_instead_of_falling_back(api, monkeypatch):
+    from app import model_settings as ms
+
+    ms.save(ms.SavedSettings(talking="live"))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert api.get(f"{BASE}/status").json()["live"] is True
+    r = api.post(f"{BASE}/live-token", json={"system": "hi", "tools": []})
+    assert r.status_code == 503 and "Google" in r.text

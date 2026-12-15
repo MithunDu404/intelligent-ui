@@ -39,7 +39,6 @@ MAX_ANSWER_TOKENS = 4000
 TTS_MAX_CHARS = 600
 TTS_VOICES = {"bulbul:v4-flash": "ishita_enhi_companion", "bulbul:v3": "ishita"}   # model -> default voice
 VOICE_ID = re.compile(r"^[a-z0-9_]{2,60}$")
-COST = re.compile(r'"cost":\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*[,}]')
 
 _client: httpx.AsyncClient | None = None
 _warming: set[asyncio.Task] = set()
@@ -52,6 +51,19 @@ def client() -> httpx.AsyncClient:
     if _client is None:
         _client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10), limits=httpx.Limits(keepalive_expiry=KEEP_OPEN))
     return _client
+
+
+async def close() -> None:
+    global _client
+    tasks = list(_warming)
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    _warming.clear()
+    if _client is not None:
+        c, _client = _client, None
+        await c.aclose()
 
 
 LOCAL = {"127.0.0.1", "::1", "localhost"}
@@ -84,7 +96,21 @@ def same_site(request: Request) -> None:
         allowed = site in ("same-origin", "none")
     else:
         origin = request.headers.get("origin")
-        allowed = origin is None or origin.partition("://")[2] == request.headers.get("host")
+        if origin is None:
+            allowed = request.method not in ("POST", "PATCH", "PUT", "DELETE")
+        else:
+            try:
+                parts = urlsplit(origin)
+            except ValueError:
+                allowed = False
+            else:
+                host = (request.headers.get("host") or request.url.netloc).lower()
+                allowed = (
+                    bool(parts.scheme and parts.netloc)
+                    and not parts.path and not parts.query and not parts.fragment
+                    and parts.scheme.lower() == request.url.scheme.lower()
+                    and parts.netloc.lower() == host
+                )
     if not allowed:
         raise HTTPException(403, "Requests from other sites are not allowed.")
 
@@ -183,16 +209,42 @@ async def chat(request: Request):
         return fail(502, "Could not reach OpenRouter.")
 
     async def through():
-        tail = ""
+        buf = b""
+        cost: float | None = None
+
+        def scan(line: bytes) -> None:
+            nonlocal cost
+            s = line.decode("utf-8", errors="ignore").strip()
+            if not s.startswith("data:"):
+                return
+            raw = s[5:].strip()
+            if not raw or raw == "[DONE]":
+                return
+            try:
+                obj = json.loads(raw)
+            except ValueError:
+                return
+            usage = obj.get("usage") if isinstance(obj, dict) else None
+            c = usage.get("cost") if isinstance(usage, dict) else None
+            if isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) and c >= 0:
+                cost = float(c)
+
         try:
             async for chunk in upstream.aiter_bytes():
-                tail = (tail + chunk.decode(errors="ignore"))[-4000:]
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    scan(line)
                 yield chunk
+        except httpx.HTTPError as e:
+            logger.warning(f"OpenRouter stream interrupted: {e!r}")
+            yield f"data: {json.dumps({'error': {'message': 'The reply was cut off before it finished.'}})}\n\n".encode()
         finally:
             await upstream.aclose()
-            costs = COST.findall(tail)
-            if costs:
-                spent["usd"] += float(costs[-1])
+            if buf:
+                scan(buf)
+            if cost is not None:
+                spent["usd"] += cost
 
     return StreamingResponse(through(), upstream.status_code,
                              media_type=upstream.headers.get("content-type", "application/json"),
@@ -208,6 +260,8 @@ async def warm(url: str) -> None:
 
 @router.post("/stt-token", dependencies=[Depends(same_site)])
 async def stt_token(request: Request):
+    if over_budget():
+        return fail(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
     if model_settings.hearing() == "gemini":
         body = await read_body(request) or {}
         words = body.get("keyterms")
@@ -221,7 +275,7 @@ async def stt_token(request: Request):
     if not key:
         return fail(503, "There is no Deepgram key. Add it in Settings.")
     # A conversation is starting: connect to the other services now, so the first reply doesn't wait for it.
-    for url in (SARVAM_URL, f"{OPENROUTER_BASE_URL}/models"):
+    for url in (SARVAM_URL, f"{os.getenv('OPENROUTER_BASE_URL', OPENROUTER_BASE_URL)}/models"):
         later(warm(url))
     try:
         r = await client().post(DEEPGRAM_GRANT_URL, json={"ttl_seconds": 60}, headers={"Authorization": f"Token {key}"})
@@ -243,8 +297,13 @@ async def stt_token(request: Request):
 async def live_token(request: Request):
     if model_settings.talking() != "live":
         return fail(409, "Talking isn't set to Gemini Live. Choose it under Settings, Voice.")
+    if over_budget():
+        return fail(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
     body = await read_body(request, MAX_CHAT_BODY)
-    setup = gemini.live_setup(body, model_settings.live()) if body is not None else None
+    try:
+        setup = gemini.live_setup(body, model_settings.live()) if body is not None else None
+    except ValueError as e:
+        return fail(400, str(e))
     if setup is None:
         return fail(400, "Bad request body.")
     try:
@@ -318,6 +377,8 @@ async def tts(request: Request) -> Response:
         try:
             async for chunk in upstream.aiter_bytes():
                 yield chunk
+        except httpx.HTTPError as e:
+            logger.warning(f"Sarvam stream interrupted: {e!r}")
         finally:
             await upstream.aclose()
 

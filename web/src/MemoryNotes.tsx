@@ -47,7 +47,7 @@ export function MemoryNotes({ memory, onMemory, channels }: {
                   ) : <><span lang={langOf(n.text)}>{n.text}</span>
                     <span className="note-acts">
                       <IconButton icon="pen" size={16} disabled={busy} label={`Change: ${n.text}`} title="Change" onClick={() => setChanging({ id: n.id, text: n.text })} />
-                      <IconButton icon="trash" size={16} disabled={busy} label={`Forget: ${n.text}`} title="Forget" onClick={() => void run(() => forgetNote(n.id)).then((ok) => ok && setGone(n))} /></span></>}</li>
+                      <IconButton icon="trash" danger size={16} disabled={busy} label={`Forget: ${n.text}`} title="Forget" onClick={() => void run(() => forgetNote(n.id)).then((ok) => ok && setGone(n))} /></span></>}</li>
                 ))}
               </ul>
             </section>

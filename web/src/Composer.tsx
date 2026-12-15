@@ -46,9 +46,18 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
     return () => window.removeEventListener("resize", fit);
   }, [text, start, on, input]);
   useLayoutEffect(() => {
-    if (!text) setTall(false);
-    else if (!tall && input.current!.scrollHeight > ONE_LINE) setTall(true);
-  }, [text, tall, input]);
+    const el = input.current;
+    if (!el || !text) { setTall(false); return; }
+    const box = el.parentElement;
+    const had = box?.classList.contains("box-tall");
+    if (had) box!.classList.remove("box-tall");
+    const prev = el.style.height;
+    if (!CSS.supports("field-sizing", "content")) el.style.height = "auto";
+    const needsTall = el.scrollHeight > ONE_LINE;
+    if (!CSS.supports("field-sizing", "content")) el.style.height = prev;
+    if (had) box!.classList.add("box-tall");
+    setTall(needsTall);
+  }, [text, input]);
   useEffect(() => setNeeds(""), [text, working]);
 
   // Keys are loud, so the microphone is off while you type in a live conversation, and on again once you send.
@@ -124,19 +133,19 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             if (e.key === "ArrowUp" && !text && last) { e.preventDefault(); onText(last); }
           }} />
-        {!dictating && <button type="button" className="round round-plain box-clip" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={20} /></button>}
+        {!dictating && <button type="button" className="round round-plain box-clip" onClick={() => chooser.current!.click()} aria-label="Add a file" title="Add a text file, such as a .csv"><Icon name="clip" size={18} /></button>}
         <input ref={chooser} type="file" hidden accept=".csv,.tsv,.txt,.md,.json,.log,text/*" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
         <div className="box-acts">
           {on ? <>
-            <button type="button" className={`round ${muted ? "round-live" : "round-plain"}`} onClick={() => agent.setMuted(!muted)} aria-pressed={muted} aria-label="Mute" title={muted ? "Unmute" : "Mute"}><Icon name={muted ? "micOff" : "mic"} size={20} /></button>
-            <button type="button" className="round round-plain" onClick={agent.stopVoice} aria-label="End the voice conversation" title="End the voice conversation"><Icon name="close" size={20} /></button>
+            <button type="button" className={`round ${muted ? "round-muted" : "round-plain"}`} onClick={() => agent.setMuted(!muted)} aria-pressed={muted} aria-label="Mute" title={muted ? "Unmute" : "Mute"}><Icon name={muted ? "micOff" : "mic"} size={18} /></button>
+            <button type="button" className="round round-end" onClick={agent.stopVoice} aria-label="End the voice conversation" title="End the voice conversation"><Icon name="close" size={18} /></button>
           </> : (!filled || dictating || !busy) && (
-            <button type="button" className={`round ${dictating ? "round-live" : "round-plain"}${filled && !dictating ? " wide-only" : ""}`} onClick={dictate} aria-pressed={dictating}
-              aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={20} /></button>
+            <button type="button" className={`round ${dictating ? "round-live" : "round-plain"}`} onClick={dictate} aria-pressed={dictating}
+              aria-label="Dictate" title={dictating ? "Stop dictating" : "Dictate into the text box"}><Icon name={dictating ? "stop" : "mic"} size={dictating ? 16 : 18} {...(dictating && { fill: "currentColor", stroke: "none" })} /></button>
           )}
-          {busy && <button type="button" className={filled ? "round" : "round round-solid"} onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={20} fill="currentColor" /></button>}
-          {filled ? <button type="submit" className="round round-solid" disabled={over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={20} /></button>
-            : !busy && !on && !dictating && <button type="button" className="round round-solid" onClick={talk} disabled={phase === "starting"} aria-label="Talk" title="Talk instead of typing"><Icon name="talk" size={20} /></button>}
+          {busy && <button type="button" className={filled ? "round" : "round round-solid"} onClick={onStop} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={16} fill="currentColor" stroke="none" /></button>}
+          {filled ? <button type="submit" className="round round-solid" disabled={over > 0} aria-label="Send" title="Send (Enter)"><Icon name="send" size={18} strokeWidth={2} /></button>
+            : !busy && !on && !dictating && <button type="button" className="round round-solid" onClick={talk} disabled={phase === "starting"} aria-label="Talk" title="Talk instead of typing"><Icon name="talk" size={18} strokeWidth={1.9} /></button>}
         </div>
       </div>
       {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}

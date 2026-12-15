@@ -54,13 +54,13 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
         {sure ? (
           <div className="key-acts" role="group" aria-label={`Remove the ${title} ${what}?`}>
             <button type="button" className="btn btn-sm" autoFocus disabled={busy} onClick={() => setSure(false)}>Keep it</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy} aria-label={`Remove the ${title} ${what}`} onClick={() => void run(() => deleteKey(name), () => "Removed.")}>{busy ? "Removing…" : "Remove"}</button>
+            <button type="button" className="btn btn-danger btn-sm" disabled={busy} aria-label={`Remove the ${title} ${what}`} onClick={() => void run(() => deleteKey(name), () => "Removed.")}>{busy ? "Removing…" : "Remove"}</button>
           </div>
         ) : editable && !open && (
           <div className="key-acts">
             {now.source ? <IconButton icon="pen" label={`Change the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }} />
               : <button type="button" className="btn btn-sm" aria-label={`Add the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }}>Add</button>}
-            {now.source === "settings" && <IconButton icon="trash" label={`Remove the ${title} ${what}`} disabled={busy} onClick={() => { setTold(null); setSure(true); }} />}
+            {now.source === "settings" && <IconButton icon="trash" danger label={`Remove the ${title} ${what}`} disabled={busy} onClick={() => { setTold(null); setSure(true); }} />}
           </div>
         )}
       </div>
@@ -75,7 +75,7 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
           </div>
         </form>
       )}
-      <p id={`${id}-told`} className={told?.wrong ? "problem small" : "small"} role={told?.wrong ? "alert" : "status"}>{told?.text}</p>
+      <p id={`${id}-told`} className={told?.wrong ? "problem small" : told ? "ok-text small" : "small"} role={told?.wrong ? "alert" : "status"}>{told?.text}</p>
     </li>
   );
 }

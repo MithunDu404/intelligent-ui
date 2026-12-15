@@ -7,8 +7,8 @@ const GAP = 4;
 const FAR = 40;   // the page has scrolled away from under it
 
 /** One line of a menu. */
-export function Choice({ icon, children, ...rest }: { icon: IconName; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" {...rest}><Icon name={icon} /><span>{children}</span></button>;
+export function Choice({ icon, danger = false, className = "", children, ...rest }: { icon: IconName; danger?: boolean; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...rest} className={`${danger ? "choice-danger " : ""}${className}`.trim()}><Icon name={icon} /><span>{children}</span></button>;
 }
 
 /** The three dots and what is behind them: next to the button, or on a phone a sheet from the bottom. `about` names there what it is for. */
@@ -29,7 +29,7 @@ export function Menu({ label, about, children }: { label: string; about?: string
       el.style.left = `${Math.max(EDGE, Math.min(at.right - width, document.documentElement.clientWidth - width - EDGE))}px`;
       el.style.top = `${at.bottom + GAP + height > window.innerHeight - EDGE ? Math.max(EDGE, at.top - GAP - height) : at.bottom + GAP}px`;
     }
-    el.querySelector("button")?.focus({ preventScroll: true });
+    el.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
     const el = list.current;
@@ -53,7 +53,8 @@ export function Menu({ label, about, children }: { label: string; about?: string
             const to = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (!to) return;
             e.preventDefault();
-            const all = [...list.current!.querySelectorAll<HTMLButtonElement>("button")];
+            const all = [...list.current!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+            if (!all.length) return;
             all[(all.indexOf(document.activeElement as HTMLButtonElement) + to + all.length) % all.length].focus();
           }}>
           {about && <p className="menu-about">{about}</p>}

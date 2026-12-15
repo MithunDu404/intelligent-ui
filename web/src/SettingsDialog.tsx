@@ -41,6 +41,12 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
   const [role, setRole] = useState<Role | null>(null);   // whose model is being chosen
   const titleId = useId();
   const had = useRef("");   // which keys there were when it opened
+  const navRef = useRef<HTMLElement>(null);
+  const headRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const prev = useRef<{ open: boolean; at: Page | null; role: Role | null }>({ open: false, at: null, role: null });
+  const lastPage = useRef<Page | null>(null);
+  const lastRole = useRef<Role | null>(null);
 
   function load() {
     setProblem("");
@@ -49,6 +55,30 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
   }
   useEffect(() => { if (open) { had.current = ""; load(); } }, [open]);
   useEffect(() => setRole(null), [page, open]);
+  useEffect(() => {
+    if (at) lastPage.current = at;
+    if (role) lastRole.current = role;
+  }, [at, role]);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = { open, at, role };
+    if (!open || !was.open) return;
+    if (was.role !== role && was.at === at) {
+      if (role) headRef.current?.focus();
+      else {
+        const btn = lastRole.current && bodyRef.current?.querySelector<HTMLButtonElement>(`[data-role="${lastRole.current}"]`);
+        (btn ?? headRef.current)?.focus();
+      }
+      return;
+    }
+    if (narrow && was.at !== at) {
+      if (at) headRef.current?.focus();
+      else {
+        const btn = lastPage.current && navRef.current?.querySelector<HTMLButtonElement>(`[data-page="${lastPage.current}"]`);
+        btn?.focus();
+      }
+    }
+  }, [open, at, role, narrow]);
 
   function leave() {
     onClose();
@@ -66,10 +96,10 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
   return (
     <dialog {...dialog} className="settings" aria-labelledby={titleId} onCancel={(e) => { if (e.target === e.currentTarget && back) { e.preventDefault(); back(); } }} onClose={() => { if (open) leave(); }}>
       {(!narrow || !at) && (
-        <nav className="settings-nav" aria-label="Settings">
+        <nav ref={navRef} className="settings-nav" aria-label="Settings">
           {narrow && <header className="settings-head"><h2 id={titleId}>Settings</h2><IconButton icon="close" label="Close settings" size={20} onClick={leave} /></header>}
           <ul>{PAGES.map(([p, name, icon]) => (
-            <li key={p} className={p === "shortcuts" ? "wide-only" : undefined}><button type="button" aria-current={p === at ? "page" : undefined} onClick={() => onPage(p)}>
+            <li key={p} className={p === "shortcuts" ? "wide-only" : undefined}><button type="button" data-page={p} aria-current={p === at ? "page" : undefined} onClick={() => onPage(p)}>
               <Icon name={icon} /><span>{name}</span>{narrow && <Icon name="right" size={16} />}</button></li>
           ))}</ul>
         </nav>
@@ -78,10 +108,10 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
         <div key={role ?? at} className="settings-page">
           <header className="settings-head">
             {back && <IconButton icon="left" label="Back" size={20} onClick={back} />}
-            <h2 id={titleId}>{title}</h2>
+            <h2 id={titleId} ref={headRef} tabIndex={-1}>{title}</h2>
             <IconButton icon="close" label="Close settings" size={20} onClick={leave} />
           </header>
-          <div className="settings-body">
+          <div ref={bodyRef} className="settings-body">
             {at === "general" && <General themePref={themePref} onThemePref={onThemePref} chats={chats} onClearChats={onClearChats} />}
             {at === "models" && needs((s) => <Models state={s} onState={told} role={role} onRole={setRole} />)}
             {at === "voice" && needs((s) => <Voice state={s} onState={told} onKeys={() => onPage("keys")} />)}
@@ -159,7 +189,8 @@ function Voice({ state, onState, onKeys }: { state: SettingsState; onState: (s: 
 }
 
 /** Small yes-or-no and one-of-many choices that Gemini Decision makes in a moment, for free. */
-function QuickChoices({ state, onState, onKeys }: { state: SettingsState; onState: (s: SettingsState) => void; onKeys: () => void }) {
+export function QuickChoices({ state, onState, onKeys }: { state: SettingsState; onState: (s: SettingsState) => void; onKeys: () => void }) {
+  const id = useId();
   const { busy, problem, keep } = useKeep(onState);
   const off = !state.editable || busy;
   return (
@@ -168,10 +199,12 @@ function QuickChoices({ state, onState, onKeys }: { state: SettingsState; onStat
       {problem && <p className="problem small" role="alert">{problem}</p>}
       {Object.values(state.decide).some(Boolean) && <NeedsGoogle state={state} onKeys={onKeys} />}
       {(Object.keys(DECIDE_TEXT) as (keyof Decide)[]).map((d) => (
-        <label key={d} className="set-row">
-          <span>{DECIDE_TEXT[d].title}<span className="muted small">{DECIDE_TEXT[d].does}</span></span>
-          <input type="checkbox" role="switch" checked={state.decide[d]} disabled={off} onChange={(e) => void keep(() => saveSettings({ decide: { ...state.decide, [d]: e.target.checked } }))} />
-        </label>
+        <div key={d} className="set-row">
+          <span id={`${id}-${d}`}>{DECIDE_TEXT[d].title}<span className="muted small">{DECIDE_TEXT[d].does}</span></span>
+          <label className="toggle">
+            <input type="checkbox" role="switch" aria-labelledby={`${id}-${d}`} checked={state.decide[d]} disabled={off} onChange={(e) => void keep(() => saveSettings({ decide: { ...state.decide, [d]: e.target.checked } }))} />
+          </label>
+        </div>
       ))}
     </>
   );
@@ -208,10 +241,10 @@ function General({ themePref, onThemePref, chats, onClearChats }: { themePref: T
       <button type="button" className="set-row" onClick={() => chooser.current!.click()}><span>Put a copy back</span><Icon name="undo" /></button>
       <input ref={chooser} type="file" hidden accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void putBack(f); e.target.value = ""; }} />
       {chats > 0 && (sure
-        ? <div className="set-row" role="alert"><span>Delete {chats === 1 ? "the chat" : `all ${chats} chats`}?</span><span className="set-acts">
+        ? <div className="set-row confirm-danger" role="alert"><span>Delete {chats === 1 ? "the chat" : `all ${chats} chats`}?</span><span className="set-acts">
             <button type="button" className="btn btn-sm" autoFocus onClick={() => setSure(false)}>Keep</button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setSure(false); onClearChats(); }}>Delete</button></span></div>
-        : <button type="button" className="set-row" onClick={() => setSure(true)}><span>Delete all chats</span><Icon name="trash" /></button>)}
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => { setSure(false); onClearChats(); }}>Delete</button></span></div>
+        : <button type="button" className="set-row row-danger" onClick={() => setSure(true)}><span>Delete all chats</span><Icon name="trash" /></button>)}
       {told && <p className={told.wrong ? "problem small" : "small"} role={told.wrong ? "alert" : "status"}>{told.text}</p>}
     </>
   );
@@ -241,7 +274,7 @@ function Models({ state, onState, role, onRole }: { state: SettingsState; onStat
         {ROLES.map((r) => (
           <Fragment key={r}>
           {r === "visuals" && <h3>Visuals, easiest first</h3>}
-          <button type="button" className="set-row" onClick={() => onRole(r)}>
+          <button type="button" className="set-row" data-role={r} onClick={() => onRole(r)}>
             <span>{ROLE_TEXT[r].title}<span className="muted small">{ROLE_TEXT[r].does}</span></span>
             <span className="set-value"><span>{state.roles[r].source === FOLLOWS[r] ? sameAs(r) : nameOf(state.roles[r].model)}</span><Icon name="right" size={16} /></span>
           </button>

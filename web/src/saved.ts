@@ -1,4 +1,4 @@
-import { ownerOf, type Entry, type Item } from "./entries.ts";
+import { ownerOf, unanswered, type Entry, type Item } from "./entries.ts";
 
 /** Each conversation is kept under its own key, so two open tabs never overwrite each other. */
 const PREFIX = "iui-talk-";
@@ -45,7 +45,7 @@ function byTalk(entries: Entry[], items: Item[], owner: (item: Item) => Entry | 
   for (const it of items) { const e = owner(it); if (e) talks.get(e.talk)?.items.push(it); }
   return talks;
 }
-const pack = ({ entries, items }: Talk) => JSON.stringify({ entries: entries.map(({ gone: _, ...e }) => e), items });
+const pack = ({ entries, items }: Talk) => JSON.stringify({ entries: entries.map(({ gone: _, ...e }) => unanswered(e)), items });
 const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Reads every conversation. One that can't be read is left where it is and counted in `damaged`. */

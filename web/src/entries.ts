@@ -31,7 +31,8 @@ export interface Entry {
   channel?: string;
 }
 /** `said` is the channel's own answer, when it came after this reply: the user pressed Yes. */
-export interface Work { id: number; channel: string; did: Did[]; said?: string }
+/** `said`: what the channel answered after a yes from a button; `failed` when that was a failure. */
+export interface Work { id: number; channel: string; did: Did[]; said?: string; failed?: boolean }
 /** `waiting` for the user's yes. Once that can't be given any more, it was not done. `dropped`: the user said no, or went on. */
 export interface Did { step: number; tool: string; what: string; state: "running" | "waiting" | "done" | "failed" | "dropped" }
 
@@ -71,26 +72,39 @@ export function showVersion(item: Item, at: number): Item {
   return { ...item, component, spec, req, stale, marked, typed, at, failed: undefined };
 }
 
-function didIn({ steps }: Turn): Did[] {
+/** A chat put away, or kept for later, can't be answered any more: what waited for a yes there was not done. */
+export function unanswered(e: Entry): Entry {
+  const left = (did: Did[]) => did.map((d) => (d.state === "waiting" ? { ...d, state: "dropped" as const, what: `Not done, left unanswered: ${d.what.replace(/\?$/, "")}` } : d));
+  const waits = (did?: Did[]) => !!did?.some((d) => d.state === "waiting");
+  if (!waits(e.did) && !e.work?.some((w) => waits(w.did))) return e;
+  return { ...e, ...(e.did && { did: left(e.did) }), ...(e.work && { work: e.work.map((w) => ({ ...w, did: left(w.did) })) }) };
+}
+
+function didIn({ steps }: Turn, titles?: ReadonlyMap<string, string>): Did[] {
   return (steps ?? []).filter((s) => isListed(s.tool) && s.label).map(({ id, tool, label, status }) => {
-    const [app, name] = tool.split("__").map((x) => x.replace(/_/g, " "));
+    const cut = tool.indexOf("__");
+    const [app, name] = cut < 0 ? [tool, ""] : [tool.slice(0, cut), tool.slice(cut + 2)];
+    const plain = tool.replace(/_/g, " ");   // how the kit names a tool that failed
     const dropped = status === "failed" && /^(Cancelled|Not done): /.test(label);
-    const what = (status === "failed" ? label.replace(`${app}  ${name}`, `${app}: ${name}`) : label).replace(/\?$/, "");   // the kit names a tool that failed itself
+    const named = titles?.get(tool) ?? (name ? `${app.replace(/_/g, " ")}: ${name.replace(/_/g, " ")}` : plain);
+    const what = (status === "failed" && label.startsWith(plain) ? named + label.slice(plain.length) : label).replace(/\?$/, "");
     return { step: id, tool, what: what.charAt(0).toUpperCase() + what.slice(1), state: dropped ? "dropped" : status as Did["state"] };
   });
 }
 
-export function entriesFrom(turns: Turn[], talk = 0, channel = ""): Entry[] {
+/** `titles`: what each app tool is called on the page, by the name the agent knows it by. */
+export function entriesFrom(turns: Turn[], talk = 0, channel = "", titles?: ReadonlyMap<string, string>): Entry[] {
   const out: Entry[] = [];
   for (const t of turns) {
     if (t.role === "user") {
       out.push({ order: t.id, question: t.text, spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk, ...(channel && { channel }) });
       continue;
     }
-    const entry = out.at(-1);
-    if (!entry) continue;
+    // Gemini Live can answer before its words for the question arrive: the answer stands on its own.
+    if (!out.length) out.push({ order: t.id, question: "", spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk, ...(channel && { channel }) });
+    const entry = out.at(-1)!;
     const running = t.steps?.find((s) => s.status === "running");
-    const now = didIn(t);
+    const now = didIn(t, titles);
     const did = [...(entry.did ?? []).filter((d) => !(d.what.startsWith("Confirmed: ") && now.some((n) => n.tool === d.tool))), ...now];   // saying yes, and then doing it, are one thing
     Object.assign(entry, {
       text: [entry.text, t.text].filter(Boolean).join("\n\n"), status: running?.label ?? "Thinking",

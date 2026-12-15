@@ -88,7 +88,7 @@ export function DataEditor({ id, spec, onSave, onCancel }: { id: string; spec: E
                       onChange={(e) => set(i, j, e.target.value)} onPaste={(e) => paste(e, i, j)} />
                   </td>
                 ))}
-                <td>{!grid.fixed && <button type="button" className="icon-btn" aria-label={`Delete ${r[0] || `row ${i + 1}`}`} title="Delete" onClick={() => setRows((all) => all.filter((_, k) => k !== i))}>
+                <td>{!grid.fixed && <button type="button" className="icon-btn icon-danger" aria-label={`Delete ${r[0] || `row ${i + 1}`}`} title="Delete" onClick={() => setRows((all) => all.filter((_, k) => k !== i))}>
                   <Icon name="close" size={16} /></button>}</td>
               </tr>
             ))}

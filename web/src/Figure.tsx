@@ -246,9 +246,9 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
               {share ? <Choice icon="share" onClick={() => void picture(shareImage, "Shared")}>Share image</Choice> : canSave && "clipboard" in navigator && <Choice icon="image" onClick={() => void picture(copyImage, "Image copied")}>Copy image</Choice>}
               {canSave && <Choice icon="download" onClick={() => void save()}>Save image</Choice>}
               {canCsv && <Choice icon="table" onClick={saveCsv}>Save as CSV</Choice>}
-              <Choice icon="trash" onClick={onRemove}>Remove</Choice>
+              <Choice icon="trash" danger onClick={onRemove}>Remove</Choice>
             </Menu>}
-          </> : !item.streaming && <IconButton icon={onStopCompare ? "close" : "trash"} label={onStopCompare ? "Stop comparing" : "Remove"} onClick={onStopCompare ?? onRemove} />}
+          </> : !item.streaming && <IconButton icon={onStopCompare ? "close" : "trash"} danger={!onStopCompare} label={onStopCompare ? "Stop comparing" : "Remove"} onClick={onStopCompare ?? onRemove} />}
         </span>}
       </header>
       <PickContext value={picking}>

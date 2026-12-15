@@ -17,6 +17,7 @@ from ipaddress import ip_address
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
 
+import anyio
 import httpx2
 from mcp import Client, MCPError
 from mcp.client.auth import OAuthClientProvider
@@ -114,6 +115,26 @@ def change(id: str, **to: Any) -> Connector | None:
     return now[at]
 
 
+saving = asyncio.Lock()
+
+
+async def achange(id: str, **to: Any) -> Connector | None:
+    async with saving:
+        return change(id, **to)
+
+
+async def aadd(c: Connector) -> Connector:
+    async with saving:
+        added = c.model_copy(update={"id": new_id(c.name)})
+        save([*load(), added])
+        return added
+
+
+async def aforget(id: str) -> None:
+    async with saving:
+        forget(id)
+
+
 def new_id(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:20].strip("_") or "app"
     if slug[0].isdigit():
@@ -177,8 +198,8 @@ class _Keeper:
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         now = self.provider.context
-        change(self.id, sign_in=SignIn(tokens=tokens, until=now.token_expiry_time, client=now.client_info, server=now.oauth_metadata,
-                                       resource=now.protected_resource_metadata, issuer=now.auth_server_url))
+        await achange(self.id, sign_in=SignIn(tokens=tokens, until=now.token_expiry_time, client=now.client_info, server=now.oauth_metadata,
+                                              resource=now.protected_resource_metadata, issuer=now.auth_server_url))
 
 
 def _provider(c: Connector, redirect: str, show=None, wait=None) -> OAuthClientProvider:
@@ -221,52 +242,127 @@ def _why(c: Connector, e: Exception, answers: list[int]) -> CannotConnect:
         return CannotConnect(f"{c.name} took too long to answer.")
     if any(isinstance(x, httpx2.TransportError) for x in causes):
         return CannotConnect(f"{c.name} can't be reached. Check the address, and that it is running.")
-    if 404 in answers or 405 in answers:
-        return CannotConnect("There is no MCP server at this address. Most end in /mcp.")
     if answers and answers[-1] >= 500:
         return CannotConnect(f"{c.name} has a problem of its own (it answered {answers[-1]}).")
+    if answers[-1:] in ([404], [405]):
+        return CannotConnect("There is no MCP server at this address. Most end in /mcp.")
     said = next((str(x) for x in causes if isinstance(x, MCPError)), "")
     return CannotConnect(f"{c.name} didn't answer as an MCP server{f': {said[:200]}' if said else ''}.")
 
 
 _turns: dict[str, asyncio.Lock] = {}
+_pools: dict[asyncio.AbstractEventLoop, httpx2.AsyncHTTPTransport] = {}
+
+
+class _SharedTransport(httpx2.AsyncBaseTransport):
+    """Forwards requests to a per-loop pooled transport without closing it when a client exits."""
+
+    def __init__(self, inner: httpx2.AsyncHTTPTransport):
+        self._inner = inner
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        return await self._inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        pass
+
+
+def _shared_transport() -> _SharedTransport:
+    loop = asyncio.get_running_loop()
+    for dead in [lp for lp in _pools if lp.is_closed()]:
+        _pools.pop(dead, None)
+    inner = _pools.get(loop)
+    if inner is None:
+        inner = _pools[loop] = httpx2.AsyncHTTPTransport(limits=httpx2.Limits(keepalive_expiry=60.0))
+    return _SharedTransport(inner)
+
+
+async def close() -> None:
+    """Closes the current loop's pooled transport and cancels any pending sign-ins."""
+    for task in list(_signing.values()):
+        task.cancel()
+    _signing.clear()
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    if inner := _pools.pop(loop, None):
+        await inner.aclose()
 
 
 @asynccontextmanager
-async def connected(c: Connector, seconds: float, auth: httpx2.Auth | None = None) -> AsyncIterator[Client]:
+async def connected(c: Connector, seconds: float, auth: httpx2.Auth | None = None, read_seconds: float | None = None) -> AsyncIterator[Client]:
     """An open connection to a connector. Everything that goes wrong inside comes out as CannotConnect."""
     answers: list[int] = []
+    parts = urlsplit(c.url)
+    is_sse = parts.path.rstrip("/").endswith("/sse")
+    host = (parts.hostname or "").lower()
 
     async def note(response: httpx2.Response) -> None:
-        if str(response.url).partition("?")[0] == c.url.partition("?")[0] or not auth:   # not the sign-in's own questions
-            answers.append(response.status_code)
+        if (response.url.host or "").lower() != host and auth is not None:
+            return
+        if not is_sse and response.status_code == 405 and response.request.method in ("GET", "DELETE"):
+            return
+        answers.append(response.status_code)
 
-    # A sign-in is renewed by whoever finds it has run out. Two at once would each spend the same renewal.
-    turn = _turns.setdefault(c.id, asyncio.Lock()) if c.sign_in and auth is None else None
-    if turn:
-        await turn.acquire()
+    def http(headers=None, timeout=None, auth=None, hooks=True) -> httpx2.AsyncClient:
+        if timeout is None:
+            t = httpx2.Timeout(30, read=read_seconds or seconds)
+        elif read_seconds is not None:
+            t = httpx2.Timeout(timeout.connect, read=min(timeout.read, read_seconds) if timeout.read is not None else read_seconds,
+                               write=timeout.write, pool=timeout.pool)
+        else:
+            t = timeout
+        return httpx2.AsyncClient(headers={**_headers(c), **(headers or {})}, timeout=t, auth=auth,
+                                  transport=_shared_transport(),
+                                  event_hooks={"response": [note]} if hooks else None)
+
     try:
-        if turn:
-            if fresh := find(c.id):
-                c = c.model_copy(update={"sign_in": fresh.sign_in})
-            auth = _provider(c, str(c.sign_in.client.redirect_uris[0])) if c.sign_in else None
-
-        def http(headers=None, timeout=None, auth=auth) -> httpx2.AsyncClient:
-            return httpx2.AsyncClient(headers={**_headers(c), **(headers or {})}, timeout=timeout or httpx2.Timeout(30, read=seconds), auth=auth,
-                                      event_hooks={"response": [note]})
-
         async with asyncio.timeout(seconds):
-            if urlsplit(c.url).path.rstrip("/").endswith("/sse"):
+            if c.sign_in and auth is None:
+                if parts.scheme == "http" and not nearby(host):
+                    raise CannotConnect("This address starts with http://, so anyone on the way could read your sign-in. Use https://.")
+                turn = _turns.setdefault(c.id, asyncio.Lock())
+                async with turn:
+                    if fresh := find(c.id):
+                        c = c.model_copy(update={"sign_in": fresh.sign_in})
+                    auth = _provider(c, str(c.sign_in.client.redirect_uris[0])) if c.sign_in else None
+                    if auth and not auth.context.is_token_valid():
+                        if not auth.context.can_refresh_token():
+                            await achange(c.id, sign_in=None)
+                            c = c.model_copy(update={"sign_in": None})
+                            raise CannotConnect(f"{c.name} wants you to sign in again.", must_sign_in=True)
+                        async with http(auth=None, hooks=False) as web:
+                            res = await web.send(await auth._refresh_token())
+                            if res.status_code >= 500:
+                                answers.append(res.status_code)
+                                raise CannotConnect(f"{c.name} has a problem of its own (it answered {res.status_code}).")
+                            ok = await auth._handle_refresh_response(res)
+                        if not ok:
+                            await achange(c.id, sign_in=None)
+                            c = c.model_copy(update={"sign_in": None})
+                            raise CannotConnect(f"{c.name} wants you to sign in again.", must_sign_in=True)
+
+            if is_sse:
                 async with Client(sse_client(c.url, httpx_client_factory=http, auth=auth), mode="legacy") as client:
                     yield client
             else:
-                async with http() as web, Client(streamable_http_client(c.url, http_client=web), mode="legacy" if c.old_protocol else "auto") as client:
+                async with http(auth=auth) as web, Client(streamable_http_client(c.url, http_client=web), mode="legacy" if c.old_protocol else "auto") as client:
                     yield client
     except Exception as e:
         raise _why(c, e, answers) from e
-    finally:
-        if turn:
-            turn.release()
+
+
+def _ui_only(t) -> bool:
+    """True when a tool is meant only for an app's own UI, not for the model."""
+    meta = getattr(t, "meta", None)
+    if isinstance(meta, dict):
+        ui = meta.get("ui")
+        vis = ui.get("visibility") if isinstance(ui, dict) else meta.get("visibility")
+        if isinstance(vis, list) and vis and "model" not in vis:
+            return True
+    about = (getattr(t, "description", None) or "").strip()
+    return bool(re.search(r"\bnot for (?:you|the (?:model|ai|assistant))\b", about, re.I))
 
 
 def _seen(old: Connector, name: str, title: str | None, about: str | None, takes: dict, hints) -> Tool:
@@ -277,10 +373,11 @@ def _seen(old: Connector, name: str, title: str | None, about: str | None, takes
                 takes={k: v for k, v in takes.items() if k != "$schema"}, reads=reads, mode=before.mode if before else "free" if reads else "ask")
 
 
-async def look(c: Connector, auth: httpx2.Auth | None = None, seconds: float = CONNECT_SECONDS) -> dict:
+async def look(c: Connector, auth: httpx2.Auth | None = None, seconds: float = CONNECT_SECONDS,
+               read_seconds: float | None = None) -> dict:
     """Asks a connector what it can do. Returns what to keep."""
     tools, cursor = [], None
-    async with connected(c.model_copy(update={"old_protocol": False}), seconds, auth) as client:
+    async with connected(c.model_copy(update={"old_protocol": False}), seconds, auth, read_seconds=read_seconds) as client:
         for _ in range(MAX_PAGES):
             page = await client.list_tools(cursor=cursor)
             tools += page.tools
@@ -290,7 +387,7 @@ async def look(c: Connector, auth: httpx2.Auth | None = None, seconds: float = C
         about, old = (client.instructions or "").strip()[:ABOUT_CHARS], client.protocol_version in HANDSHAKE_PROTOCOL_VERSIONS
     now = find(c.id) or c   # the user may have changed a tool meanwhile
     return {"about": about, "old_protocol": old, "must_sign_in": False, "problem": None,
-            "tools": [_seen(now, t.name, t.title, t.description, t.input_schema, t.annotations) for t in tools]}
+            "tools": [_seen(now, t.name, t.title, t.description, t.input_schema, t.annotations) for t in tools if not _ui_only(t)]}
 
 
 async def check(c: Connector) -> None:
@@ -299,26 +396,39 @@ async def check(c: Connector) -> None:
         found = await look(c)
     except CannotConnect as e:
         found = {"problem": str(e), "must_sign_in": e.must_sign_in}
-    change(c.id, **found)
+    await achange(c.id, **found)
 
 
 def _text(result: CallToolResult) -> str:
-    parts = []
+    real, all_parts = [], []
     for block in result.content:
         if block.type == "text":
-            parts.append(block.text)
+            real.append(block.text)
+            all_parts.append(block.text)
         elif block.type == "resource" and hasattr(block.resource, "text"):
-            parts.append(block.resource.text)
+            real.append(block.resource.text)
+            all_parts.append(block.resource.text)
         elif block.type == "resource_link":
-            parts.append(f"{block.name}: {block.uri}")
+            part = f"{block.name}: {block.uri}"
+            real.append(part)
+            all_parts.append(part)
         else:
-            parts.append(f"({block.type}: this app can't show it yet)")
-    text = "\n".join(p for p in parts if p)
-    if not text:
-        text = "Done." if result.structured_content is None else json.dumps(result.structured_content, ensure_ascii=False)
+            all_parts.append(f"({block.type}: this app can't show it yet)")
+    if any(p for p in real):
+        text = "\n".join(p for p in all_parts if p)
+    elif result.structured_content is not None:
+        text = json.dumps(result.structured_content, ensure_ascii=False)
+    else:
+        text = "\n".join(p for p in all_parts if p) or "Done."
     if len(text) > RESULT_CHARS:
         text = f"{text[:RESULT_CHARS]}\n(Cut here. The whole answer has {len(text):,} characters: ask for less at a time.)"
     return text
+
+
+_CONNECTION_ERRORS = (
+    CannotConnect, OAuthFlowError, TimeoutError, httpx2.HTTPError,
+    anyio.EndOfStream, anyio.BrokenResourceError, anyio.ClosedResourceError,
+)
 
 
 async def call(c: Connector, tool: str, args: dict) -> dict:
@@ -326,7 +436,9 @@ async def call(c: Connector, tool: str, args: dict) -> dict:
     async with connected(c, CALL_SECONDS) as client:
         try:
             result = await client.call_tool(tool, args)
-        except MCPError as e:
+        except Exception as e:
+            if any(isinstance(x, _CONNECTION_ERRORS) for x in _leaves(e)):
+                raise
             return {"error": str(e)[:500]}
         return {"error" if result.is_error else "text": _text(result)}
 
@@ -335,10 +447,17 @@ _signing: dict[str, asyncio.Task] = {}
 _waiting: dict[str, asyncio.Future] = {}   # by the state the sign-in page sends back
 
 
+def cancel_sign_in(id: str) -> None:
+    if task := _signing.pop(id, None):
+        task.cancel()
+
+
 async def start_sign_in(c: Connector, redirect: str) -> str | None:
     """Starts a sign-in and gives the page to open for it. None when none was needed after all."""
-    if c.id in _signing:
-        _signing.pop(c.id).cancel()
+    parts = urlsplit(c.url)
+    if parts.scheme == "http" and not nearby(parts.hostname or ""):
+        raise CannotConnect("This address starts with http://, so anyone on the way could read your sign-in. Use https://.")
+    cancel_sign_in(c.id)
     loop = asyncio.get_running_loop()
     page: asyncio.Future[str] = loop.create_future()
     back: asyncio.Future[AuthorizationCodeResult] = loop.create_future()
@@ -346,9 +465,15 @@ async def start_sign_in(c: Connector, redirect: str) -> str | None:
 
     async def show(url: str) -> None:
         nonlocal state
-        if urlsplit(url).scheme not in ("http", "https"):
+        ap = urlsplit(url)
+        if ap.scheme not in ("http", "https"):
             raise CannotConnect(f"{c.name} gave a sign-in page that isn't a web address.")
-        state = parse_qs(urlsplit(url).query)["state"][0]
+        if ap.scheme == "http" and not nearby(ap.hostname or ""):
+            raise CannotConnect(f"{c.name} gave a sign-in page on http:// instead of https://.")
+        states = parse_qs(ap.query).get("state")
+        if not states:
+            raise CannotConnect(f"{c.name} gave a sign-in page without a state.")
+        state = states[-1]
         _waiting[state] = back
         page.set_result(url)
 
@@ -358,10 +483,22 @@ async def start_sign_in(c: Connector, redirect: str) -> str | None:
     async def run() -> None:
         try:
             plain = c.model_copy(update={"sign_in": None, "key": None})
-            change(c.id, key=None, **await look(plain, _provider(plain, redirect, show, wait), SIGN_IN_SECONDS))
+            found = await look(plain, _provider(plain, redirect, show, wait), SIGN_IN_SECONDS, read_seconds=CONNECT_SECONDS)
+            async with saving:
+                if _signing.get(c.id) is task:
+                    change(c.id, key=None, **found)
         except CannotConnect as e:
             why = f"The sign-in didn't work. {e}" if page.done() or not e.must_sign_in else f"{c.name} doesn't offer a sign-in this app can use. Give it a key instead."
-            change(c.id, problem=why, must_sign_in=True)
+            async with saving:
+                if _signing.get(c.id) is task:
+                    change(c.id, problem=why, must_sign_in=True)
+            if not page.done():
+                page.set_exception(CannotConnect(why))
+        except Exception as e:
+            why = f"The sign-in didn't work ({type(e).__name__}: {e})."
+            async with saving:
+                if _signing.get(c.id) is task:
+                    change(c.id, problem=why, must_sign_in=True)
             if not page.done():
                 page.set_exception(CannotConnect(why))
         finally:
@@ -371,7 +508,13 @@ async def start_sign_in(c: Connector, redirect: str) -> str | None:
 
     task = _signing[c.id] = asyncio.create_task(run())
     await asyncio.wait({task, page}, return_when=asyncio.FIRST_COMPLETED)
-    return page.result() if page.done() else None
+    if page.done():
+        return page.result()
+    if task.cancelled():
+        raise CannotConnect("The sign-in was cancelled.")
+    if task.done() and (exc := task.exception()):
+        raise exc if isinstance(exc, CannotConnect) else CannotConnect(f"The sign-in didn't work ({type(exc).__name__}).")
+    return None
 
 
 def finish_sign_in(state: str, code: str | None, issuer: str | None, error: str | None) -> bool:
@@ -387,6 +530,6 @@ def finish_sign_in(state: str, code: str | None, issuer: str | None, error: str 
 
 
 def forget(id: str) -> None:
-    if id in _signing:
-        _signing.pop(id).cancel()
+    cancel_sign_in(id)
+    _turns.pop(id, None)
     save([c for c in load() if c.id != id])

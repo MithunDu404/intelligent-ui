@@ -12,7 +12,7 @@ from schemas.check import faults
 
 
 def page():
-    return TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000))
+    return TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000), headers={"origin": "http://localhost:8000"})
 
 
 @pytest.mark.parametrize("url, path", [("/api/memory", memory.path), ("/api/connectors", cn.path)])

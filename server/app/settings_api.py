@@ -136,7 +136,7 @@ def state(request: Request) -> dict:
 
 
 @router.get("/api/settings")
-def get_settings(request: Request):
+async def get_settings(request: Request):
     return state(request)
 
 
@@ -151,7 +151,7 @@ def can_edit(request: Request) -> bool:
 
 
 @router.put("/api/settings", dependencies=[Depends(same_site)])
-def put_settings(body: ms.SavedSettings, request: Request):
+async def put_settings(body: ms.SavedSettings, request: Request):
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")
     with _saving:   # what is left out stays as it is; null forgets it
@@ -160,7 +160,7 @@ def put_settings(body: ms.SavedSettings, request: Request):
 
 
 @router.delete("/api/settings", dependencies=[Depends(same_site)])
-def reset_settings(request: Request):
+async def reset_settings(request: Request):
     """Forget the page's choices, so .env or our defaults apply again."""
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")

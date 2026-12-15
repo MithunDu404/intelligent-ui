@@ -75,7 +75,7 @@ async def test_no_rule_and_no_classifier_means_no_visual():
 def test_http_endpoint_in_demo_mode(monkeypatch):
     monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
     from app.main import app
-    c = TestClient(app)
+    c = TestClient(app, headers={"origin": "http://testserver"})
     assert c.get("/api/health").json() == {"ok": True, "mode": "demo", "model": None, "charts": "visuals"}
     r = c.post("/api/visualize", json={"text": "how the login flow works", "kind_hint": "auto"})
     assert r.headers["content-type"].startswith("text/event-stream")
@@ -135,7 +135,7 @@ def test_visualize_demo_skips_lookups_and_enforces_same_site_and_budget(monkeypa
         return None
     monkeypatch.setattr(text_api, "look_up", spy_lookup)
     monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
-    c = TestClient(app)
+    c = TestClient(app, headers={"origin": "http://testserver"})
     assert c.post("/api/visualize", json={"text": "route from A to B", "kind_hint": "map"}).status_code == 200
     assert not called
     assert c.post("/api/visualize", json={"text": "hi"}, headers={"sec-fetch-site": "cross-site"}).status_code == 403

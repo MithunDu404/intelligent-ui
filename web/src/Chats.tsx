@@ -7,7 +7,7 @@ import { searcher } from "./search.ts";
 const SEARCH_FROM = 7;
 const NAME_CHARS = 80;
 
-export interface Channel { id: string; name: string; on?: boolean; problem?: string | null }
+export interface Channel { id: string; name: string; on?: boolean; problem?: string | null; must_sign_in?: boolean; has_key?: boolean }
 
 export interface Chat { talk: number; used: number; entries: Entry[] }
 
@@ -59,7 +59,7 @@ const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, 
       <span className="chat-acts">
         <Menu label={`More: ${name.slice(0, 60)}`} about={name.slice(0, 200)}>
           <Choice icon="pen" onClick={() => setNaming(true)}>Rename</Choice>
-          <Choice icon="trash" onClick={() => onDelete(talk)}>Delete</Choice>
+          <Choice icon="trash" danger onClick={() => onDelete(talk)}>Delete</Choice>
         </Menu>
       </span></>}
     </li>
@@ -100,10 +100,11 @@ export const Chats = memo(function Chats({ entries, items, owner, open, answerin
       </div>
       {channels.length > 1 && (
         <nav className="channels" aria-label="Channels">
+          <h2>Channels</h2>
           <ul>{channels.map((c) => (
             <li key={c.id}><button type="button" className="chat-pick" aria-current={c.id === channel ? "page" : undefined} onClick={() => onChannel(c.id)}>
               <Icon name="channel" size={16} /><span className="chat-name" lang={langOf(c.name)}>{c.name}</span>
-              {c.on === false ? <span className="chat-more">Switched off</span> : c.problem && <span className="chat-more">Needs attention</span>}</button></li>
+              {c.on === false ? <span className="chat-more">Switched off</span> : c.must_sign_in && !c.has_key ? <span className="chat-more problem">Sign in</span> : c.problem && <span className="chat-more problem">Needs attention</span>}</button></li>
           ))}</ul>
         </nav>
       )}

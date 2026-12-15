@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from loguru import logger
 
 from app import keys, model_settings
-from app.spending import not_too_often
+from app.spending import not_too_often, over_budget
 
 MODEL = "gemini-decision-1"
 MAX_INTENT = 1200
@@ -44,6 +44,13 @@ def _client() -> httpx.AsyncClient:
     return _shared
 
 
+async def close() -> None:
+    global _shared
+    if _shared is not None:
+        c, _shared = _shared, None
+        await c.aclose()
+
+
 def build_body(input, questions: dict) -> dict:
     """Request JSON for POST /v1beta/decisions."""
     return {"model": MODEL, "input": input, "questions": questions}
@@ -65,6 +72,8 @@ def _valid_answer(question: dict, answer: dict) -> bool:
 
 async def ask(input, questions: dict, http: httpx.AsyncClient | None = None) -> dict:
     """Ask Gemini Decision `questions` about `input` and return its `answers` map."""
+    if over_budget():
+        raise DecisionFailed("This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
     key = keys.get("gemini")
     if not key:
         raise DecisionFailed("Gemini Decision needs a Google AI Studio key in Settings.")
@@ -140,6 +149,8 @@ async def check_drawing(request: Request):
         raise HTTPException(400, "The PNG is larger than 2 MB.")
     if not available():
         raise HTTPException(503, "Gemini Decision is not available.")
+    if over_budget():
+        raise HTTPException(402, "This server reached its AI budget (VOICE_AGENT_BUDGET_USD).")
 
     parts = [{"type": "image", "mime_type": "image/png", "data": base64.b64encode(decoded).decode("ascii")}]
     questions = {

@@ -10,7 +10,7 @@ from app.main import app
 
 
 def local():
-    return TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000))
+    return TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000), headers={"origin": "http://localhost:8000"})
 
 
 def test_recommended_default_with_thinking_off(monkeypatch):
@@ -129,7 +129,7 @@ def test_voice_and_quick_choices_are_kept_and_a_bad_one_costs_nothing_else():
 
 
 def test_only_this_computer_can_change_settings(monkeypatch):
-    remote = TestClient(app, client=("203.0.113.9", 50000))
+    remote = TestClient(app, client=("203.0.113.9", 50000), headers={"origin": "http://testserver"})
     assert remote.get("/api/settings").json()["editable"] is False
     assert remote.put("/api/settings", json={"voice": {"model": "openai/gpt-6-luna"}}).status_code == 403
     assert remote.delete("/api/settings").status_code == 403
@@ -249,3 +249,18 @@ def test_the_model_list_is_not_asked_for_again_at_once(monkeypatch):
     monkeypatch.setattr(settings_api, "fetcher", down)
     stale = local().get("/api/models?refresh=1").json()
     assert stale["models"] == listed["models"] and "from before" in stale["error"]
+
+
+def test_write_file_retries_permission_error(monkeypatch):
+    calls = []
+    real = ms.os.replace
+
+    def flaky(src, dst):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError("locked")
+        return real(src, dst)
+
+    monkeypatch.setattr(ms.os, "replace", flaky)
+    ms.save(ms.SavedSettings(voice=ms.RoleChoice(model="a/b")))
+    assert len(calls) == 3 and ms.load_saved().voice.model == "a/b"

@@ -47,8 +47,8 @@ export interface Doing {
   goTo: (order: number, focus?: string) => void; putBack: (id: string) => void; big: (id: string, on: boolean) => void;
   toggler: (id: string) => (name: string, range?: boolean) => void; editing: (id: string, on: boolean) => void;
   change: (id: string, kind: Change) => void; step: (id: string, at: number) => void; edited: (item: Item, spec: AnySpec) => void;
-  remove: (id: string) => void; redraw: (item: Item) => void; compare: (id: string, before?: boolean) => void; stopCompare: () => void; askAbout: () => void; settings: () => void;
-  confirm: (yes: boolean, channel?: string) => void;
+  remove: (id: string) => void; redraw: (item: Item) => void; compare: (id: string, before?: boolean) => void; stopCompare: () => void; askAbout: () => void; settings: (page?: "keys" | "models") => void;
+  confirm: (yes: boolean, channel?: string) => void | Promise<void>;
 }
 
 export interface TurnProps {
@@ -73,28 +73,34 @@ export interface TurnProps {
 
 const FEW_STEPS = 2;
 /** What the agent looked up and did in connected apps. */
+const DID_ICON = { done: "check", failed: "alert", dropped: "minus", waiting: "minus", running: "minus" } as const;
 function InApps({ did, stay }: { did: (Did & { key: string })[]; stay: string }) {
   const list = (
     <ul className="did">
       {did.map((d) => (
-        <li key={d.key} className={d.state === "failed" ? "did-failed" : undefined}>
-          <Icon name={d.state === "done" ? "check" : "close"} size={14} /><span>{d.state === "failed" && <span className="sr-only">Failed: </span>}{d.state === "waiting" ? `Not done: ${d.what}` : d.what}</span>
+        <li key={d.key} className={d.state === "failed" ? "did-failed" : d.state === "done" ? "did-done" : undefined}>
+          <Icon name={DID_ICON[d.state]} size={14} /><span>{d.state === "failed" && <span className="sr-only">Failed: </span>}{d.state === "waiting" ? `Not done, not answered: ${d.what.replace(/\?$/, "")}` : d.what}</span>
         </li>
       ))}
     </ul>
   );
+  // Open at first when something didn't happen; after that it stays as the user left it.
+  const [open] = useState(() => did.some((d) => d.state !== "done"));
   return did.length <= FEW_STEPS ? <div data-stay={stay}>{list}</div>
-    : <details data-stay={stay} className="did-all" open={did.some((d) => d.state !== "done") || undefined}><summary>{did.length} steps</summary>{list}</details>;
+    : <details data-stay={stay} className="did-all" open={open || undefined}><summary>{did.length} steps</summary>{list}</details>;
 }
 
 /** Everything a tool would be given, before it does something that needs a yes. */
-function AskFirst({ ask: { what, details, channel }, act }: { ask: Ask; act: Doing }) {
+function AskFirst({ ask: { what, title, details, channel }, act }: { ask: Ask; act: Doing }) {
+  const [sent, setSent] = useState<boolean | null>(null);
+  const answer = (yes: boolean) => { setSent(yes); void Promise.resolve(act.confirm(yes, channel)).finally(() => setSent(null)); };
+  const destructive = /\b(delete|remove|drop|wipe|clear|destroy)\b/i.test(title ?? what);
   return (
-    <div className="did-ask" role="group" aria-label="Your yes is needed">
-      <p>{what.replace(/ \(.*\)$/s, "")}</p>
+    <div className={`did-ask${destructive ? " did-ask-danger" : ""}`} role="group" aria-label="Your yes is needed" aria-busy={sent !== null}>
+      <p className="did-ask-head"><Icon name={destructive ? "alert" : "plug"} size={16} /><span>{title ?? what}</span></p>
       {details.length > 0 && <ul>{details.map((line, i) => <li key={i}>{line}</li>)}</ul>}
-      <p className="did-acts"><button type="button" className="btn btn-primary btn-sm" onClick={() => act.confirm(true, channel)}>Yes, do it</button>
-        <button type="button" className="btn btn-sm" onClick={() => act.confirm(false, channel)}>No</button></p>
+      <p className="did-acts"><button type="button" className={`btn ${destructive ? "btn-danger" : "btn-primary"} btn-sm`} disabled={sent !== null} onClick={() => answer(true)}>{sent === true ? "Doing it…" : "Yes, do it"}</button>
+        <button type="button" className="btn btn-sm" disabled={sent !== null} onClick={() => answer(false)}>No</button></p>
     </div>
   );
 }
@@ -117,7 +123,7 @@ function useCopy(text: string): { told: string; run: () => Promise<void> } {
 
 function CopyButton({ text }: { text: string }) {
   const { told, run } = useCopy(text);
-  return <><IconButton icon={told === COPIED ? "check" : "copy"} label="Copy" size={17} onClick={() => void run()} />
+  return <><IconButton icon={told === COPIED ? "check" : "copy"} className={told === COPIED ? "icon-ok" : undefined} label="Copy" size={17} onClick={() => void run()} />
     <span role="status" className={told === COPIED ? "sr-only" : "small"}>{told}</span></>;
 }
 
@@ -166,6 +172,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
   const steps = [...(entry.did ?? []).map((d) => ({ ...d, key: `${d.step}`, channel: undefined as string | undefined })), ...(entry.work ?? []).flatMap((w) => w.did.map((d) => ({ ...d, key: `${w.id}-${d.step}`, channel: w.channel })))];
   const did = steps.filter((d) => d.state !== "running" && !asks?.some((a) => a.step === d.step && a.channel === d.channel));
   const later = entry.pending ? undefined : steps.find((d) => d.state === "running");   // a channel goes on after a yes
+  const inChannel = entry.pending ? steps.find((d) => d.channel && d.state === "running") : undefined;   // what Main waits for
   const idle = newest && !working;
   const failed = entry.error || entry.note || (entry.stopped && !entry.text);
   const toChange = old && last && !last.streaming && last.changing === undefined ? last : undefined;
@@ -179,7 +186,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         pickBar={pickedIn === item.id ? pickBar : undefined} onBig={(on) => act.big(item.id, on)}
         onPick={act.toggler(item.id)} onEditing={(on) => act.editing(item.id, on)} onChange={(c) => act.change(item.id, c)}
         onStep={(at) => act.step(item.id, at)} onEdited={(spec) => act.edited(item, spec)}
-        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout} onSettings={act.settings}
+        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout} onSettings={() => act.settings()}
         onCompare={canCompare ? () => act.compare(item.id) : undefined} onCompareBefore={item.at ? () => act.compare(item.id, true) : undefined} />
     </div>
   );
@@ -211,9 +218,11 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {parts.map((p, i) => (typeof p !== "string"
           ? (beside?.to === p.id && !p.streaming ? pair(p, beside) : figure(p))
           : <Words key={`words-${nth(i)}`} text={p} arriving={entry.pending && i === parts.length - 1} stay={`words-${entry.order}-${nth(i)}`} inert={!!big} on={pointed.on} />))}
-        {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={entry.status} />}
-        {!entry.pending && asks?.map((a) => <AskFirst key={`${a.channel}-${a.step}`} ask={a} act={act} />)}
-        {entry.work?.map((w) => w.said && <Words key={`said-${w.id}`} text={w.said} arriving={false} stay={`said-${entry.order}-${w.id}`} inert={!!big} />)}
+        {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={inChannel?.what ?? entry.status} />}
+        {asks?.map((a) => <AskFirst key={`${a.channel}-${a.step}`} ask={a} act={act} />)}
+        {entry.work?.map((w) => w.said && (w.failed
+          ? <p key={`said-${w.id}`} role="alert" className="problem" data-stay={`said-${entry.order}-${w.id}`}>{w.said}</p>
+          : <Words key={`said-${w.id}`} text={w.said} arriving={false} stay={`said-${entry.order}-${w.id}`} inert={!!big} />))}
         {later && <Waiting status={later.what} />}
         {moved.map((it, i) => (
           <p key={it.id} data-stay={`away-${entry.order}-${it.id}`} className="away">
@@ -231,7 +240,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         )}
         {entry.note && <p>{entry.note}</p>}
         {entry.stopped && <p className="quiet small">Stopped.</p>}
-        {entry.error && <div role="alert"><p className="problem">{entry.error}</p>{advice && <p>{advice}{/Settings/.test(advice) && <> <button type="button" className="link" onClick={act.settings}>Open Settings</button></>}</p>}</div>}
+        {entry.error && <div role="alert"><p className="problem">{entry.error}</p>{advice && <p>{advice}{/Settings/.test(advice) && <> <button type="button" className="link" onClick={() => act.settings(/cheaper model/.test(advice) ? "models" : "keys")}>Open Settings</button></>}</p>}</div>}
         {failed && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
         {!entry.pending && !failed && !entry.choices && (entry.text || idle) && (
           <div data-stay={`acts-${entry.order}`} className="turn-acts" inert={!!big}>
@@ -241,7 +250,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         )}
       </div>
       {newest && <>
-        <p className="sr-only" role="status">{!entry.pending && entry.text.replace(/[*_`#]/g, "")}</p>
+        <p className="sr-only" role="status">{!entry.pending && [entry.text, ...(entry.work ?? []).flatMap((w) => (w.said && !w.failed ? [w.said] : []))].join("\n\n").replace(/[*_`#]/g, "")}</p>
         <p className="sr-only" role="status">{entry.pending ? `${entry.status}…` : entry.stopped ? "Stopped." : entry.note ?? ""} {last && !last.failed && `${last.streaming ? "Drawing" : "Ready"}: ${kindOf(last).toLowerCase()}`}</p>
       </>}
     </article>

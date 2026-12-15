@@ -15,7 +15,7 @@ from app.text_api import VisualizeRequest, visualize_events
 
 
 def page(host="localhost", client="127.0.0.1"):
-    return TestClient(app, base_url=f"http://{host}:8000", client=(client, 50000))
+    return TestClient(app, base_url=f"http://{host}:8000", client=(client, 50000), headers={"origin": f"http://{host}:8000"})
 
 
 def mock_http(handler):
@@ -282,3 +282,14 @@ def test_the_page_is_told_which_checks_are_on(gemini_key, monkeypatch):
     assert client.get("/api/memory").json()["chosen"] is True
     monkeypatch.setenv("INTELLIGENT_UI_DEMO", "1")
     assert client.get("/api/decide").json() == {"drawings": False}
+
+
+@pytest.mark.asyncio
+async def test_decide_respects_budget(gemini_key, monkeypatch):
+    from app import spending
+    monkeypatch.setenv("VOICE_AGENT_BUDGET_USD", "0.5")
+    spending.spent["usd"] = 0.6
+    with pytest.raises(decide.DecisionFailed, match="budget"):
+        await decide.ask("hi", {"q": {"type": "noul", "instructions": "?"}})
+    png_b64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
+    assert page().post("/api/decide/drawing", json={"intent": "a cat", "png": png_b64}).status_code == 402

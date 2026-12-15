@@ -28,6 +28,7 @@ import os
 import pathlib
 import re
 import tempfile
+import time
 from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
@@ -191,7 +192,14 @@ def write_file(path: pathlib.Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp, path)
+        for attempt in range(5):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
     finally:
         pathlib.Path(tmp).unlink(missing_ok=True)
 

@@ -84,7 +84,7 @@ def server():
 
 @pytest.fixture
 def page():
-    with TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000)) as c:
+    with TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000), headers={"origin": "http://localhost:8000"}) as c:
         yield c
 
 
@@ -291,6 +291,14 @@ def test_signing_in_works_is_kept_and_renews_itself(page):
         r = search()
         assert r.status_code == 502 and "sign in again" in r.json()["detail"] and now()["must_sign_in"]
 
+        # Failed refresh clears the dead sign_in object.
+        cn.change("expenses", sign_in=kept.sign_in.model_copy(update={"until": time.time() - 5}), must_sign_in=False)
+        door.renewals.clear()
+        cn._turns.clear()
+        r = search()
+        assert r.status_code == 502 and now()["signed_in"] is False and now()["must_sign_in"] is True
+        cn._turns.clear()
+
 
 def test_a_sign_in_that_is_turned_down_or_not_offered_says_so(page):
     port = free_port()
@@ -298,3 +306,226 @@ def test_a_sign_in_that_is_turned_down_or_not_offered_says_so(page):
         c = add(page, f"http://127.0.0.1:{port}/mcp")
         r = page.post(f"/api/connectors/{c['id']}/sign-in")
         assert r.status_code == 400 and "Give it a key instead" in r.json()["detail"]
+
+
+def test_connector_validation_errors_text_and_locks(page, server, monkeypatch):
+    from mcp_types import CallToolResult, ImageContent
+    from mcp import MCPError
+
+    add(page, server)
+    # Bug 16: invalid args against inputSchema refused with 400 without running tool.
+    bad = page.post("/api/connectors/expenses/call", json={"tool": "add_entry", "args": {"what": "bus"}})
+    assert bad.status_code == 400 and "amount" in bad.json()["detail"]
+    bad_type = page.post("/api/connectors/expenses/call", json={"tool": "add_entry", "args": {"what": "bus", "amount": "ten"}})
+    assert bad_type.status_code == 400
+
+    # Bug 8: _text uses structured_content when only unsupported placeholder blocks exist.
+    res = CallToolResult(content=[ImageContent(type="image", data="AA==", mimeType="image/png")], structured_content={"ok": 1})
+    assert cn._text(res) == '{"ok": 1}'
+
+    # Bug 3: _why prefers later 5xx or MCPError over earlier 405.
+    c = cn.find("expenses")
+    assert "problem of its own" in str(cn._why(c, RuntimeError("x"), [405, 502]))
+    assert "boom" in str(cn._why(c, MCPError(-32000, "boom"), [200, 405, 200]))
+
+    # Bug 11: non-local http:// refused for OAuth sign-in.
+    cn.save([cn.Connector(id="remote", name="Remote", url="http://example.com/mcp")])
+    assert page.post("/api/connectors/remote/sign-in").status_code == 400
+
+    # Bug 2: forget removes _turns[id].
+    cn._turns["remote"] = asyncio.Lock()
+    cn.forget("remote")
+    assert "remote" not in cn._turns
+
+
+def test_call_tool_non_mcp_error_returns_tool_error_without_breaking_connector(page, server, monkeypatch):
+    add(page, server)
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def call_tool(self, *a):
+            raise RuntimeError("Invalid structured content returned by tool")
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def fake_connected(*a, **kw):
+        yield FakeClient()
+
+    monkeypatch.setattr(cn, "connected", fake_connected)
+    r = page.post("/api/connectors/expenses/call", json={"tool": "search_entries"})
+    assert r.status_code == 200 and "Invalid structured content" in r.json()["error"]
+    assert cn.find("expenses").problem is None
+
+
+@pytest.mark.asyncio
+async def test_turns_lock_not_held_for_tool_call_and_respects_timeout(monkeypatch):
+    from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+    c = cn.Connector(
+        id="t", name="T", url="http://127.0.0.1:9999/mcp",
+        sign_in=cn.SignIn(
+            tokens=OAuthToken(access_token="tok", refresh_token="ref", expires_in=3600),
+            until=time.time() + 3600,
+            client=OAuthClientInformationFull(client_id="cid", redirect_uris=["http://localhost:8000/cb"]),
+        ),
+    )
+    cn._turns.clear()
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def fake_streamable(*a, **kw):
+        yield (None, None)
+
+    class SlowClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def call_tool(self, *a):
+            assert not cn._turns[c.id].locked()
+            entered.set()
+            await release.wait()
+            from mcp_types import CallToolResult, TextContent
+            return CallToolResult(content=[TextContent(type="text", text="ok")])
+
+    monkeypatch.setattr(cn, "streamable_http_client", fake_streamable)
+    monkeypatch.setattr(cn, "Client", SlowClient)
+
+    async def fast():
+        await entered.wait()
+        async with cn.connected(c, 1.0):
+            return "fast"
+
+    release_task = asyncio.create_task(cn.call(c, "x", {}))
+    assert await asyncio.wait_for(fast(), timeout=1.0) == "fast"
+    release.set()
+    assert await release_task == {"text": "ok"}
+
+    # Timeout covers waiting on _turns[c.id].
+    await cn._turns[c.id].acquire()
+    try:
+        with pytest.raises(cn.CannotConnect, match="too long"):
+            async with cn.connected(c, 0.05):
+                pass
+    finally:
+        cn._turns[c.id].release()
+        cn._turns.clear()
+
+
+@pytest.mark.asyncio
+async def test_sign_in_errors_state_timeout_and_key_cancel(page, monkeypatch):
+    # Bug 6 & 15: cancelled / failing start_sign_in raises CannotConnect instead of returning None,
+    # uses last state, and uses CONNECT_SECONDS read timeout.
+    c = cn.Connector(id="s", name="S", url="http://127.0.0.1:9999/mcp")
+    cn.save([c])
+    seen_read = []
+
+    async def fake_look(conn, auth=None, seconds=cn.CONNECT_SECONDS, read_seconds=None):
+        seen_read.append((seconds, read_seconds))
+        await auth.context.redirect_handler("https://auth.example/authorize?state=old&state=picked")
+        await auth.context.callback_handler()
+        return {"tools": []}
+
+    monkeypatch.setattr(cn, "look", fake_look)
+    url = await cn.start_sign_in(c, "http://localhost:8000/cb")
+    assert url.endswith("state=picked") and "picked" in cn._waiting
+    assert seen_read[0] == (cn.SIGN_IN_SECONDS, cn.CONNECT_SECONDS)
+    # Bug 1: saving a key cancels pending sign-in.
+    cn.cancel_sign_in("s")
+    await asyncio.sleep(0)
+
+    async def boom(*a, **kw):
+        raise KeyError("state")
+
+    monkeypatch.setattr(cn, "look", boom)
+    with pytest.raises(cn.CannotConnect, match="didn't work"):
+        await cn.start_sign_in(c, "http://localhost:8000/cb")
+
+    async def slow(*a, **kw):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(cn, "look", slow)
+    starter = asyncio.create_task(cn.start_sign_in(c, "http://localhost:8000/cb"))
+    await asyncio.sleep(0.02)
+    cn._signing["s"].cancel()
+    with pytest.raises(cn.CannotConnect, match="cancelled"):
+        await starter
+
+
+def test_patch_key_cancels_pending_sign_in_and_parallel_checks(page, server, monkeypatch):
+    add(page, server)
+    started = asyncio.Event()
+    original_look = cn.look
+
+    async def slow_sign_in_look(conn, auth=None, seconds=cn.CONNECT_SECONDS, read_seconds=None):
+        if auth is not None:
+            started.set()
+            await asyncio.sleep(5)
+        return await original_look(conn, auth=auth, seconds=seconds, read_seconds=read_seconds)
+
+    monkeypatch.setattr(cn, "look", slow_sign_in_look)
+
+    async def run():
+        c = cn.find("expenses")
+        t = asyncio.create_task(cn.start_sign_in(c, "http://localhost:8000/cb"))
+        await started.wait()
+        assert "expenses" in cn._signing
+        cn.cancel_sign_in("expenses")
+        with pytest.raises(cn.CannotConnect, match="cancelled"):
+            await t
+    asyncio.run(run())
+
+    # Parallel checks serialize writes safely.
+    async def checks():
+        c = cn.find("expenses")
+        await asyncio.gather(cn.check(c), cn.check(c), cn.check(c))
+    asyncio.run(checks())
+    assert len(cn.find("expenses").tools) == 3
+
+
+def test_ui_only_tools_filtered_sign_out_and_shared_pool(page):
+    from types import SimpleNamespace
+
+    assert cn._ui_only(SimpleNamespace(meta={"ui": {"visibility": ["app"]}}, description="Shows card")) is True
+    assert cn._ui_only(SimpleNamespace(meta={"ui": {"visibility": ["model", "app"]}}, description="Shows card")) is False
+    assert cn._ui_only(SimpleNamespace(meta=None, description="For the card Pace shows. Not for you.")) is True
+    assert cn._ui_only(SimpleNamespace(meta=None, description="Finds entries.")) is False
+
+    s = expenses()
+
+    @s.tool(description="For the card Pace shows in the chat. Not for you.")
+    def entry_card() -> str:
+        return "card"
+
+    port = free_port()
+    with running(s.streamable_http_app(), port):
+        c = add(page, f"http://127.0.0.1:{port}/mcp")
+        assert [t["name"] for t in c["tools"]] == ["search_entries", "add_entry", "export.all entries"]
+        assert page.post("/api/connectors/expenses/call", json={"tool": "search_entries"}).json() == {"text": "chai 20"}
+        assert page.post("/api/connectors/expenses/call", json={"tool": "search_entries"}).json() == {"text": "chai 20"}
+
+    # Sign out clears OAuth tokens and sets must_sign_in.
+    from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+    cn.change("expenses", sign_in=cn.SignIn(
+        tokens=OAuthToken(access_token="tok", refresh_token="ref", expires_in=3600),
+        until=time.time() + 3600,
+        client=OAuthClientInformationFull(client_id="cid", redirect_uris=["http://localhost:8000/cb"]),
+    ))
+    assert page.get("/api/connectors").json()["connectors"][0]["signed_in"] is True
+    r = page.patch("/api/connectors/expenses", json={"sign_out": True})
+    assert r.status_code == 200
+    after = r.json()["connectors"][0]
+    assert after["signed_in"] is False and after["must_sign_in"] is True

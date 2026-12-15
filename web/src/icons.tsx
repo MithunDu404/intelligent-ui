@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, SVGProps } from "react";
 /** A small set of line icons (24px grid, thin stroke), drawn inline so nothing loads from a CDN. */
 const paths = {
   mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
-  stop: "M7 7h10v10H7z",
+  stop: "M7 8.5A1.5 1.5 0 0 1 8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5z",
   send: "M12 19V5M6 11l6-6 6 6",
   check: "M5 12.5l4.5 4.5L19 7.5",
   close: "M6 6l12 12M18 6L6 18",
@@ -57,7 +57,7 @@ export type IconName = keyof typeof paths;
 
 export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} data-icon={name}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...(name === "more" && { strokeWidth: 3 })} {...rest}>
       <path d={paths[name]} />
     </svg>
@@ -65,8 +65,8 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
 }
 
 /** A button that is only an icon. Its `label` is read out, and shown on hover. */
-export function IconButton({ icon, label, size = 18, className = "", ...rest }: { icon: IconName; label: string; size?: number } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} {...rest} className={`icon-btn ${className}`.trim()}><Icon name={icon} size={size} /></button>;
+export function IconButton({ icon, label, size = 18, danger = false, className = "", ...rest }: { icon: IconName; label: string; size?: number; danger?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" aria-label={label} title={label} {...rest} className={`icon-btn ${danger ? "icon-danger " : ""}${className}`.trim()}><Icon name={icon} size={size} /></button>;
 }
 
 /** One symbol for each kind of visual, as solid shapes on a 20px grid. */

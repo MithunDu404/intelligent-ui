@@ -35,7 +35,7 @@ def service(monkeypatch):
 
 
 def page(client="127.0.0.1", base="http://localhost:8000"):
-    return TestClient(app, base_url=base, client=(client, 50000))
+    return TestClient(app, base_url=base, client=(client, 50000), headers={"origin": base})
 
 
 @pytest.mark.parametrize("name,host,header", [

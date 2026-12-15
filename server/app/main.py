@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from loguru import logger  # noqa: E402
 
-from app import model_settings  # noqa: E402
+from app import connectors, decide, media, model_settings, spec_writer, voice_api  # noqa: E402
 from app.api import app  # noqa: E402
 from app.chem import router as chem_router  # noqa: E402
 from app.connectors_api import router as connectors_router  # noqa: E402
@@ -37,7 +37,19 @@ async def unreadable(request: Request, e: model_settings.Unreadable) -> JSONResp
 @asynccontextmanager
 async def lifespan(_app):
     warm_up()
-    yield
+    try:
+        yield
+    finally:
+        await connectors.close()
+        await voice_api.close()
+        await decide.close()
+        if media._shared is not None:
+            c, media._shared = media._shared, None
+            await c.aclose()
+        if spec_writer._shared is not None:
+            _, oa, _ = spec_writer._shared
+            spec_writer._shared = None
+            await oa.close()
 
 
 app.router.lifespan_context = lifespan

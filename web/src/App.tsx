@@ -12,9 +12,9 @@ import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
 import { Draft } from "./draft.ts";
 import { late } from "./late.tsx";
-import { aboutApp, appTools, checkConnector, getConnectors, type ConnectorList } from "./connectors.ts";
+import { aboutApp, appTools, changeConnector, checkConnector, getConnectors, type Asking as AskingApp, type ConnectorList } from "./connectors.ts";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
-import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
+import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, unanswered, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
 import { Icon, IconButton, Kind } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
@@ -100,6 +100,18 @@ function readSaved(): Start {
 /** A server error without its code and full stop, to go inside a sentence. */
 const plain = (why: string) => why.replace(/^Error code: \d+ - /, "").replace(/\.+$/, "");
 
+const CAN_CHARS = 300;
+/** What a channel's app can do, cut between two of its tools. */
+function canSay(titles: string[]): string {
+  if (!titles.length) return "All its tools are switched off under Connectors.";
+  let said = titles[0];
+  for (const t of titles.slice(1)) {
+    if (said.length + t.length + 2 > CAN_CHARS) return `It can: ${said}, and more.`;
+    said += `, ${t}`;
+  }
+  return `It can: ${said}.`;
+}
+
 interface PickedParts { item: string; names: string[] }
 type Extra = Pick<Entry, "name" | "about" | "choices" | "note" | "file" | "at" | "work">;
 interface Asking { kind?: KindHint; parts?: PickedParts | null; file?: Attached; words?: string }   // `words`: the visual it is to describe again
@@ -137,10 +149,11 @@ export function App() {
   const [problems, setProblems] = useState<Record<string, string>>({ read: saved.problem });   // what is wrong now, by what it is about
   const wrong = useCallback((about: "apps" | "memory" | "handed" | "kept" | "draft" | "save", why = "") => setProblems((prev) => ((prev[about] ?? "") === why ? prev : { ...prev, [about]: why })), []);
   const [panel, setPanel] = useState<"chats" | "settings" | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [page, setPage] = useState<Page | null>(null);      // of the settings
   const settings = useCallback((at: Page | null = null) => { setPage(at); setPanel("settings"); }, []);
   const [apps, setApps] = useState<ConnectorList | null>(null);
-  const details = useRef<string[]>([]);                    // all that the action waiting for a yes would do
+  const asking = useRef(new Map<string, AskingApp>());       // all that each action waiting for a yes would do, by its question
   const [memory, setMemory] = useState<Memory | null>(null);
   const [chosen, setChosen] = useState(saved.at?.channel ?? "");   // the channel a new chat starts in ("" is Main)
   const talkIn = useRef(chosen);                           // the channel of the chat the agent is in
@@ -184,7 +197,8 @@ export function App() {
       setApps(now); wrong("apps");
       const on = ask ? now.connectors.filter((c) => c.on) : [];
       if (!on.length) return;
-      await Promise.all(on.map((c) => checkConnector(c.id)));
+      // One app that can't be reached says so in its own row; the others still show what they are.
+      await Promise.allSettled(on.map((c) => checkConnector(c.id)));
       setApps(await getConnectors());
     } catch (e) { wrong("apps", `Your connectors couldn't be loaded (${(e as Error).message}).`); }
   }, [wrong]);
@@ -193,7 +207,7 @@ export function App() {
     const t = setTimeout(() => { void getReady(); void SettingsDialog.get(); }, QUIET_MS);
     return () => clearTimeout(t);
   }, []);
-  useEffect(() => { if (health) { void refreshApps(true); refreshMemory(); } }, [!!health]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (health && online) { void refreshApps(true); refreshMemory(); } }, [!!health, online]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => setOnline(navigator.onLine);
     window.addEventListener("online", on); window.addEventListener("offline", on);
@@ -358,8 +372,12 @@ export function App() {
     return { what, spec };
   }
 
-  const askedNow = () => Math.max(...agentNow.current!.agent.state().turns.filter((t) => t.role === "user").map((t) => t.id));
+  const askedNow = () => {
+    const turns = agentNow.current!.agent.state().turns;
+    return (turns.filter((t) => t.role === "user").at(-1) ?? turns[0])?.id ?? 0;
+  };
   const connectors = useMemo(() => apps?.connectors ?? [], [apps]);
+  const titles = useMemo(() => new Map(connectors.flatMap((c) => c.tools.map((t) => [t.agent_name, `${c.name}: ${t.title}`] as const))), [connectors]);
   const deskPage = useRef({ connectors, memory });
   deskPage.current = { connectors, memory };
   const [desk] = useState(() => new Desk({
@@ -380,7 +398,7 @@ export function App() {
   const channelOf = (e: Entry) => known(e.channel);
   if (apps && talkIn.current !== known(talkIn.current)) talkIn.current = "";
   const app = connectors.find((c) => c.id === talkIn.current);
-  const own = useMemo(() => (app ? appTools([app], (d) => { details.current = d; }, () => void refreshApps()) : []), [app, refreshApps]);
+  const own = useMemo(() => (app ? appTools([app], (question, a) => { asking.current.set(question, a); }, () => void refreshApps()) : []), [app, refreshApps]);
   const agent = useVoiceAgent({
     system: () => systemFor(before.current, app ? `You are in the ${app.name} channel. For another app, the user asks in Main or in its own channel. For a visual of this app's figures, copy them exactly and set origin to apps.\n${app.on ? aboutApp(app) : `The user switched ${app.name} off under Connectors, so you can't use it.`}` : aboutChannels(connectors),
       memory?.chosen ? "" : rememberedIn(talkIn.current, memory?.notes ?? [])),
@@ -390,13 +408,15 @@ export function App() {
     onToolDraft: (draft) => sketches.hear(draft),
     context: async () => {
       const question = agentNow.current!.agent.state().turns.filter((t) => t.role === "user").at(-1)?.text ?? "";
-      const notes = memory?.chosen ? rememberedIn(talkIn.current, await relevantNotes(question, talkIn.current)) : "";
+      // Read before waiting for the notes: the page forgets what was picked once the question shows.
       const inView = about.current?.inView ?? visualsInView();
       const parts = about.current ? about.current.picked : lastPicked.current;
       const shown = onScreen.current().filter((it) => it.talk === talk.current || it.id === beside?.with);
+      const file = fileAt(Infinity);
       const lately = app ? handed.filter((h) => h.channel === app.id).slice(-SHOW_HANDED).map((h) => `- ${h.task.slice(0, HANDED_CHARS)} → ${h.result.slice(0, HANDED_CHARS)}`) : [];
       const told = [`It is now ${timeNow()}.`, ...news.current.splice(0), ...(lately.length ? ["Done here for Main lately:", ...lately] : [])].join("\n");
-      return `${told}\n${notes && `${notes}\n`}` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), fileAt(Infinity));
+      const notes = memory?.chosen ? rememberedIn(talkIn.current, await relevantNotes(question, talkIn.current)) : "";
+      return `${told}\n${notes && `${notes}\n`}` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), file);
     },
     tools: [
       showVisualTool((req, replaces, made) => (replaces ? redrawAs(req, askedNow(), replaces, made) : place(req, askedNow(), made)), health?.charts !== "visuals"),
@@ -425,9 +445,9 @@ export function App() {
   const settled = useMemo(() => past.map(merged), [past, merged]);
   const pastOrders = useMemo(() => new Set(past.map((e) => e.order)), [past]);
   const entries = useMemo(() => {
-    const current = [...entriesFrom(agent.turns, talkNow, talkInNow), ...direct.map((e) => ({ ...e, talk: talkNow }))].sort((a, b) => a.order - b.order);
+    const current = [...entriesFrom(agent.turns, talkNow, talkInNow, titles), ...direct.map((e) => ({ ...e, talk: talkNow }))].sort((a, b) => a.order - b.order);
     return [...settled, ...current.map(merged)];
-  }, [settled, agent.turns, direct, talkNow, talkInNow, merged]);
+  }, [settled, agent.turns, direct, talkNow, talkInNow, merged, titles]);
   entriesNow.current = entries;
   const alive = useMemo(() => entries.filter((e) => !e.gone), [entries]);
   const now = talk.current ? alive.filter((e) => e.talk === talk.current) : [];
@@ -436,6 +456,7 @@ export function App() {
   const shown = open ? alive.filter((e) => e.talk === open) : [];
   const channel = shown.length ? channelOf(shown[0]) : known(chosen);   // the one on the page
   const working = agent.busy || waits.busy || direct.some((e) => e.pending) || items.some((it) => it.streaming || it.changing !== undefined);
+  useEffect(() => { if (!working) setLeaving(null); }, [working]);
   before.current = now.filter((e) => pastOrders.has(e.order));
 
   const places = useMemo(() => new Map(items.map((it) => [it.id, placesOf(it, entries)])), [items, entries]);
@@ -573,6 +594,8 @@ export function App() {
   /** Why nothing can be asked right now, or "". */
   async function blocked(): Promise<string> {
     if (!navigator.onLine) return "You're offline";
+    if (talkIn.current && !apps) return "This channel's app is still loading";
+    if (app && !app.on) return `${app.name} is switched off under Connectors`;
     if (health !== null) return "";
     const now = await fetchHealth();
     setHealth(now);
@@ -681,9 +704,9 @@ export function App() {
     if (working) stop();
     if (swap) { putBack(swap); setSwap(null); }
     rewording.current = null; replacingNext.current = false; about.current = null;
-    setPast(entries.map((e) => (e.gone || e.pending ? { ...e, gone: undefined, pending: false, stopped: e.stopped || e.pending } : e)));
-    setDirect([]);
-    agent.clear(); desk.reset(); news.current = [];
+    setPast(entries.map((e) => unanswered(e.gone || e.pending ? { ...e, gone: undefined, pending: false, stopped: e.stopped || e.pending } : e)));
+    setDirect([]); setExtras({});
+    agent.clear(); desk.reset(); news.current = []; asking.current.clear();
     const first = entries.find((e) => e.talk === to);
     talkIn.current = first ? channelOf(first) : into;
     setChosen(talkIn.current);
@@ -748,8 +771,8 @@ export function App() {
   function clearAll() {
     stop();
     const all = { past: entries.map((e) => ({ ...e, pending: false })), items: items.map((it) => still(swap?.items.get(it.id) ?? it)), handed };
-    setItems(() => []); setDirect([]); setPast([]); setView(null); setSwap(null);
-    agent.clear(); desk.reset(); setHanded([]); setChosen(talkIn.current);
+    setItems(() => []); setDirect([]); setPast([]); setView(null); setSwap(null); setExtras({});
+    agent.clear(); desk.reset(); setHanded([]); setChosen(talkIn.current); asking.current.clear();
     opened.current = talk.current = 0; seen.current = undefined; replacingNext.current = false; news.current = []; setReplacing(null);
     setUndo({ text: "All chats deleted.", at: Date.now(), run: () => { setPast(all.past); setHanded(all.handed); setItems((prev) => [...all.items, ...prev]); } });
   }
@@ -855,13 +878,18 @@ export function App() {
     compare: (id, withBefore) => (withBefore ? setBeside({ to: id, with: BEFORE }) : setChoosing(id)),
     stopCompare: () => setBeside(null),
     askAbout: () => { focusNext.current = true; },
-    settings: () => settings("keys"),
+    settings: (page) => settings(page ?? "keys"),
     confirm: async (yes, id) => {
       if (!id) return agent.answerConfirm(yes);
-      if (!desk.asks().some((a) => a.channel === id)) return;   // pressed twice
+      const ask = desk.asks().find((a) => a.channel === id);
+      if (!ask) return;   // pressed twice
       const here = talk.current;
-      const what = await desk.answer(id, yes);
-      if (talk.current === here) news.current.push(`Since your last reply the user pressed ${yes ? "Yes" : "No"} for the ${id} channel. It reported: ${what.slice(0, 600)}`);
+      try {
+        const what = await desk.answer(id, yes);
+        if (talk.current === here) agentNow.current!.agent.tell(`Since your last reply the user pressed ${yes ? "Yes" : "No"} for the ${id} channel. It reported: ${what.slice(0, 600)}`);
+      } catch (e) {
+        if (ask.order !== undefined) setExtras((prev) => ({ ...prev, [ask.order!]: { ...prev[ask.order!], note: `Your ${yes ? "yes" : "no"} couldn't be passed on: ${plain((e as Error).message)}` } }));
+      }
     },
   });
 
@@ -875,7 +903,10 @@ export function App() {
     const pickHere = picked && (here.some((it) => it.id === picked.item) || pairHere?.item.id === picked.item) ? picked : undefined;
     const isLast = e === shown.at(-1);
     const asks: Ask[] = waits.asks.filter((a) => a.order === e.order);
-    if (agent.confirm && agent.turns.some((t) => t.id === e.order) && e.did?.some((d) => d.step === agent.confirm!.stepId)) asks.push({ step: agent.confirm.stepId, what: agent.confirm.question.replace(/\?$/, ""), details: details.current });
+    if (agent.confirm && agent.turns.some((t) => t.id === e.order) && e.did?.some((d) => d.step === agent.confirm!.stepId)) {
+      const a = asking.current.get(agent.confirm.question);
+      asks.push({ step: agent.confirm.stepId, what: agent.confirm.question.replace(/\?$/, ""), title: a?.title, details: a?.details ?? [] });
+    }
     return (
       <ReplyNet key={e.order}><TurnView entry={e} act={act} visuals={here} moved={away} movedTo={away.map((it) => (it === pair?.item ? homeOf(left!) : homeOf(it))!.order)}
         removed={mine.filter((it) => it.removed && homeOf(it) === e)} old={here.length > 0 && outdated(here.at(-1)!, e, entries)}
@@ -926,17 +957,23 @@ export function App() {
   }
   const inDrawer = narrow && panel === "chats";
   const drawer = useDialog(inDrawer, () => setPanel(null), "left");
-  const newChat = (into = channel) => { startNew(into); requestAnimationFrame(() => input.current?.focus()); };   // once the drawer is closed
+  const newChat = (into = channel) => { setLeaving(null); startNew(into); requestAnimationFrame(() => input.current?.focus()); };   // once the drawer is closed
+  const pickChannel = (into: string) => { if (working) setLeaving(into); else newChat(into); };
   const channels = useMemo(() => [{ id: "", name: "Main" }, ...connectors], [connectors]);
+  const leaveBar = leaving !== null && (
+    <p className="toast toast-warn" role="alert">An answer is still running. Switch to {channels.find((c) => c.id === leaving)?.name ?? "that channel"} and stop it?{" "}
+      <button type="button" className="btn btn-danger btn-sm" onClick={() => { const to = leaving; setLeaving(null); newChat(to); }}>Stop and switch</button>{" "}
+      <button type="button" className="btn btn-sm" onClick={() => setLeaving(null)}>Stay</button></p>
+  );
   const ofSide = useSettled({
-    owner: homeOf, channelOf, onChannel: newChat, onNew: () => newChat(), onOpen: openChat, onRename: rename, onDelete: forget, onSettings: () => settings(),
+    owner: homeOf, channelOf, onChannel: pickChannel, onNew: () => newChat(), onOpen: openChat, onRename: rename, onDelete: forget, onSettings: () => settings(),
     onHide: () => (narrow ? setPanel(null) : showSide(false)),
   });
   const listed = useSame(alive, sameChats);
   const drawn = useSame(items, sameVisuals);
   const chats = (
     <Chats entries={listed} items={drawn} open={open} answering={working ? talk.current : 0} channels={channels} channel={channel}
-      hideLabel={narrow ? "Close" : "Hide the sidebar"} {...ofSide}>{inDrawer && toast}</Chats>
+      hideLabel={narrow ? "Close" : "Hide the sidebar"} {...ofSide}>{inDrawer && <>{leaveBar}{toast}</>}</Chats>
   );
 
   return (
@@ -968,6 +1005,13 @@ export function App() {
             {shown.length
               ? <>
                   <h1 className="sr-only">{name}</h1>
+                  {here && (
+                    <p className="channel-bar" aria-label={`Channel: ${here.name}`}>
+                      <Icon name="channel" size={14} /><span lang={langOf(here.name)}>{here.name}</span>
+                      {!here.on && <> · Switched off <button type="button" className="link" onClick={() => void changeConnector(here.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${here.name} couldn't be switched on (${(e as Error).message}).`))}>Turn it on</button></>}
+                      {here.on && (here.problem || here.must_sign_in) && <> · <button type="button" className="link problem" onClick={() => settings("connectors")}>{here.must_sign_in && !here.has_key ? "Sign in" : "Needs attention"}</button></>}
+                    </p>
+                  )}
                   <div ref={scroll.list} className="thread">{shown.map(turnFor)}</div>
                   <div ref={scroll.end} className="thread-end" />
                 </>
@@ -978,6 +1022,7 @@ export function App() {
 
           <div ref={dock} className="dock" inert={!!big}>
             {scroll.more && shown.length > 0 && <button type="button" className="round to-end" aria-label="Go to the end" title="Go to the end" onClick={() => travel(() => scroll.holdAt("end"))}><Icon name="down" size={20} /></button>}
+            {!inDrawer && leaveBar}
             {!inDrawer && toast}
             {view !== null && newest && <p className="toast" role="status">{working ? "Your other question is still being answered." : "Your other answer is ready."} <button type="button" className="link" onClick={() => openChat(talk.current)}>Show it</button></p>}
             {pickBar}
@@ -990,11 +1035,12 @@ export function App() {
           {!shown.length && here && (
             <div data-stay="examples" className="examples">
               {here.problem || !here.on
-                ? <p className="small">{here.on ? here.problem : "This app is switched off."} <button type="button" className="link" onClick={() => settings("connectors")}>Open Connectors</button></p>
-                : <p className="quiet small">It can: {here.tools.filter((t) => t.mode !== "off").map((t) => t.title).join(", ").slice(0, 300)}.</p>}
+                ? <p className="small">{here.on ? here.problem : "This app is switched off."} {!here.on && <><button type="button" className="link" onClick={() => void changeConnector(here.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${here.name} couldn't be switched on (${(e as Error).message}).`))}>Turn it on</button> or </>}
+                  <button type="button" className="link" onClick={() => settings("connectors")}>Open Connectors</button></p>
+                : <p className="quiet small">{canSay(here.tools.filter((t) => t.mode !== "off").map((t) => t.title))}</p>}
               {lately.length > 0 && <>
                 <h2>Done for Main</h2>
-                <ul className="handed">{lately.map((h) => <li key={h.at}><span lang={langOf(h.task)}>{h.task}</span><span className="quiet" lang={langOf(h.result)}>{h.result}</span></li>)}</ul>
+                <ul className="handed">{lately.map((h, i) => <li key={`${h.at}-${i}`}><span lang={langOf(h.task)}>{h.task}</span><span className="quiet" lang={langOf(h.result)}>{h.result}</span></li>)}</ul>
               </>}
             </div>
           )}

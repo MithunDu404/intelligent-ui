@@ -29,16 +29,48 @@ def transcribe_setup(keyterms: list[str]) -> dict:
             "inputAudioTranscription": {"mode": "VERBATIM", "languageCodes": [], "customVocabulary": keyterms[:1000]}}
 
 
+def _clean_schema(node, defs: dict, seen: frozenset[str] = frozenset()):
+    if isinstance(node, list):
+        return [_clean_schema(item, defs, seen) for item in node]
+    if not isinstance(node, dict):
+        return node
+    ref = node.get("$ref")
+    if isinstance(ref, str):
+        for prefix in ("#/$defs/", "#/definitions/"):
+            if ref.startswith(prefix):
+                name = ref.removeprefix(prefix)
+                if name in defs and name not in seen:
+                    merged = {**defs[name], **{k: v for k, v in node.items() if k != "$ref"}}
+                    return _clean_schema(merged, defs, seen | {name})
+    return {
+        k: _clean_schema(v, defs, seen)
+        for k, v in node.items()
+        if k not in ("$schema", "$defs", "definitions", "$ref", "additionalProperties")
+    }
+
+
 def live_setup(body: dict, choice) -> dict | None:
     """The Gemini Live setup for what the page sent (instructions, tools, a handle to carry on) and the choices in
     Settings (`model_settings.LiveChoice`). None when the page sent no such thing."""
     system, tools, handle = body.get("system"), body.get("tools"), body.get("handle")
     if not isinstance(system, str) or not isinstance(tools, list):
         return None
-    declared = [{"name": t["name"], "description": t["description"][:4000],
-                 "parametersJsonSchema": t["parameters"] if isinstance(t.get("parameters"), dict) else {"type": "object", "properties": {}}}
-                for t in tools[:128]
-                if isinstance(t, dict) and isinstance(t.get("name"), str) and TOOL_NAME.match(t["name"]) and isinstance(t.get("description"), str)]
+    declared = []
+    for t in tools:
+        if not isinstance(t, dict) or not isinstance(t.get("name"), str) or not TOOL_NAME.match(t["name"]):
+            continue
+        desc = t.get("description")
+        text = desc if isinstance(desc, str) and desc.strip() else t["name"]
+        params = t.get("parameters")
+        if isinstance(params, dict):
+            defs = {**(params.get("definitions") if isinstance(params.get("definitions"), dict) else {}),
+                    **(params.get("$defs") if isinstance(params.get("$defs"), dict) else {})}
+            schema = _clean_schema(params, defs)
+        else:
+            schema = {"type": "object", "properties": {}}
+        declared.append({"name": t["name"], "description": text[:4000], "parametersJsonSchema": schema})
+    if len(declared) > 128:
+        raise ValueError(f"Gemini Live takes at most 128 tools (got {len(declared)}).")
     speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": choice.voice}}}
     if choice.language != "auto":
         speech["languageCode"] = choice.language

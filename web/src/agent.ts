@@ -53,13 +53,21 @@ Making and changing visuals:
 
 const EARLIER_CHARS = 12_000;
 const EARLIER_ANSWER = 1500;
-export interface Said { question: string; text: string }
+interface SaidStep { what: string; state: string }
+export interface Said { question: string; text: string; did?: SaidStep[]; work?: { channel: string; did: SaidStep[]; said?: string }[] }
+const STEP_SAID: Record<string, string> = { done: "Done", failed: "Failed", dropped: "Not done", waiting: "Not done" };
+/** What was done in apps for an earlier question, so a reopened chat knows it too. */
+function stepsOf({ did, work }: Said): string {
+  const steps = [...(did ?? []), ...(work ?? []).flatMap((w) => w.did)].filter((d) => STEP_SAID[d.state]).map((d) => `${STEP_SAID[d.state]}: ${d.what}`);
+  return steps.length ? `\n(${steps.join("; ")})` : "";
+}
 /** The instructions, with what is known of apps and channels, and what was said before this page was opened. The kit only remembers what was asked since. */
 export function systemFor(before: Said[], ...known: string[]): string {
   const lines: string[] = [];
   let size = 0;
-  for (const { question, text } of [...before].reverse()) {
-    const line = `User: ${question}\nYou: ${text.slice(0, EARLIER_ANSWER) || "(a visual, no words)"}`;
+  for (const said of [...before].reverse()) {
+    const answer = [said.text, ...(said.work ?? []).flatMap((w) => w.said ?? [])].filter(Boolean).join("\n");
+    const line = `User: ${said.question}${stepsOf(said)}\nYou: ${answer.slice(0, EARLIER_ANSWER) || "(a visual, no words)"}`;
     size += line.length;
     if (size > EARLIER_CHARS) { lines.unshift("(earlier messages left out)"); break; }
     lines.unshift(line);

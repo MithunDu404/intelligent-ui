@@ -6,7 +6,7 @@ from app.main import app
 
 
 def page(host="localhost", client="127.0.0.1"):
-    return TestClient(app, base_url=f"http://{host}:8000", client=(client, 50000))
+    return TestClient(app, base_url=f"http://{host}:8000", client=(client, 50000), headers={"origin": f"http://{host}:8000"})
 
 
 def test_notes_are_kept_replaced_and_forgotten():
