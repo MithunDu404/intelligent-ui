@@ -278,6 +278,18 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 
 Spec requests ask OpenRouter for strict `json_schema` output and set `provider.require_parameters` so they only go to providers that support it. If your model has no such provider, the writer retries once in `json_object` mode with the schema in the prompt; the browser validates every spec either way.
 
+## Put it online (Vercel + Neon)
+
+Online, everyone signs in (Neon Auth, email and password with a code by email) and brings their own API keys. The keys stay in their browser and go along with each request; the server never keeps them, and never uses its own `.env` keys. Settings, connected apps and memory notes are each person's own rows in Neon, read with their sign-in, so Neon's row rules keep people apart. Chats stay in the browser, under each account's own name. Without `NEON_DATA_URL` the server works as before, for one person on this computer.
+
+1. Neon: a project with Auth on, then the Data API with "Use Neon Auth". Run `db/schema.sql` in its SQL Editor.
+2. Vercel: import the GitHub repo. `vercel.json` builds the page (`VITE_ONLINE=1`) and runs `api/index.py`, which serves the FastAPI app. Set one setting, `NEON_DATA_URL`: the Data API's address, ending in `/rest/v1`. It is not a secret. Set no API keys there.
+3. Neon, Auth: add the Vercel address under trusted domains (`https://…`, no slash at the end), and turn off "Allow localhost" when you are done testing.
+
+Not online yet: apps that need a "Sign in" button (OAuth). Their sign-in waits in the server's memory, and on Vercel the next request may reach another machine. Apps that take a key work. Online, an app's address must be `https://` and on the internet.
+
+To try online mode on this computer: `npm run build` with `VITE_ONLINE=1` (from `web/`), then start the server with `NEON_DATA_URL` set and open it at its own port (`.claude/launch.json`, "online").
+
 ## Speed
 
 - **One model where one is enough.** For charts, tables and timelines the agent writes the rows itself (unless Settings gives them to the visuals model), and the page draws them as they arrive (`web/src/rows.ts`, `sketches.ts`). Only other visuals, and any made from a file, wait for the visual writer. So the model for the **conversation** decides how fast a chart is, and the one for **visuals** how fast a drawing, map or widget is. Free models can take 10 to 25 seconds.

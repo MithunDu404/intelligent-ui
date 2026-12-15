@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app import connectors as cn
+from app import hosted
 from app.settings_api import can_edit, own_page
 from app.voice_api import same_site
 
@@ -92,6 +93,8 @@ async def add(body: New, request: Request):
     except cn.CannotConnect as e:
         if not e.must_sign_in:
             raise HTTPException(400, f"{e} It wasn't added.") from e
+        if hosted.hosted():
+            raise HTTPException(400, cn.ONLINE_SIGN_IN) from e
         c = c.model_copy(update={"must_sign_in": True, "problem": str(e)})
     async with cn.saving:
         clean_name(name)

@@ -33,6 +33,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
+from app import store
+
 ROLES = ("visuals", "exact", "interactive", "drawing", "complex", "voice")
 Role = Literal["visuals", "exact", "interactive", "drawing", "complex", "voice"]
 ROLE_OF: dict[str, Role] = {   # the rest: "visuals"
@@ -130,7 +132,7 @@ def _read() -> tuple[SavedSettings, list[str]]:
     """The saved choices that can be used, and what is wrong with the rest. One bad role doesn't cost you the other."""
     path = settings_path()
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(store.read(path))
     except FileNotFoundError:
         return SavedSettings(), []
     except (OSError, ValueError) as e:
@@ -178,7 +180,7 @@ class Unreadable(Exception):
 
 def read_list(path: pathlib.Path, of: TypeAdapter) -> list:
     try:
-        return of.validate_json(path.read_bytes())
+        return of.validate_json(store.read(path))
     except FileNotFoundError:
         return []
     except (OSError, ValueError) as e:
@@ -187,6 +189,9 @@ def read_list(path: pathlib.Path, of: TypeAdapter) -> list:
 
 def write_file(path: pathlib.Path, text: str) -> None:
     """Write atomically, so a crash never leaves half a file."""
+    if store.online():
+        store.write(path, text)
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-", suffix=".json")
     try:

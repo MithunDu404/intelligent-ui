@@ -14,6 +14,7 @@ import re
 import httpx
 from loguru import logger
 
+from app import hosted
 from app import model_settings as ms
 
 ENV = {"openrouter": "OPENROUTER_API_KEY", "deepgram": "DEEPGRAM_API_KEY", "sarvam": "SARVAM_API_KEY", "youtube": "YOUTUBE_API_KEY",
@@ -69,6 +70,9 @@ def gemini_url() -> str:
 
 
 def get(name: str) -> str | None:
+    if hosted.hosted():   # never the server's own keys: anyone could spend them
+        v = hosted.current()
+        return (v.keys.get(name) if v else None) or None
     return load().get(name) or os.getenv(ENV[name]) or None
 
 
@@ -84,6 +88,8 @@ def save(name: str, key: str | None) -> None:
 
 
 def state(show_ends: bool) -> dict[str, dict]:
+    if hosted.hosted():
+        return {name: {"source": "browser" if (key := get(name)) else None, "ends": key[-4:] if key and show_ends else None} for name in ENV}
     saved = load()
     out = {}
     for name in ENV:

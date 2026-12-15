@@ -17,7 +17,9 @@ const whereFrom = ({ source, ends }: KeyState) => (source ? `${ends ? `•••
 export function Keys({ state, onState }: { state: SettingsState; onState: (s: SettingsState) => void }) {
   return (
     <>
-      <p className="muted small">They stay on the computer running this app.</p>
+      <p className="muted small">{state.hosted
+        ? "They stay in this browser and go along with each request; the server never keeps them. Add them again on another device."
+        : "They stay on the computer running this app."}</p>
       <ul className="keys-list">{KEYS.map((k) => <Key key={k.name} {...k} now={state.keys[k.name]} editable={state.editable} onState={onState} />)}</ul>
     </>
   );
@@ -60,7 +62,7 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
           <div className="key-acts">
             {now.source ? <IconButton icon="pen" label={`Change the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }} />
               : <button type="button" className="btn btn-sm" aria-label={`Add the ${title} ${what}`} onClick={() => { setTold(null); setOpen(true); }}>Add</button>}
-            {now.source === "settings" && <IconButton icon="trash" danger label={`Remove the ${title} ${what}`} disabled={busy} onClick={() => { setTold(null); setSure(true); }} />}
+            {(now.source === "settings" || now.source === "browser") && <IconButton icon="trash" danger label={`Remove the ${title} ${what}`} disabled={busy} onClick={() => { setTold(null); setSure(true); }} />}
           </div>
         )}
       </div>

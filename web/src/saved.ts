@@ -1,7 +1,8 @@
+import { mine } from "./space.ts";
 import { ownerOf, unanswered, type Entry, type Item } from "./entries.ts";
 
 /** Each conversation is kept under its own key, so two open tabs never overwrite each other. */
-const PREFIX = "iui-talk-";
+const PREFIX = () => mine("iui-talk-");
 
 interface Talk { entries: Entry[]; items: Item[] }
 export interface Saved { entries: Entry[]; items: Item[] }
@@ -53,7 +54,7 @@ export function loadTalks(): Saved & Store & { damaged: number } {
   const seen = new Map<number, string>();
   const talks: Talk[] = [];
   let damaged = 0;
-  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))) {
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX()))) {
     const raw = localStorage.getItem(key)!;
     const t = readTalk(raw);
     if (!t) { damaged++; continue; }
@@ -71,9 +72,9 @@ export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entr
   const { seen, written } = store;
   const made = store.made ??= new Map();
   const talks = byTalk(entries, items, owner);
-  const changedElsewhere = (talk: number) => { const now = localStorage.getItem(PREFIX + talk); return now !== null && now !== seen.get(talk); };
+  const changedElsewhere = (talk: number) => { const now = localStorage.getItem(PREFIX() + talk); return now !== null && now !== seen.get(talk); };
   for (const talk of [...written.keys()]) if (!talks.has(talk)) {
-    if (!changedElsewhere(talk)) localStorage.removeItem(PREFIX + talk);
+    if (!changedElsewhere(talk)) localStorage.removeItem(PREFIX() + talk);
     written.delete(talk); seen.delete(talk); made.delete(talk);
   }
   const moved = new Map<number, number>();
@@ -89,7 +90,7 @@ export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entr
       const t = JSON.parse(json) as Talk;
       text = JSON.stringify({ ...t, entries: t.entries.map((e) => ({ ...e, talk: to })) });
     }
-    localStorage.setItem(PREFIX + to, text);
+    localStorage.setItem(PREFIX() + to, text);
     if (to !== talk) { moved.set(talk, to); written.delete(talk); seen.delete(talk); made.delete(talk); } else made.set(talk, t);
     written.set(to, text); seen.set(to, text);
   }
@@ -100,7 +101,7 @@ export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entr
 export function backup(): { text: string; damaged: number } {
   const talks: Talk[] = [];
   let damaged = 0;
-  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))) {
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX()))) {
     const t = readTalk(localStorage.getItem(key)!);
     if (t) talks.push(t); else damaged++;
   }
@@ -116,9 +117,9 @@ export function restore(text: string): number {
   for (const t of talks.filter((x) => x.entries.length)) {
     const at = (to: number) => JSON.stringify({ ...t, entries: t.entries.map((e) => ({ ...e, talk: to })) });
     let to = t.entries[0].talk;
-    while (localStorage.getItem(PREFIX + to) !== null && localStorage.getItem(PREFIX + to) !== at(to)) to++;
-    if (localStorage.getItem(PREFIX + to) !== null) continue;
-    localStorage.setItem(PREFIX + to, at(to));
+    while (localStorage.getItem(PREFIX() + to) !== null && localStorage.getItem(PREFIX() + to) !== at(to)) to++;
+    if (localStorage.getItem(PREFIX() + to) !== null) continue;
+    localStorage.setItem(PREFIX() + to, at(to));
     added++;
   }
   return added;

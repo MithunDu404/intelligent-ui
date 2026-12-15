@@ -1,4 +1,6 @@
 /** Talks to /api/settings and /api/models, plus the pure helpers the settings page uses. */
+import { ONLINE } from "./session.ts";
+import { keepKey } from "./space.ts";
 
 export type Role = "visuals" | "exact" | "interactive" | "drawing" | "complex" | "voice";
 export type ChartsBy = "visuals" | "voice";
@@ -8,8 +10,8 @@ export type Talking = "separate" | "live";
 export interface LiveChoice { voice: string; language: "auto" | "en-IN" | "hi-IN"; thinking: "minimal" | "low" }
 export interface Decide { visuals: boolean; memory: boolean; photos: boolean; drawings: boolean }
 export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "gemini" | "wikimedia";
-/** `source` is null when there is no key. `ends` is its last four characters, for this computer only. */
-export interface KeyState { source: "settings" | "env" | null; ends: string | null }
+/** `source` is null when there is no key; online it is always "browser". `ends` is its last four characters, for this computer only. */
+export interface KeyState { source: "settings" | "env" | "browser" | null; ends: string | null }
 /** A role: nothing was chosen, so it uses the model of that one. */
 export type Source = "settings" | "env" | "default" | Role;
 export const FOLLOWS: Partial<Record<Role, Role>> = { exact: "visuals", interactive: "drawing", drawing: "complex", complex: "visuals" };
@@ -32,6 +34,7 @@ export interface SettingsState {
   recommended: Pick[];
   default_model: string;
   editable: boolean;
+  hosted?: boolean;
   /** Saved choices that can't be used, in words. */
   problems: string[];
 }
@@ -141,9 +144,14 @@ export const getModels = (refresh = false, f: typeof fetch = fetch) =>
 export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking } | null> & { charts: ChartsBy; hearing: Hearing; talking: Talking; live: LiveChoice; decide: Decide }>, f: typeof fetch = fetch) =>
   f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => json<SettingsState>(r));
-export const saveKey = (name: KeyName, key: string, f: typeof fetch = fetch) =>
-  f(`/api/keys/${name}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) })
-    .then((r) => json<SettingsState & { checked: boolean }>(r));
-export const deleteKey = (name: KeyName, f: typeof fetch = fetch) => f(`/api/keys/${name}`, { method: "DELETE" }).then((r) => json<SettingsState>(r));
+/** Online the server only checks a key: this browser keeps it, and sends it with each request. */
+export const saveKey = (name: KeyName, key: string, f: typeof fetch = fetch, online = ONLINE) =>
+  f(`/api/keys/${name}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: key.trim() }) })
+    .then((r) => json<SettingsState & { checked: boolean }>(r))
+    .then((s) => { if (online) keepKey(name, key.trim()); return s; });
+export const deleteKey = (name: KeyName, f: typeof fetch = fetch, online = ONLINE) => {
+  if (online) keepKey(name, null);
+  return f(`/api/keys/${name}`, { method: "DELETE" }).then((r) => json<SettingsState>(r));
+};
 export const resetSettings = (f: typeof fetch = fetch) =>
   f("/api/settings", { method: "DELETE" }).then((r) => json<SettingsState>(r));

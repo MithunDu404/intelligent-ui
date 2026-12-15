@@ -25,6 +25,7 @@ import { glide, leave, notice, travel, type Places } from "./motion.ts";
 import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
+import { mine } from "./space.ts";
 import { newId, Sketches } from "./sketches.ts";
 import type { Page } from "./SettingsDialog.tsx";
 import { copyText, type AnySpec } from "./spec-text.ts";
@@ -85,11 +86,11 @@ function readSaved(): Start {
     const { entries, items, damaged, ...store } = loadTalks();
     const place = kept<Place>(sessionStorage, PLACE, "Where you were");   // in this tab
     const file = kept<Attached>(sessionStorage, DRAFT_FILE, "The file you had added");
-    const handed = kept<Handed[]>(localStorage, HANDED, "What the channels did for Main") ?? [];
+    const handed = kept<Handed[]>(localStorage, mine(HANDED), "What the channels did for Main") ?? [];
     const there = entries.filter((e) => e.talk === place?.talk);
     return {
-      entries, items, store, draft: sessionStorage.getItem(DRAFT) ?? "", file, pointed: !!localStorage.getItem(POINTED),
-      side: localStorage.getItem(SIDE) !== "off", at: there[place?.nth ?? 0] ?? there.at(-1), end: !!place?.end, handed,
+      entries, items, store, draft: sessionStorage.getItem(DRAFT) ?? "", file, pointed: !!localStorage.getItem(mine(POINTED)),
+      side: localStorage.getItem(mine(SIDE)) !== "off", at: there[place?.nth ?? 0] ?? there.at(-1), end: !!place?.end, handed,
       problem: [damaged ? `${damaged === 1 ? "One earlier chat" : `${damaged} earlier chats`} couldn't be read. The others are here.` : "", ...lost.map((what) => `${what} couldn't be read.`)].filter(Boolean).join(" "),
     };
   } catch (e) {
@@ -392,7 +393,7 @@ export function App() {
     failed: () => void refreshApps(),
   }));
   useEffect(() => {
-    try { localStorage.setItem(HANDED, JSON.stringify(handed)); wrong("handed"); } catch (e) { wrong("handed", `What the channels did isn't being kept: ${(e as Error).message}`); }
+    try { localStorage.setItem(mine(HANDED), JSON.stringify(handed)); wrong("handed"); } catch (e) { wrong("handed", `What the channels did isn't being kept: ${(e as Error).message}`); }
   }, [handed, wrong]);
   const known = (id: string | undefined) => (id && (!apps || connectors.some((c) => c.id === id)) ? id : "");   // the chats of an app that was removed are in Main
   const channelOf = (e: Entry) => known(e.channel);
@@ -696,7 +697,7 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!pointed) return;
-    try { localStorage.setItem(POINTED, "1"); wrong("kept"); } catch (e) { wrong("kept", `This browser isn't keeping anything: ${(e as Error).message}`); }
+    try { localStorage.setItem(mine(POINTED), "1"); wrong("kept"); } catch (e) { wrong("kept", `This browser isn't keeping anything: ${(e as Error).message}`); }
   }, [pointed, wrong]);
 
   /** Puts the agent's thread away and goes on with another chat, the same one afresh, or a new one (0). */
@@ -953,7 +954,7 @@ export function App() {
   function showSide(on: boolean) {
     setSide(on);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(on ? ".side .chats-head button" : ".bar button")?.focus({ preventScroll: true }));
-    try { localStorage.setItem(SIDE, on ? "on" : "off"); wrong("kept"); } catch (e) { wrong("kept", `This browser isn't keeping anything: ${(e as Error).message}`); }
+    try { localStorage.setItem(mine(SIDE), on ? "on" : "off"); wrong("kept"); } catch (e) { wrong("kept", `This browser isn't keeping anything: ${(e as Error).message}`); }
   }
   const inDrawer = narrow && panel === "chats";
   const drawer = useDialog(inDrawer, () => setPanel(null), "left");

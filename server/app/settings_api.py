@@ -18,7 +18,7 @@ from collections.abc import Awaitable, Callable
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import keys
+from app import hosted, keys, store
 from app import model_settings as ms
 from app.spec_writer import llm_available
 from app.voice_api import LOCAL, client, host_of, read_body, same_site
@@ -131,6 +131,7 @@ def state(request: Request) -> dict:
         "recommended": ms.RECOMMENDED,
         "default_model": ms.DEFAULT_MODEL,
         "editable": editable,
+        "hosted": hosted.hosted(),
         "problems": ms.problems(),
     }
 
@@ -144,6 +145,8 @@ def can_edit(request: Request) -> bool:
     """Changing models spends your OpenRouter credit, so only this computer may do it, at localhost,
     unless INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS=1. A proxy on this computer makes everyone look local, so what it
     says about the visitor counts too."""
+    if hosted.hosted():   # online, everyone changes only their own
+        return bool((v := hosted.current()) and v.user)
     if os.getenv("INTELLIGENT_UI_ALLOW_REMOTE_SETTINGS") == "1":
         return True
     came_from = [a.strip() for a in request.headers.get("x-forwarded-for", "").split(",") if a.strip()]
@@ -165,7 +168,7 @@ async def reset_settings(request: Request):
     if not can_edit(request):
         raise HTTPException(403, "Settings can only be changed from the computer running the server.")
     with _saving:
-        ms.settings_path().unlink(missing_ok=True)
+        store.remove(ms.settings_path())
     return state(request)
 
 
@@ -194,6 +197,10 @@ async def put_key(name: str, request: Request):
                                 + ({"deepgram": " It needs the Member role or higher.", "youtube": " The YouTube Data API v3 has to be switched on for it."}.get(name, "")))
     except httpx.HTTPError:
         checked = False
+    if hosted.hosted():   # the page keeps it, and sends it with each request
+        out = state(request)
+        out["keys"][name] = {"source": "browser", "ends": key[-4:]}
+        return {**out, "checked": checked}
     keys.save(name, key)
     return {**state(request), "checked": checked}
 
@@ -202,5 +209,9 @@ async def put_key(name: str, request: Request):
 async def delete_key(name: str, request: Request):
     if name not in keys.ENV:
         raise HTTPException(404, "There is no such key.")
+    if hosted.hosted():
+        out = state(request)
+        out["keys"][name] = {"source": None, "ends": None}
+        return out
     keys.save(name, None)
     return state(request)

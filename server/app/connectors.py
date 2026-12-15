@@ -31,6 +31,7 @@ from mcp_types import CallToolResult
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from pydantic import BaseModel, TypeAdapter
 
+from app import hosted
 from app import model_settings as ms
 
 CONNECT_SECONDS = 20
@@ -40,6 +41,8 @@ RESULT_CHARS = 3800   # the kit cuts a result at 4,000 without telling the model
 ABOUT_CHARS = 2000
 MAX_PAGES = 20
 NAME_CHARS = 64       # the longest tool name that models take
+ONLINE_SIGN_IN = "Apps that need you to sign in work only when Intelligent UI runs on your own computer. Online, add apps that take a key."
+INSIDE = "Online, an app has to be on the internet: this address leads into the server's own network."
 
 Mode = Literal["free", "ask", "off"]
 
@@ -150,6 +153,24 @@ def nearby(host: str) -> bool:
         return host == "localhost" or host.endswith((".localhost", ".local"))
 
 
+def _global(host: str) -> bool:
+    """False for an address number that isn't on the internet. A name is checked when it is looked up (outside)."""
+    try:
+        return ip_address(host.split("%")[0]).is_global
+    except ValueError:
+        return True
+
+
+async def outside(host: str) -> None:
+    """Online, every address a name stands for must be on the internet, or anyone could reach the server's own network through it."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except OSError as e:
+        raise CannotConnect(f"{host} can't be found. Check the address.") from e
+    if not found or not all(_global(str(a[4][0])) for a in found):
+        raise CannotConnect(INSIDE)
+
+
 def address_problem(url: str, key: str | None) -> str | None:
     try:
         parts = urlsplit(url)
@@ -158,6 +179,11 @@ def address_problem(url: str, key: str | None) -> str | None:
         host = None
     if not host or parts.scheme not in ("http", "https"):
         return "That isn't a web address. It starts with https:// and usually ends in /mcp."
+    if hosted.hosted():
+        if parts.scheme != "https":
+            return "Online, an app's address has to start with https://."
+        if nearby(host) or not _global(host):
+            return INSIDE
     if parts.scheme == "http" and key and not nearby(host):
         return "This address starts with http://, so anyone on the way could read your key. Use https://."
     return None
@@ -297,6 +323,10 @@ async def connected(c: Connector, seconds: float, auth: httpx2.Auth | None = Non
     parts = urlsplit(c.url)
     is_sse = parts.path.rstrip("/").endswith("/sse")
     host = (parts.hostname or "").lower()
+    if hosted.hosted():
+        if wrong := address_problem(c.url, c.key):
+            raise CannotConnect(wrong)
+        await outside(host)
 
     async def note(response: httpx2.Response) -> None:
         if (response.url.host or "").lower() != host and auth is not None:
@@ -454,6 +484,8 @@ def cancel_sign_in(id: str) -> None:
 
 async def start_sign_in(c: Connector, redirect: str) -> str | None:
     """Starts a sign-in and gives the page to open for it. None when none was needed after all."""
+    if hosted.hosted():   # the sign-in waits in this process's memory, and online the next request may reach another
+        raise CannotConnect(ONLINE_SIGN_IN)
     parts = urlsplit(c.url)
     if parts.scheme == "http" and not nearby(parts.hostname or ""):
         raise CannotConnect("This address starts with http://, so anyone on the way could read your sign-in. Use https://.")

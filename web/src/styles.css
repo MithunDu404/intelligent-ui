@@ -1093,4 +1093,13 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 }
 
 .whole-page { display: grid; justify-items: start; gap: 12px; max-width: 480px; margin: 20vh auto 0; padding: 0 20px; }
+.sign-in { display: grid; gap: 12px; max-width: 400px; margin: 12vh auto 40px; padding: 0 20px; }
+.sign-in h1 { margin: 0; font-size: 26px; }
+.sign-in > p { margin: 0; }
+.sign-in-name { font-weight: 600; margin-bottom: 20px !important; }
+.sign-in-tabs { display: flex; gap: 8px; }
+.sign-in-tabs .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--page); }
+.sign-in .connector-form .btn-primary { margin-top: 6px; }
+.sign-in-show { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.sign-in-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .whole-page h1 { font-size: 20px; }

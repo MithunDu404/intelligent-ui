@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
-from app import model_settings
+from app import hosted, model_settings
 from app.api import store_envelope
 from app.lookups import fallback_found, look_up
 from app.router import route
@@ -134,6 +134,7 @@ async def visualize(req: VisualizeRequest):
 @router.get("/api/health")
 async def health():
     warm_up()
+    online = hosted.hosted()
     if not llm_available():
-        return {"ok": True, "mode": "demo", "model": None, "charts": "visuals"}
-    return {"ok": True, "mode": "openrouter", "model": model_settings.resolve("visuals")["model"], "charts": model_settings.charts_by()}
+        return {"ok": True, "mode": "demo", "model": None, "charts": "visuals", "hosted": online}
+    return {"ok": True, "mode": "openrouter", "model": model_settings.resolve("visuals")["model"], "charts": model_settings.charts_by(), "hosted": online}

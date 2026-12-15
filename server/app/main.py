@@ -13,8 +13,9 @@ from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from loguru import logger  # noqa: E402
 
-from app import connectors, decide, media, model_settings, spec_writer, voice_api  # noqa: E402
+from app import connectors, decide, hosted, media, model_settings, spec_writer, voice_api  # noqa: E402
 from app.api import app  # noqa: E402
+from app.auth_proxy import router as auth_router  # noqa: E402
 from app.chem import router as chem_router  # noqa: E402
 from app.connectors_api import router as connectors_router  # noqa: E402
 from app.decide import router as decide_router  # noqa: E402
@@ -24,7 +25,7 @@ from app.settings_api import router as settings_router  # noqa: E402
 from app.text_api import router  # noqa: E402
 from app.voice_api import router as voice_router, warm_up  # noqa: E402
 
-for problem in model_settings.problems():
+for problem in [] if hosted.hosted() else model_settings.problems():   # online, settings are each person's own
     logger.warning(problem)
 
 
@@ -43,6 +44,7 @@ async def lifespan(_app):
         await connectors.close()
         await voice_api.close()
         await decide.close()
+        await hosted.close()
         if media._shared is not None:
             c, media._shared = media._shared, None
             await c.aclose()
@@ -53,6 +55,8 @@ async def lifespan(_app):
 
 
 app.router.lifespan_context = lifespan
+app.add_middleware(hosted.SignedIn)
+app.include_router(auth_router)
 app.include_router(router)
 app.include_router(media_router)
 app.include_router(chem_router)

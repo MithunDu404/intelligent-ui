@@ -8,6 +8,7 @@ import { MemoryNotes } from "./MemoryNotes.tsx";
 import { Choice, Menu } from "./Menu.tsx";
 import { download } from "./save-image.ts";
 import { backup, restore } from "./saved.ts";
+import { ONLINE, signOutHere, storedUser } from "./session.ts";
 import { Shortcuts } from "./Shortcuts.tsx";
 import type { ThemePref } from "./theme.ts";
 import { useDialog } from "./use-dialog.ts";
@@ -246,6 +247,25 @@ function General({ themePref, onThemePref, chats, onClearChats }: { themePref: T
             <button type="button" className="btn btn-danger btn-sm" onClick={() => { setSure(false); onClearChats(); }}>Delete</button></span></div>
         : <button type="button" className="set-row row-danger" onClick={() => setSure(true)}><span>Delete all chats</span><Icon name="trash" /></button>)}
       {told && <p className={told.wrong ? "problem small" : "small"} role={told.wrong ? "alert" : "status"}>{told.text}</p>}
+      {ONLINE && <Account />}
+    </>
+  );
+}
+
+function Account() {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function out() {
+    setBusy(true); setProblem("");
+    try { await signOutHere(); }
+    catch (e) { setProblem((e as Error).message); setBusy(false); }
+  }
+  return (
+    <>
+      <h3>Account</h3>
+      <p className="muted small">Signed in as {storedUser()?.email}. Signing out here keeps your other devices signed in.</p>
+      <button type="button" className="set-row" disabled={busy} onClick={() => void out()}><span>{busy ? "Signing out…" : "Sign out"}</span></button>
+      {problem && <p className="problem small" role="alert">{problem}</p>}
     </>
   );
 }
