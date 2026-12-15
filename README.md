@@ -286,7 +286,7 @@ Online, everyone signs in (Neon Auth, email and password with a code by email) a
 2. Vercel: import the GitHub repo. `vercel.json` builds the page (`VITE_ONLINE=1`) and runs `api/index.py`, which serves the FastAPI app. Set one setting, `NEON_DATA_URL`: the Data API's address, ending in `/rest/v1`. It is not a secret. Set no API keys there.
 3. Neon, Auth: add the Vercel address under trusted domains (`https://…`, no slash at the end), and turn off "Allow localhost" when you are done testing.
 
-Not online yet: apps that need a "Sign in" button (OAuth). Their sign-in waits in the server's memory, and on Vercel the next request may reach another machine. Apps that take a key work. Online, an app's address must be `https://` and on the internet.
+Apps with a "Sign in" button (OAuth) work online too: what finishing the sign-in needs is kept with the app in your row, since the other site may send you back to another machine, and the way back is known by your sign-in cookie. Online, an app's address must be `https://` and on the internet.
 
 To try online mode on this computer: `npm run build` with `VITE_ONLINE=1` (from `web/`), then start the server with `NEON_DATA_URL` set and open it at its own port (`.claude/launch.json`, "online").
 

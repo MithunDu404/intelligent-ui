@@ -174,6 +174,18 @@ async def has_session(cookie: str | None) -> bool:
     return True
 
 
+async def cookie_token(cookie: str | None) -> str:
+    """A token from the browser's Neon Auth cookie, for the page another site sends the person back to, which carries no token."""
+    if cookie:
+        try:
+            r = await http().get(f"{auth_url()}/get-session", headers={"cookie": cookie})
+        except httpx.HTTPError as e:
+            raise Refused(502, "The sign-in service can't be reached.") from e
+        if r.status_code == 200 and (jwt := r.headers.get("set-auth-jwt")):
+            return jwt
+    raise Refused(401, "Sign in to Intelligent UI in this browser first, then start the app's sign-in again.")
+
+
 def _bearer(headers: Headers) -> str | None:
     said = headers.get("authorization") or ""
     if not said.startswith("Bearer "):
@@ -203,6 +215,8 @@ class SignedIn:
         try:
             v = Visit(keys=_browser_keys(headers.get("x-iui-keys")))
             token = _bearer(headers)
+            if path == "/api/connectors/callback" and not token:
+                token = await cookie_token(headers.get("cookie"))
             if path == "/api/media" and not token:
                 if not await has_session(headers.get("cookie")):
                     raise Refused(401, "You are signed out. Sign in again.")

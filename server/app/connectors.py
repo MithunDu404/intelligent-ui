@@ -7,10 +7,13 @@ later calls a tool harmless does not change that; only the user does, in Setting
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import pathlib
 import re
+import secrets
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from ipaddress import ip_address
@@ -21,6 +24,8 @@ import anyio
 import httpx2
 from mcp import Client, MCPError
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.auth import oauth2
+from mcp.client.auth.utils import validate_authorization_response_iss
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
@@ -41,7 +46,6 @@ RESULT_CHARS = 3800   # the kit cuts a result at 4,000 without telling the model
 ABOUT_CHARS = 2000
 MAX_PAGES = 20
 NAME_CHARS = 64       # the longest tool name that models take
-ONLINE_SIGN_IN = "Apps that need you to sign in work only when Intelligent UI runs on your own computer. Online, add apps that take a key."
 INSIDE = "Online, an app has to be on the internet: this address leads into the server's own network."
 
 Mode = Literal["free", "ask", "off"]
@@ -65,6 +69,19 @@ class SignIn(BaseModel):
     issuer: str | None = None
 
 
+class Pending(BaseModel):
+    """A sign-in started online, kept with the app until the other site sends the person back, maybe to another machine."""
+    state: str
+    verifier: str
+    redirect: str
+    client: OAuthClientInformationFull
+    server: OAuthMetadata | None = None
+    resource: ProtectedResourceMetadata | None = None
+    issuer: str | None = None
+    protocol: str | None = None
+    until: float
+
+
 class Connector(BaseModel):
     id: str
     name: str
@@ -76,6 +93,7 @@ class Connector(BaseModel):
     tools: list[Tool] = []
     old_protocol: bool = False   # then the newer one need not be tried first
     sign_in: SignIn | None = None
+    pending: Pending | None = None
     must_sign_in: bool = False
     problem: str | None = None
 
@@ -171,6 +189,14 @@ async def outside(host: str) -> None:
         raise CannotConnect(INSIDE)
 
 
+async def reachable(c: Connector, url: str) -> None:
+    """Online, where a sign-in is finished must be https and on the internet too."""
+    parts = urlsplit(url)
+    if parts.scheme != "https":
+        raise CannotConnect(f"{c.name} wants the sign-in finished over http:// instead of https://.")
+    await outside(parts.hostname or "")
+
+
 def address_problem(url: str, key: str | None) -> str | None:
     try:
         parts = urlsplit(url)
@@ -201,7 +227,7 @@ def public(c: Connector) -> dict:
     """What the page may know: everything but the key and the sign-in."""
     return {
         "id": c.id, "name": c.name, "url": c.url, "has_key": bool(c.key), "on": c.on, "about": c.about, "problem": c.problem,
-        "signed_in": c.sign_in is not None, "must_sign_in": c.must_sign_in, "signing_in": c.id in _signing,
+        "signed_in": c.sign_in is not None, "must_sign_in": c.must_sign_in, "signing_in": c.id in _signing or bool(c.pending and c.pending.until > time.time()),
         "tools": [{**t.model_dump(), "agent_name": agent_name(c.id, t.name)} for t in c.tools],
     }
 
@@ -484,8 +510,8 @@ def cancel_sign_in(id: str) -> None:
 
 async def start_sign_in(c: Connector, redirect: str) -> str | None:
     """Starts a sign-in and gives the page to open for it. None when none was needed after all."""
-    if hosted.hosted():   # the sign-in waits in this process's memory, and online the next request may reach another
-        raise CannotConnect(ONLINE_SIGN_IN)
+    if hosted.hosted():
+        return await _start_online(c, redirect)
     parts = urlsplit(c.url)
     if parts.scheme == "http" and not nearby(parts.hostname or ""):
         raise CannotConnect("This address starts with http://, so anyone on the way could read your sign-in. Use https://.")
@@ -497,15 +523,7 @@ async def start_sign_in(c: Connector, redirect: str) -> str | None:
 
     async def show(url: str) -> None:
         nonlocal state
-        ap = urlsplit(url)
-        if ap.scheme not in ("http", "https"):
-            raise CannotConnect(f"{c.name} gave a sign-in page that isn't a web address.")
-        if ap.scheme == "http" and not nearby(ap.hostname or ""):
-            raise CannotConnect(f"{c.name} gave a sign-in page on http:// instead of https://.")
-        states = parse_qs(ap.query).get("state")
-        if not states:
-            raise CannotConnect(f"{c.name} gave a sign-in page without a state.")
-        state = states[-1]
+        state = _state_of(c, url)
         _waiting[state] = back
         page.set_result(url)
 
@@ -565,3 +583,111 @@ def forget(id: str) -> None:
     cancel_sign_in(id)
     _turns.pop(id, None)
     save([c for c in load() if c.id != id])
+
+
+def _state_of(c: Connector, url: str) -> str:
+    ap = urlsplit(url)
+    if ap.scheme not in ("http", "https"):
+        raise CannotConnect(f"{c.name} gave a sign-in page that isn't a web address.")
+    if ap.scheme == "http" and not nearby(ap.hostname or ""):
+        raise CannotConnect(f"{c.name} gave a sign-in page on http:// instead of https://.")
+    states = parse_qs(ap.query).get("state")
+    if not states:
+        raise CannotConnect(f"{c.name} gave a sign-in page without a state.")
+    return states[-1]
+
+
+_verifier: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("verifier", default=None)
+
+
+class _KeptPKCE(oauth2.PKCEParameters):
+    """The library keeps the PKCE verifier in a local variable while it waits for the person. Online nothing can wait, so
+    the verifier is noted here, for the sign-in that asked (_start_online), and kept with the app until the person is back."""
+
+    @classmethod
+    def generate(cls) -> oauth2.PKCEParameters:
+        made = super().generate()
+        if (kept := _verifier.get()) is not None:
+            kept.append(made.code_verifier)
+        return made
+
+
+oauth2.PKCEParameters = _KeptPKCE
+
+
+async def _start_online(c: Connector, redirect: str) -> str | None:
+    """Finds the sign-in page and keeps what finishing needs with the app, in the person's own row."""
+    page: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+    verifiers: list[str] = []
+
+    async def show(url: str) -> None:
+        page.set_result(url)
+
+    async def never() -> AuthorizationCodeResult:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    plain = c.model_copy(update={"sign_in": None, "key": None, "pending": None})
+    provider = OAuthClientProvider(c.url, OAuthClientMetadata(client_name="Intelligent UI", redirect_uris=[redirect]), _Keeper(c.id),
+                                   redirect_handler=show, callback_handler=never)
+    mark = _verifier.set(verifiers)
+    try:
+        task = asyncio.create_task(look(plain, provider, CONNECT_SECONDS))
+    finally:
+        _verifier.reset(mark)
+    await asyncio.wait({task, page}, return_when=asyncio.FIRST_COMPLETED)
+    if not page.done():
+        try:
+            found = task.result()
+        except CannotConnect as e:
+            raise CannotConnect(f"The sign-in didn't work. {e}" if not e.must_sign_in else f"{c.name} doesn't offer a sign-in this app can use. Give it a key instead.") from e
+        async with saving:
+            change(c.id, key=None, **found)
+        return None
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    url = page.result()
+    now = provider.context
+    if len(verifiers) != 1 or now.client_info is None:
+        raise CannotConnect(f"The sign-in with {c.name} could not be started.")
+    pending = Pending(state=_state_of(c, url), verifier=verifiers[0], redirect=redirect, client=now.client_info, server=now.oauth_metadata,
+                      resource=now.protected_resource_metadata, issuer=now.auth_server_url, protocol=now.protocol_version,
+                      until=time.time() + SIGN_IN_SECONDS)
+    async with saving:
+        change(c.id, pending=pending, problem=None)
+    return url
+
+
+async def finish_online(state: str, code: str | None, issuer: str | None, error: str | None) -> str:
+    """The other site sent the person back, maybe to another machine. Words for the page they land on."""
+    c = next((c for c in load() if c.pending and secrets.compare_digest(c.pending.state, state)), None)
+    if c is None or c.pending is None or c.pending.until < time.time():
+        return "This sign-in has ended. Start it again in Settings."
+    p = c.pending
+    if not code:
+        async with saving:
+            change(c.id, pending=None, must_sign_in=True, problem=f"The sign-in was not finished. It said: {(error or 'no code')[:200]}.")
+        return "The sign-in was not finished. You can close this tab."
+    try:
+        validate_authorization_response_iss(issuer, p.server)
+        keeper = _Keeper(c.id)
+        provider = keeper.provider = OAuthClientProvider(c.url, OAuthClientMetadata(client_name="Intelligent UI", redirect_uris=[p.redirect]), keeper)
+        now = provider.context
+        now.client_info, now.oauth_metadata, now.protected_resource_metadata = p.client, p.server, p.resource
+        now.auth_server_url, now.protocol_version = p.issuer, p.protocol
+        asked = await provider._exchange_token_authorization_code(code, p.verifier)
+        await reachable(c, str(asked.url))
+        async with httpx2.AsyncClient(timeout=httpx2.Timeout(CONNECT_SECONDS), transport=_shared_transport()) as web:
+            await provider._handle_token_response(await web.send(asked))
+        signed = SignIn(tokens=now.current_tokens, until=now.token_expiry_time, client=p.client, server=p.server, resource=p.resource, issuer=p.issuer)
+        async with saving:
+            change(c.id, pending=None, sign_in=signed, key=None)
+        found = await look(c.model_copy(update={"sign_in": signed, "key": None, "pending": None}))
+    except Exception as e:
+        why = f"The sign-in didn't work. {e}" if isinstance(e, CannotConnect) else f"The sign-in didn't work ({type(e).__name__}: {str(e)[:300]})."
+        async with saving:
+            change(c.id, pending=None, must_sign_in=True, problem=why)
+        return why
+    async with saving:
+        change(c.id, **{"must_sign_in": False, "problem": None, **found})
+    return "Done. You can close this tab."

@@ -10,6 +10,8 @@ POST   /api/connectors/{id}/sign-in  the page to open to sign in; it comes back 
 """
 from __future__ import annotations
 
+from html import escape
+
 import re
 from typing import Any
 
@@ -93,8 +95,6 @@ async def add(body: New, request: Request):
     except cn.CannotConnect as e:
         if not e.must_sign_in:
             raise HTTPException(400, f"{e} It wasn't added.") from e
-        if hosted.hosted():
-            raise HTTPException(400, cn.ONLINE_SIGN_IN) from e
         c = c.model_copy(update={"must_sign_in": True, "problem": str(e)})
     async with cn.saving:
         clean_name(name)
@@ -119,9 +119,10 @@ async def edit(id: str, body: Changes, request: Request):
         cur = one(id)
         if "key" in to:
             cn.cancel_sign_in(id)
+            to["pending"] = None
         if body.sign_out:
             cn.cancel_sign_in(id)
-            to.update({"sign_in": None, "must_sign_in": True})
+            to.update({"sign_in": None, "pending": None, "must_sign_in": True})
         if body.name is not None:
             to["name"] = clean_name(body.name, but=id)
         if body.on is not None:
@@ -175,7 +176,8 @@ async def call(id: str, body: Call):
 @router.post("/{id}/sign-in", dependencies=[Depends(own_page)])
 async def sign_in(id: str, request: Request):
     try:
-        return {"page": await cn.start_sign_in(one(id), f"{request.base_url}api/connectors/callback")}
+        back = f"https://{request.headers['host']}/api/connectors/callback" if hosted.hosted() else f"{request.base_url}api/connectors/callback"
+        return {"page": await cn.start_sign_in(one(id), back)}
     except cn.CannotConnect as e:
         raise HTTPException(400, str(e)) from e
 
@@ -183,9 +185,11 @@ async def sign_in(id: str, request: Request):
 @router.get("/callback", response_class=HTMLResponse)
 async def callback(state: str = "", code: str | None = None, iss: str | None = None, error: str | None = None, error_description: str | None = None):
     """Opened by the other site, so only the state it was given shows that this is the sign-in we started."""
-    if not cn.finish_sign_in(state, code, iss, error_description or error):
+    if hosted.hosted():
+        said = await cn.finish_online(state, code, iss, error_description or error)
+    elif not cn.finish_sign_in(state, code, iss, error_description or error):
         said = "This sign-in has ended. Start it again in Settings."
     else:
         said = "Done. You can close this tab." if code else "The sign-in was not finished. You can close this tab."
-    return HTMLResponse(f'<!doctype html><meta charset="utf-8"><title>Intelligent UI</title><body style="font: 16px system-ui; margin: 20vh auto; max-width: 30em; text-align: center">{said}',
+    return HTMLResponse(f'<!doctype html><meta charset="utf-8"><title>Intelligent UI</title><body style="font: 16px system-ui; margin: 20vh auto; max-width: 30em; text-align: center">{escape(said)}',
                         headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Referrer-Policy": "no-referrer"})

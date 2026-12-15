@@ -32,7 +32,9 @@ class Neon:
             self.auth_asked.append(request)
             if url.startswith(f"{AUTH}/get-session"):
                 live = "session=good" in request.headers.get("cookie", "")
-                return httpx.Response(200, content=b'{"user": {"id": "ann"}}' if live else b"null")
+                if live:
+                    return httpx.Response(200, content=b'{"user": {"id": "ann"}}', headers={"set-auth-jwt": token("ann")})
+                return httpx.Response(200, content=b"null")
             return httpx.Response(200, json={"ok": True}, headers=[("set-auth-jwt", "jwt"), ("set-cookie", "a=1; Path=/"),
                                                                    ("set-cookie", "b=2; Path=/"), ("x-other", "no")])
         assert url.startswith(f"{DATA}/user_state")
@@ -157,7 +159,43 @@ def test_apps_online_must_be_on_the_internet_when_hosted(neon):
         asyncio.run(cn.outside("localhost"))
 
 
-def test_apps_that_need_a_sign_in_are_refused_online(neon):
-    c = cn.Connector(id="x", name="X", url="https://example.com/mcp")
-    with pytest.raises(cn.CannotConnect, match="only when Intelligent UI runs on your own computer"):
-        asyncio.run(cn.start_sign_in(c, "https://app/api/connectors/callback"))
+def test_an_app_signs_in_online_and_finishes_on_any_machine(neon, web, monkeypatch):
+    from tests.test_connectors import SignInServer, expenses, free_port, running
+    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
+    from urllib.parse import parse_qs, urlsplit
+
+    async def anywhere(*_):
+        return None
+    monkeypatch.setattr(cn, "address_problem", lambda url, key: None)   # the test's app is on this computer, over http
+    monkeypatch.setattr(cn, "outside", anywhere)
+    monkeypatch.setattr(cn, "reachable", anywhere)
+    port = free_port()
+    home = f"http://127.0.0.1:{port}"
+    guarded = expenses(auth_server_provider=SignInServer(), auth=AuthSettings(
+        issuer_url=home, resource_server_url=f"{home}/mcp", validate_token_resource=False,
+        client_registration_options=ClientRegistrationOptions(enabled=True)))
+    ann = signed("ann")
+
+    def now(who="ann"):
+        return web.get("/api/connectors", headers=signed(who)).json()["connectors"]
+    with running(guarded.streamable_http_app(), port):
+        r = web.post("/api/connectors", json={"name": "Expenses", "url": f"{home}/mcp"}, headers=ann)
+        assert r.status_code == 200 and r.json()["connectors"][0]["must_sign_in"]
+        where = web.post("/api/connectors/expenses/sign-in", headers=ann).json()["page"]
+        assert parse_qs(urlsplit(where).query)["redirect_uri"] == ["https://testserver/api/connectors/callback"]
+        kept = neon.rows[("ann", "connectors")][0]["pending"]
+        assert kept["verifier"] and kept["state"] == parse_qs(urlsplit(where).query)["state"][0] and now()[0]["signing_in"]
+
+        back = urlsplit(httpx.get(where).headers["location"])
+        callback = f"/api/connectors/callback?{back.query}"
+        assert web.get(callback).status_code == 401   # no sign-in of ours in this browser
+        web.cookies.set("session", "good")
+        said = web.get(callback, headers={"sec-fetch-site": "cross-site"})
+        web.cookies.clear()
+        assert "You can close this tab" in said.text, said.text
+        c = now()[0]
+        assert c["signed_in"] and not c["must_sign_in"] and not c["signing_in"] and len(c["tools"]) == 3
+        row = neon.rows[("ann", "connectors")][0]
+        assert row["sign_in"]["tokens"]["access_token"] and "pending" not in row
+        assert web.post("/api/connectors/expenses/call", json={"tool": "search_entries"}, headers=ann).json() == {"text": "chai 20"}
+        assert now("bob") == []
