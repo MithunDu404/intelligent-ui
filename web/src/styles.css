@@ -251,6 +251,9 @@ main { flex: 1; }
 .examples li svg { flex: none; margin-top: -2px; color: var(--mark); transition: transform 160ms var(--ease); }
 .examples li button:hover:not(:disabled) svg { transform: translateX(2px); }
 .examples h2 { margin: 24px 0 4px; padding-inline: 12px; font-size: 13px; font-weight: 500; color: var(--quiet); }
+.recent span:first-of-type { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recent .small { flex: none; }
+.examples > h2:first-child { margin-top: 4px; }
 .handed li { display: grid; gap: 2px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
 .handed span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .examples > p.small { margin-top: 20px; padding-inline: 12px; }

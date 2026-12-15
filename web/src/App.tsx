@@ -6,7 +6,7 @@ import { AGENT_MAX_CHARS, SPEC_CHARS, askUserTool, changeVisualTool, screenConte
 import { attach, readFile, type Attached } from "./attach.ts";
 import { Before } from "./Before.tsx";
 import { channelTools, Desk, now as timeNow, aboutChannels, type Ask, type Handed } from "./channels.ts";
-import { Chats, chatsOf } from "./Chats.tsx";
+import { Chats, chatsOf, dayOf } from "./Chats.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
@@ -63,6 +63,7 @@ const SIDE = "iui-side";
 const HANDED = "iui-handed";
 const KEEP_HANDED = 60;
 const SHOW_HANDED = 5;
+const RECENT_CHATS = 5;
 const HANDED_CHARS = 200;
 const LOOK_AGAIN_MS = 5000;   // for a server that is not running
 const BEFORE = "before";
@@ -923,6 +924,12 @@ export function App() {
   const pins = (latest?.spec as { markers?: unknown[] } | undefined)?.markers;
   const kind = pins?.length === 0 ? undefined : PART_NAME[latest?.component ?? ""] ?? partName(latest?.component ?? "");
   const lately = handed.filter((h) => h.channel === channel).slice(-SHOW_HANDED).reverse();
+  const recent = shown.length ? [] : chatsOf(alive).filter((c) => channelOf(c.entries[0]) === channel).slice(0, RECENT_CHATS);
+  const recentList = recent.length > 0 && <>
+    <h2>Recent chats</h2>
+    <ul aria-label="Recent chats" className="recent">{recent.map((c) => { const n = nameOf(c.entries[0]).replace(/\s+/g, " "); return (
+      <li key={c.talk}><button type="button" lang={langOf(n)} onClick={() => openChat(c.talk)}><Icon name="chat" size={16} /><span>{n}</span><span className="quiet small">{dayOf(c.used)}</span></button></li>); })}</ul>
+  </>;
   const coarse = matchMedia("(pointer: coarse)").matches;
   const here = connectors.find((c) => c.id === channel);
   const hint = !shown.length ? (here ? `Ask ${here.name}` : "Ask anything") : picked ? "Ask about it"
@@ -1039,6 +1046,7 @@ export function App() {
                 ? <p className="small">{here.on ? here.problem : "This app is switched off."} {!here.on && <><button type="button" className="link" onClick={() => void changeConnector(here.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${here.name} couldn't be switched on (${(e as Error).message}).`))}>Turn it on</button> or </>}
                   <button type="button" className="link" onClick={() => settings("connectors")}>Open Connectors</button></p>
                 : <p className="quiet small">{canSay(here.tools.filter((t) => t.mode !== "off").map((t) => t.title))}</p>}
+              {recentList}
               {lately.length > 0 && <>
                 <h2>Done for Main</h2>
                 <ul className="handed">{lately.map((h, i) => <li key={`${h.at}-${i}`}><span lang={langOf(h.task)}>{h.task}</span><span className="quiet" lang={langOf(h.result)}>{h.result}</span></li>)}</ul>
@@ -1047,6 +1055,8 @@ export function App() {
           )}
           {!shown.length && !here && (
             <div data-stay="examples" className="examples">
+              {recentList}
+              {recentList && <h2>Try</h2>}
               <ul aria-label="Examples">
                 {EXAMPLES.map(({ text, kind }) => <li key={text}><button type="button" lang={langOf(text)} onClick={() => void askIfPossible(text, { kind })}><Kind of={kind} />{text}</button></li>)}
               </ul>
