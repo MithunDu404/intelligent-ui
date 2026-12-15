@@ -150,7 +150,11 @@ export class Desk {
       Object.assign(w, { order, id: this.nextId++, from: w.agent.state().turns.length, task, said: undefined, failed: undefined });
       signal.addEventListener("abort", stop);
       try { await w.agent.ask(task, { spoken: false }); } finally { signal.removeEventListener("abort", stop); }
-      return this.result(channel, w);
+      try { return this.result(channel, w); } catch (e) {
+        // Shown as it is, so the reason doesn't depend on how Main words it.
+        if (!w.closed && (e as Error).message !== "It was stopped.") { w.said = `That didn't work: ${(e as Error).message}`; w.failed = true; this.report(channel, w); }
+        throw e;
+      }
     });
   };
 

@@ -96,11 +96,12 @@ function AskFirst({ ask: { what, title, details, channel }, act }: { ask: Ask; a
   const answer = (yes: boolean) => { setSent(yes); void Promise.resolve(act.confirm(yes, channel)).finally(() => setSent(null)); };
   const destructive = /\b(delete|remove|drop|wipe|clear|destroy)\b/i.test(title ?? what);
   return (
-    <div className={`did-ask${destructive ? " did-ask-danger" : ""}`} role="group" aria-label="Your yes is needed" aria-busy={sent !== null}>
+    <div className={`did-ask${destructive ? " did-ask-danger" : ""}`} role="group" aria-label="Your yes is needed" aria-busy={sent !== null}
+      onKeyDown={(e) => { if (e.key === "Escape" && sent === null) { e.stopPropagation(); answer(false); } }}>
       <p className="did-ask-head"><Icon name={destructive ? "alert" : "plug"} size={16} /><span>{title ?? what}</span></p>
       {details.length > 0 && <ul>{details.map((line, i) => <li key={i}>{line}</li>)}</ul>}
       <p className="did-acts"><button type="button" className={`btn ${destructive ? "btn-danger" : "btn-primary"} btn-sm`} disabled={sent !== null} onClick={() => answer(true)}>{sent === true ? "Doing it…" : "Yes, do it"}</button>
-        <button type="button" className="btn btn-sm" disabled={sent !== null} onClick={() => answer(false)}>No</button></p>
+        <button type="button" className="btn btn-sm" disabled={sent !== null} aria-keyshortcuts="Escape" onClick={() => answer(false)}>No</button></p>
     </div>
   );
 }
@@ -221,7 +222,8 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={inChannel?.what ?? entry.status} />}
         {asks?.map((a) => <AskFirst key={`${a.channel}-${a.step}`} ask={a} act={act} />)}
         {entry.work?.map((w) => w.said && (w.failed
-          ? <p key={`said-${w.id}`} role="alert" className="problem" data-stay={`said-${entry.order}-${w.id}`}>{w.said}</p>
+          ? <p key={`said-${w.id}`} role="alert" className="problem" data-stay={`said-${entry.order}-${w.id}`}>{w.said}
+              {/\bkey\b/i.test(w.said) && <> <button type="button" className="link" onClick={() => act.settings("keys")}>Open Settings</button></>}</p>
           : <Words key={`said-${w.id}`} text={w.said} arriving={false} stay={`said-${entry.order}-${w.id}`} inert={!!big} />))}
         {later && <Waiting status={later.what} />}
         {moved.map((it, i) => (
