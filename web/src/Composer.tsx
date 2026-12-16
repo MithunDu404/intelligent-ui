@@ -95,7 +95,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
   const hearing = on ? heard : dictation.interim;
 
   return (
-    <form className={`composer voice-${dictating ? "hearing" : phase}${start ? " composer-start" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }}>
+    <form className={`composer voice-${dictating ? "hearing" : phase}${start ? " composer-start" : ""}${on || dictating ? " composer-voice" : ""}${working ? " composer-busy" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }}>
       {(on || dictating) && (
         <p className="say">
           <span className="say-phase" role="status">
@@ -148,6 +148,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
             : !busy && !on && !dictating && <button type="button" className="round round-solid" onClick={talk} disabled={phase === "starting"} aria-label="Talk" title="Talk instead of typing"><Icon name="talk" size={18} strokeWidth={1.9} /></button>}
         </div>
       </div>
+      {start && <div className="horizon" aria-hidden="true" />}
       {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}
     </form>
   );

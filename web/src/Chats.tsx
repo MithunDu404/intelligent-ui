@@ -3,6 +3,7 @@ import { langOf, nameOf, type Entry, type Item } from "./entries.ts";
 import { Icon, IconButton, Kind } from "./icons.tsx";
 import { Choice, Menu } from "./Menu.tsx";
 import { searcher } from "./search.ts";
+import { Wordmark } from "./Logo.tsx";
 
 const SEARCH_FROM = 7;
 const NAME_CHARS = 80;
@@ -93,7 +94,7 @@ export const Chats = memo(function Chats({ entries, items, owner, open, answerin
           <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search your chats</span>
             <input type="search" placeholder="Search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setQuery(""); setFinding(false); } }} /></label>
-        ) : <span className="wordmark">Intelligent UI</span>}
+        ) : <Wordmark />}
         {finding ? <IconButton icon="close" label="Close the search" size={20} onClick={() => { setQuery(""); setFinding(false); }} />
           : <>{all.length >= SEARCH_FROM && <IconButton icon="search" label="Search your chats" size={19} onClick={() => setFinding(true)} />}
             <IconButton icon="menu" label={hideLabel} size={20} onClick={onHide} /></>}

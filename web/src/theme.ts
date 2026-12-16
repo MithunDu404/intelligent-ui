@@ -54,11 +54,11 @@ export interface ChartColors {
 
 export const CHART_COLORS: Record<Theme, ChartColors> = {
   light: {
-    text: "#1b1d1b", muted: "#5f635e", grid: "#e9eae6", border: "#858a83", page: "#ffffff", desk: "#fbfbfa", surface: "#ffffff",
+    text: "#16181d", muted: "#5a6070", grid: "#e6e9f0", border: "#868c9c", page: "#ffffff", desk: "#f3f5f9", surface: "#ffffff",
     palette: ["#005ed4", "#fb651c", "#08a97d", "#901a7f", "#8b6000", "#b272e7"], soft: "#bfd0e8",
   },
   dark: {
-    text: "#eceeeb", muted: "#a1a59f", grid: "#2c2e2c", border: "#737872", page: "#1a1b1a", desk: "#141514", surface: "#202220",
+    text: "#eef0f5", muted: "#a4aaba", grid: "#1f2231", border: "#6e7487", page: "#0e1017", desk: "#06070b", surface: "#12141c",
     palette: ["#6aabf2", "#fd904f", "#2ddca6", "#e1418e", "#9e7d17", "#9a62f3"], soft: "#465668",
   },
 };

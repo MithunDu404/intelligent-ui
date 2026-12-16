@@ -1,8 +1,18 @@
 # The look
 
-Set on 14 December 2026. It replaces the colours, type and start page in [ui-plan.md](ui-plan.md).
+Set on 14 December 2026, and given the Stardust theme on 16 December 2026. It replaces the colours, type and start page in [ui-plan.md](ui-plan.md).
 
-**Grey, small and quiet, so that the visuals carry the colour.**
+**Quiet words over a living sky, so that the visuals carry the colour.**
+
+## Stardust
+
+Both themes share one scene, drawn by `Sky.tsx` behind the whole app: two layers of dust that drift up and twinkle, faint
+haze, film grain and a vignette, moving a little with the pointer. Dark is deep space; light is a sunlit room, with soft
+beams and motes. The start page stands on the rim of a planet lit from behind (`.horizon`). The text box is glass with a
+comet of light running round its edge: slow at rest, faster while typing, two while answering. In a live conversation the
+voice shows as bars and dots in the box (`VoiceLine.tsx`), and its level (`--lv`) brightens the box and the horizon.
+The sidebar, top bar, menus and Settings are glass over the sky. A visual keeps its solid sheet. With reduced motion,
+nothing moves.
 
 ## The baseline
 
@@ -13,7 +23,7 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 | Sidebar | 288px | about 258px | 288px, rows 32px | 264px, rows 34px |
 | Column | 768px | about 770px | 660px text box | 780px, 640px at the start |
 | Controls | about 14px | about 14px | 14px, weight 500 | 14px, weight 500 |
-| Dark page, raised | `#141413`, `#30302E` | `#070708`, `#131317` | `#131314`, `#1E1F20` | `#141514`, `#1A1B1A` |
+| Dark page, raised | `#141413`, `#30302E` | `#070708`, `#131317` | `#131314`, `#1E1F20` | `#06070B`, `#0E1017` |
 | Accents | one | one | one or two | one, the first chart colour |
 | Question | quiet bubble | quiet bubble, right | quiet bubble, right | quiet bubble, right |
 | Start | one line and the text box | one line, rows of ideas | one line and the text box | one line, text box, rows of ideas |
@@ -27,7 +37,16 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 3. **A hairline, not a shadow, holds a visual** (`--rule`, 12px corners). Words have no box. Only the text box has a faint lift.
 4. **Corners:** 8px on controls, 12px on a visual, 14 to 16px on a question and the text box.
 5. **Controls are 32px with a mouse and 44px with a finger** (`--tap`).
-6. **No** gradients, glass, coloured panels, big display type, or decoration that says nothing.
+6. **The sky is the only decoration.** Glow only where something is alive (the text box, the voice). No coloured
+   panels, big display type, or decoration that says nothing.
+7. **Material, not glow.** Panels, menus and cards are neutral: light falls from above (`--sheen`, a 1px `--lit` top
+   edge), a `--hairline` border, a soft neutral shadow (`--rest`), and fine grain (`--noise`), since their blur wipes out
+   the sky's own. A chosen item is a raised `--chip`, never a coloured glow.
+8. **Hierarchy in Settings.** A run of rows is one inset card (`--well`, hairline, rounded ends) under a small label.
+   Fields are set into the surface (`--sunk`); buttons are lit from above. A soft white lamp (`--lamp`) follows the
+   pointer over panels (`--lx`, `--ly`, measured from each panel's own corner in `Sky.tsx`).
+9. **No blue-violet.** No blue-to-purple gradients, coloured halos or gradient text: they read as machine-made. Light
+   is silver (`--glow`), the haze is grey with a hint of cool and warm.
 
 7. **An icon for an action everyone knows, words for the rest.** Every icon button is an `IconButton` with a name, which is also
    its tooltip. One set, drawn in `icons.tsx`; never an emoji.

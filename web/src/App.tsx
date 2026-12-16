@@ -7,6 +7,8 @@ import { attach, readFile, type Attached } from "./attach.ts";
 import { Before } from "./Before.tsx";
 import { channelTools, Desk, now as timeNow, aboutChannels, type Ask, type Handed } from "./channels.ts";
 import { Chats, chatsOf, dayOf } from "./Chats.tsx";
+import { Sky } from "./Sky.tsx";
+import { Wordmark } from "./Logo.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
@@ -986,6 +988,7 @@ export function App() {
 
   return (
     <ThemeContext value={theme}>
+      <Sky />
       <div className={`app${side && !narrow ? " app-side" : ""}${shown.length ? "" : " app-start"}${dropping ? " app-drop" : ""}`} onDrop={drop}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}>
@@ -997,7 +1000,7 @@ export function App() {
           {(narrow || !side) && (
             <header data-stay="bar" className="bar" inert={!!big}>
               <IconButton icon="menu" size={20} label="Show your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))} />
-              <span className={name ? "bar-name" : "wordmark"} lang={langOf(name ?? here?.name ?? "")}>{name ?? here?.name ?? "Intelligent UI"}</span>
+              {name || here?.name ? <span className={name ? "bar-name" : "wordmark"} lang={langOf(name ?? here?.name ?? "")}>{name ?? here?.name}</span> : <Wordmark />}
               <IconButton icon="compose" size={20} label="New chat" className={shown.length ? undefined : "unused"} onClick={() => newChat()} />
             </header>
           )}

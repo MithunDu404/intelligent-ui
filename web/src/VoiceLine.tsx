@@ -2,11 +2,12 @@ import { useEffect, useRef } from "react";
 import { useReducedMotion, type UseVoiceAgent } from "voice-agent/react";
 import { useTheme } from "./theme.ts";
 
-const STEP = 4;          // px between samples
+const STEP = 5;          // px between bars
+const BAR = 2.5;
 const SAMPLE_MS = 33;
 const OPENS_MS = 280;
 
-/** The line in the text box while talking, drawn from the real sound levels. */
+/** The voice in the text box while talking: a bar for each moment, a dot when quiet, from the real sound levels. The level also lights the box and the horizon (`--lv`). */
 export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
   const { on, phase } = agent;
   const session = agent.agent.session;
@@ -14,7 +15,6 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
   const theme = useTheme();
   const still = useReducedMotion();
   const samples = useRef<number[]>([]);
-  const taken = useRef(0);
   const opened = useRef(0);
   const gap = useRef(0);     // half the break in the middle while muted
 
@@ -23,6 +23,7 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
     if (!on || !el) return;
     const ctx = el.getContext("2d")!;
     const color = getComputedStyle(el).color;
+    const lit = el.closest<HTMLElement>(".composer");
     let frame = 0;
     let last = 0;
     const begun = opened.current ||= performance.now();
@@ -37,16 +38,16 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
       if (el.width !== width || el.height !== height) { el.width = width; el.height = height; }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = color; ctx.lineWidth = 1.7; ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.7; ctx.lineCap = "round";
 
       const { mic, out } = session.levels();
       const level = phase === "speaking" ? out : phase === "hearing" || phase === "listening" ? mic : 0;
       const data = samples.current;
       const before = data.at(-1) ?? 0;
       data.push(before + (Math.min(1, level) - before) * (level > before ? 0.6 : 0.3));
-      taken.current++;
       const most = Math.ceil(w / STEP) + 1;
       if (data.length > most) data.splice(0, data.length - most);
+      lit?.style.setProperty("--lv", data.at(-1)!.toFixed(2));
 
       const mid = h / 2;
       const parted = phase === "muted" || phase === "error" ? 16 : 0;
@@ -59,25 +60,23 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
         ctx.stroke();
         return;
       }
-      ctx.moveTo(0, mid);
       const ripple = phase === "thinking" && !still ? ((now / 1800) % 1) * (w + 160) - 80 : null;
-      const first = taken.current - data.length;
       const left = w - (data.length - 1) * STEP;
-      let [px, py] = [0, mid];
       for (let i = 0; i < data.length; i++) {
         const x = left + i * STEP;
-        const n = first + i;
         const edge = Math.min(1, Math.max(0, x / 90), Math.max(0, (w - x) / 40));
-        let y = data[i] * edge * (Math.sin(n * 1.25) * 0.75 + Math.sin(n * 0.47 + 1) * 0.45) * mid * 0.8;
-        if (ripple !== null) y += Math.sin((x - ripple) * 0.14) * Math.exp(-(((x - ripple) / 42) ** 2)) * 9;
-        ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + mid + y) / 2);
-        [px, py] = [x, mid + y];
+        let tall = data[i] * edge * h * 0.9;
+        if (ripple !== null) tall += Math.exp(-(((x - ripple) / 42) ** 2)) * 14;
+        ctx.globalAlpha = tall < 3 ? 0.35 * Math.max(edge, 0.2) : Math.min(1, 0.55 + data[i] * 0.6);
+        tall = Math.max(BAR, tall);
+        ctx.beginPath();
+        ctx.roundRect(x - BAR / 2, mid - tall / 2, BAR, tall, BAR / 2);
+        ctx.fill();
       }
-      ctx.lineTo(px, py);
-      ctx.stroke();
+      ctx.globalAlpha = 1;
     };
     frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); lit?.style.removeProperty("--lv"); };
   }, [on, phase, session, theme, still]);
 
   useEffect(() => { if (!on) { samples.current = []; opened.current = 0; gap.current = 0; } }, [on]);
