@@ -41,7 +41,7 @@ const sankey: Drawing<Spec> = {
     return {
       series: [{
         type: "sankey", id: "one", left: 0, right: column - 10, top: 8, bottom: 8, nodeWidth: 10, nodeGap: 18, draggable: false, emphasis: { disabled: true }, layoutIterations: 64,
-        lineStyle: { color: c.soft, opacity: 0.45, curveness: 0.5 },
+        lineStyle: { color: c.muted, opacity: 0.2, curveness: 0.5 },
         label: {
           ...label(c), lineHeight: 18, position: "right", textBorderColor: c.page, textBorderWidth: 3, rich: { n: { ...label(c), fontWeight: 600 }, v: quiet(c) },
           formatter: (p: { data: { name: string; told: string } }) => `${inLines(p.data.name, room).map((line) => `{n|${line}}`).join("\n")}${(p.data.name.length + p.data.told.length + 2) * LETTER > room ? "\n" : "  "}{v|${p.data.told}}`,
@@ -52,7 +52,7 @@ const sankey: Drawing<Spec> = {
         })),
         links: spec.flows.map((f, i) => {
           const on = [flows[i].name, f.source, f.target].some((n) => strong(look, n));
-          return { source: f.source, target: f.target, value: f.value, part: flows[i].name, lineStyle: !chosen ? {} : on ? { color: c.palette[0], opacity: 0.6 } : { opacity: 0.2 } };
+          return { source: f.source, target: f.target, value: f.value, part: flows[i].name, lineStyle: !chosen ? {} : on ? { color: c.palette[0], opacity: 0.5 } : { opacity: 0.1 } };
         }),
       }],
     };

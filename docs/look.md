@@ -35,7 +35,7 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 2. **Sizes:** 16px for answers, 15px for questions and tables, 14px for controls, 13px for what is secondary. The only
    bigger text is the 26px line on the start page. Weights 400, 500 and 600, at normal width.
 3. **A hairline, not a shadow, holds a visual** (`--rule`, 12px corners). Words have no box. Only the text box has a faint lift.
-4. **Corners:** 8px on controls, 12px on a visual, 14 to 16px on a question and the text box.
+4. **Corners:** 8px on controls, 16px on a visual, 14 to 16px on a question and the text box.
 5. **Controls are 32px with a mouse and 44px with a finger** (`--tap`).
 6. **The sky is the only decoration.** Glow only where something is alive (the text box, the voice). No coloured
    panels, big display type, or decoration that says nothing.
@@ -69,6 +69,27 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 - The list of chats shows what each one drew last (`Kind` in `icons.tsx`).
 - Every visual says, in its tag, how many of its numbers the AI filled in. Opening the tag marks them.
 - Comparing two visuals uses the width of the window instead of the column.
+
+## Visuals: lit and dust
+
+A visual speaks the sky's language. What matters is lit, the rest is dust.
+
+- **One thing lit.** The largest bar, the leading slice, the first line, a picked part: `palette[0]`, the lit ink (near
+  white in dark, near black in light). Everything else is `soft`, the dust. A lit bar is brightest at its value and fades
+  towards zero (`lit()` in `chart-theme.ts`).
+- **Other hues are soft** (`palette[1..]`) and only tell things apart: a second line, groups, a loss (`palette[2]`, warm).
+  `accent` is the one highlight of a drawing, a widget, a diagram or a 3D scene, where the ink is the outline
+  (`var(--mark)` to the model).
+- **Grids are dust:** dotted, never solid lines. The line a chart stands on is a hairline.
+- **A tooltip is glass**, like the menus.
+- **Marks arrive once:** they rise or draw in with a short stagger (`inTurn`, timed by `use-chart.ts`), never loop, and reduced motion
+  stops them. Never a curve or shape the data does not contain.
+- **The card** has the panels' material: hairline, top light, the lamp under the pointer.
+- **A table** puts a quiet bar under each amount, lit under the largest. Dates read as the chart writes them.
+- **Inside a visual `--mark` is `--accent`**, the soft blue of `theme.ts`, so sliders, pins, points and picks match the charts.
+- **Boards, maps, video and widgets** sit in a hairline frame with 12px corners, in the card's own colour; labels on a map are glass.
+- **A network** without sizes draws the ones with most links larger, where the screen is wide enough.
+- **A bubble never covers what it explains**: a pie's stays beside the ring.
 
 ## Colours
 

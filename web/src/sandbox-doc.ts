@@ -29,14 +29,14 @@ const BRIDGE = `<script>
 
 const tokens = (theme: Theme) => {
   const c = CHART_COLORS[theme];
-  return `[data-theme=${theme}]{color-scheme:${theme};--ink:${c.text};--muted:${c.muted};--quiet:${c.muted};--rule:${c.grid};--border:${c.border};--surface:${c.surface};--page:${c.page};--mark:${c.palette[0]};--soft:${c.soft}}`;
+  return `[data-theme=${theme}]{color-scheme:${theme};--ink:${c.text};--muted:${c.muted};--quiet:${c.muted};--rule:${c.grid};--border:${c.border};--surface:${c.surface};--page:${c.page};--mark:${c.accent};--soft:${c.soft}}`;
 };
 
 // The app's look for plain elements, so a widget that only writes markup already fits in. The server's
 // widget prompt (server/app/spec_writer.py) names these variables.
 const LOOK = `<style>${tokens("light")}${tokens("dark")}
 *{box-sizing:border-box}html{background:var(--surface)}
-body{margin:0;padding:20px;font:16px/1.5 Anek,system-ui,sans-serif;color:var(--ink);background:var(--surface);font-variant-numeric:tabular-nums}
+body{margin:0;padding:20px;font:16px/1.5 Anek,system-ui,sans-serif;color:var(--ink);background:var(--page);font-variant-numeric:tabular-nums}
 h1,h2,h3{font-size:17px;line-height:1.35;margin:0 0 12px;font-weight:600}p{margin:0 0 12px}label{color:var(--muted);font-size:14px}
 input,select,textarea{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:6px;min-height:44px;padding:8px 12px 5px;max-width:100%}
 input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--mark);padding:0}input[type=checkbox],input[type=radio]{min-height:0;width:18px;height:18px}

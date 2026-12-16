@@ -52,7 +52,7 @@ export function cleanPart(source: string, width: number, height: number): Clean 
 
 /** The picture in the colours of the theme, as something an <image> can show. */
 export function inTheme(markup: string, c: ChartColors): string {
-  const known: Record<string, string> = { ink: c.text, muted: c.muted, quiet: c.muted, rule: c.grid, border: c.border, surface: c.surface, page: c.page, soft: c.soft, mark: c.palette[0], ...Object.fromEntries(c.palette.map((p, i) => [`c${i + 1}`, p])) };
+  const known: Record<string, string> = { ink: c.text, muted: c.muted, quiet: c.muted, rule: c.grid, border: c.border, surface: c.surface, page: c.page, soft: c.soft, mark: c.accent, ...Object.fromEntries(c.palette.map((p, i) => [`c${i + 1}`, p])) };
   let out = "";
   for (let i = 0; i < markup.length;) {
     const start = markup.indexOf("var(", i);

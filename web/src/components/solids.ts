@@ -34,8 +34,8 @@ export interface World { root: Group; bodies: Body[]; radius: number; box: Box3;
 const vec = (p: Point3 | null | undefined, or = 0) => new Vector3(...(["x", "y", "z"] as const).map((k) => { const v = p?.[k]; return typeof v === "number" && Math.abs(v) <= FAR ? v : or; }));
 const length = (n: number | null | undefined, or: number) => (typeof n === "number" && n > 0 && n <= FAR ? n : or);
 export function colorOf(name: string, c: ChartColors): string {
-  const known: Record<string, string> = { mark: c.palette[0], soft: c.soft, muted: c.muted, ink: c.text, c1: c.palette[0], c2: c.palette[1], c3: c.palette[2], c4: c.palette[3] };
-  return Object.hasOwn(known, name) ? known[name] : /^#([\da-f]{3}|[\da-f]{6})$/i.test(name) ? name : c.palette[0];
+  const known: Record<string, string> = { mark: c.accent, soft: c.soft, muted: c.muted, ink: c.text, c1: c.palette[0], c2: c.palette[1], c3: c.palette[2], c4: c.palette[3] };
+  return Object.hasOwn(known, name) ? known[name] : /^#([\da-f]{3}|[\da-f]{6})$/i.test(name) ? name : c.accent;
 }
 
 const edgeKey = (a: number, b: number) => Math.min(a, b) * 65536 + Math.max(a, b);

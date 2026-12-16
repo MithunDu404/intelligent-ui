@@ -16,6 +16,7 @@ export interface Edge { link: Link; from: number; to: number; bend: number; wide
 export interface Laid { dots: Dot[]; edges: Edge[]; height: number; unknown: string[]; more: number; moreLinks: number }
 interface Box { half: number; top: number; bottom: number }
 
+const ROOMY = 520;   // px wide, for hubs drawn larger
 /** Where everyone goes: joined ones near each other, no name on top of another. The same network always comes out the same. */
 export function layOut(spec: Network, width: number, measure: Measure): Laid {
   const all = nodesOf(spec);
@@ -27,9 +28,12 @@ export function layOut(spec: Network, width: number, measure: Measure): Laid {
   const joined = fit.slice(0, MOST_LINKS);
   const largest = Math.max(...nodes.map((n) => n.size ?? 0), 0);
   const heaviest = Math.max(...joined.map((l) => l.weight ?? 0), 0);
+  const linksOf = (name: string) => joined.filter((l) => l.source === name || l.target === name).length;
+  const busiest = Math.max(1, ...nodes.map((n) => linksOf(n.name)));
   const dots: Dot[] = nodes.map((n) => ({
     name: n.name, group: n.group, note: n.note, lines: folded(n.name, NAME, measure), half: 0, x: 0, y: 0,
-    r: largest > 0 ? 6 + 13 * Math.sqrt(Math.max(0, n.size ?? 0) / largest) : 9,
+    // Without sizes of their own, the ones with most links are the largest, where there is room for it.
+    r: largest > 0 ? 6 + 13 * Math.sqrt(Math.max(0, n.size ?? 0) / largest) : width >= ROOMY ? 7 + 5 * Math.sqrt(linksOf(n.name) / busiest) : 9,
   }));
   const pairs = new Map<string, number>();
   const pairOf = (l: Link) => [l.source, l.target].sort().join("\n");

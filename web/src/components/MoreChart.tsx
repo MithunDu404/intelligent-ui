@@ -31,11 +31,13 @@ export function chartOf<S extends Chart>(drawing: Drawing<S>) {
       box.append(...[name, ...lines].map((words, i) => Object.assign(document.createElement(i ? "div" : "b"), { textContent: words })));
       return box;
     }
-    const { el, width } = useChart(spec, (w, h) => ({
-      color: c.palette, textStyle: themed(c).textStyle, aria: { enabled: true },
-      tooltip: { trigger: "item", confine: !!drawing.least, ...themed(c).tooltip, formatter: (e: { data?: Shape }) => tip(e.data) },
-      ...drawing.option(spec, { c, width: w, height: h, scale, parts, done: !streaming, picked, marked, doubtful }),
-    }), [theme, streaming, picked, marked, doubtful, scale], (chart, x, y, shift, hit) => {
+    const { el, width } = useChart(spec, (w, h) => {
+      const own = drawing.option(spec, { c, width: w, height: h, scale, parts, done: !streaming, picked, marked, doubtful });
+      return {
+        color: c.palette, textStyle: themed(c).textStyle, aria: { enabled: true }, ...own,
+        tooltip: { trigger: "item", confine: !!drawing.least, ...themed(c).tooltip, formatter: (e: { data?: Shape }) => tip(e.data), ...(own.tooltip as object) },
+      };
+    }, [theme, streaming, picked, marked, doubtful, scale], (chart, x, y, shift, hit) => {
       const i = hit ? undefined : drawing.near?.(spec, chart, x, y);
       if (i !== undefined && parts[i]) toggle?.(parts[i].name, shift);
     }, (shape, shift) => { if (shape.part !== undefined) toggle?.(shape.part, shift); });

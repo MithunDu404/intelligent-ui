@@ -21,7 +21,7 @@ const style = (m: Mote): CSSProperties => ({
 });
 
 // Panels that catch the pointer's light, measured from their own corner: they slide in, so the window's corner won't do.
-const LIT = ".side, .settings[open], .sheet[open], .menu";
+const LIT = ".side, .settings[open], .sheet[open], .menu, .figure";
 
 /** The Stardust sky behind the whole app: haze, sunbeams in the light theme, two layers of dust, grain and a vignette. It moves a little with the pointer. */
 export const Sky = memo(function Sky() {
@@ -41,6 +41,7 @@ export const Sky = memo(function Sky() {
         const at = panels.map((el) => [el.getBoundingClientRect(), el.scrollTop] as const);   // read all, then write
         panels.forEach((el, i) => {
           const [r, top] = at[i];
+          if (r.bottom < 0 || r.top > window.innerHeight) return;
           el.style.setProperty("--lx", `${Math.round(e.clientX - r.left)}px`);
           el.style.setProperty("--ly", `${Math.round(e.clientY - r.top + top)}px`);
         });

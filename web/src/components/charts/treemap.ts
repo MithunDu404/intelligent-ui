@@ -13,6 +13,7 @@ const treemap: Drawing<Spec> = {
   option(spec, look) {
     const { c, parts } = look;
     const chosen = anyChosen(look);
+    const biggest = Math.max(1, ...spec.items.map((x) => x.value ?? 0));
     const known = new Set(spec.items.map((x) => x.label));
     const atTop = (item: Spec["items"][number]) => !item.parent || !known.has(item.parent) || item.parent === item.label;
     const owner = spec.items.map((x) => (atTop(x) ? -1 : spec.items.findIndex((p) => p.label === x.parent)));
@@ -23,8 +24,8 @@ const treemap: Drawing<Spec> = {
       const inside = spec.items.flatMap((_, j) => (owner[j] === i ? [build(j, [...above, item.label], on)] : []));
       const own = { name: item.label, part: parts[i].name };
       if (inside.length) return { ...own, children: inside, itemStyle: { color: c.page, borderColor: above.length ? mix(c.page, c.soft, 0.3) : c.page, ...outline(look, own.part) } };
-      const color = !chosen ? mix(c.page, c.soft, 0.62) : on ? mix(c.page, c.palette[0], 0.42) : mix(c.page, c.soft, 0.3);
-      return { ...own, value: Math.max(0, item.value ?? 0), itemStyle: { color, ...outline(look, own.part) } };
+      const color = !chosen ? mix(c.page, c.palette[0], 0.1 + 0.22 * Math.max(0, item.value ?? 0) / biggest) : on ? mix(c.page, c.palette[0], 0.42) : mix(c.page, c.soft, 0.3);
+      return { ...own, value: Math.max(0, item.value ?? 0), itemStyle: { color, borderRadius: 6, ...outline(look, own.part) } };
     };
     const name = { ...label(c), fontWeight: 600 };
     return {

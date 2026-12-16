@@ -9,12 +9,13 @@ import { CHART_COLORS, FONT, useTheme, type ChartColors } from "../theme.ts";
 import { mix, readableOn } from "./charts/drawing.ts";
 
 export const look = (c: ChartColors) => {
-  const pie = [...c.palette.map((hue) => mix(hue, c.page, 0.55)), ...c.palette.map((hue) => mix(hue, c.page, 0.78))];
+  const hues = [...c.palette.slice(1), c.muted];   // palette[0] is the lit ink, too close to the words on a slice
+  const pie = [...hues.map((hue) => mix(hue, c.page, 0.55)), ...hues.map((hue) => mix(hue, c.page, 0.78))];
   return {
   fontFamily: FONT, fontSize: "16px",
-  background: c.page, mainBkg: mix(c.page, c.palette[0], 0.09), textColor: c.text, titleColor: c.text, lineColor: c.muted,
-  quadrant1Fill: mix(c.page, c.palette[0], 0.2), quadrant2Fill: mix(c.page, c.palette[0], 0.08), quadrant3Fill: c.page, quadrant4Fill: mix(c.page, c.palette[0], 0.08),
-  quadrantPointFill: c.palette[0], quadrantPointTextFill: c.text, quadrantTitleFill: c.text, quadrantXAxisTextFill: c.muted, quadrantYAxisTextFill: c.muted, quadrantInternalBorderStrokeFill: c.border, quadrantExternalBorderStrokeFill: c.border,
+  background: c.page, mainBkg: mix(c.page, c.accent, 0.09), textColor: c.text, titleColor: c.text, lineColor: c.muted,
+  quadrant1Fill: mix(c.page, c.accent, 0.2), quadrant2Fill: mix(c.page, c.accent, 0.08), quadrant3Fill: c.page, quadrant4Fill: mix(c.page, c.accent, 0.08),
+  quadrantPointFill: c.accent, quadrantPointTextFill: c.text, quadrantTitleFill: c.text, quadrantXAxisTextFill: c.muted, quadrantYAxisTextFill: c.muted, quadrantInternalBorderStrokeFill: c.border, quadrantExternalBorderStrokeFill: c.border,
   ...Object.fromEntries([1, 2, 3, 4].map((i) => [`quadrant${i}TextFill`, c.muted])),
   primaryColor: c.surface, primaryTextColor: c.text, primaryBorderColor: c.text,
   secondaryColor: c.page, secondaryTextColor: c.text, secondaryBorderColor: c.border,
@@ -32,7 +33,7 @@ export const look = (c: ChartColors) => {
   commitLabelColor: c.text, commitLabelBackground: c.page, commitLabelFontSize: "14px",
   ...Object.fromEntries([...c.palette, c.muted, c.border, c.text].slice(0, 6).map((hue, i) => [`actor${i}`, hue])),
   faceColor: c.surface, sectionBkgColor: c.grid, sectionBkgColor2: c.grid, altSectionBkgColor: c.page, gridColor: c.border, taskBkgColor: c.soft, taskBorderColor: c.soft, taskTextColor: c.text, taskTextDarkColor: c.text,
-  taskTextOutsideColor: c.text, activeTaskBkgColor: mix(c.palette[0], c.page, 0.5), activeTaskBorderColor: c.palette[0], doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: mix(c.palette[1], c.page, 0.5), critBorderColor: c.palette[1], todayLineColor: c.palette[1],
+  taskTextOutsideColor: c.text, activeTaskBkgColor: mix(c.accent, c.page, 0.5), activeTaskBorderColor: c.accent, doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: mix(c.palette[1], c.page, 0.5), critBorderColor: c.palette[1], todayLineColor: c.palette[1],
   packet: { startByteColor: c.muted, endByteColor: c.muted, labelColor: c.text, blockStrokeColor: c.border, blockFillColor: c.surface, startByteFontSize: "13px", endByteFontSize: "13px", labelFontSize: "15px", titleColor: c.text },
   };
 };

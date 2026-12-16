@@ -61,7 +61,7 @@ test("slices that go together can be read, picked and doubted", () => {
 
 test("bars below zero point down, and the picked one is outlined", () => {
   const one = (toLineOption(lines("bars", { A: [5, -5] }), CHART_COLORS.light, { width: 900, picked: ["Feb"] }) as any).series[0].data;
-  assert.deepEqual([one[1].itemStyle.borderWidth, one[1].label.position, one[1].itemStyle.borderRadius, one[0].itemStyle.borderRadius], [2, "bottom", [0, 0, 3, 3], [3, 3, 0, 0]]);
+  assert.deepEqual([one[1].itemStyle.borderWidth, one[1].label.position, one[1].itemStyle.borderRadius, one[0].itemStyle.borderRadius], [2, "bottom", [0, 0, 5, 5], [5, 5, 0, 0]]);
   const long = lines("bars", { A: [1, 2, 3], B: [1, 2, 3] }, ["A rather long name", "Another very long name", "A third long name"]);
   assert.equal(isSideways(long, 350), true);
   assert.equal((toLineOption(long, CHART_COLORS.light, { width: 350, sideways: true }) as any).yAxis.type, "category");

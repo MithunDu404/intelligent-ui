@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { CURVE, MS, after, keep, recall, still } from "../motion.ts";
 import { Sideways } from "../Sideways.tsx";
 import { cellKey } from "../check-numbers.ts";
 import { usePicking } from "../pick.ts";
-import { isNumericColumn, sortRows, uniqueNames } from "../spec-text.ts";
+import { cellNumber, isNumericColumn, readableLabels, sortRows, uniqueNames } from "../spec-text.ts";
 import type { Table } from "../visual-spec.gen.ts";
 
 const MOVED = 60;   // rows
@@ -14,8 +14,20 @@ interface Looked { tops: Map<string, number>; cells: Map<string, string>; rows: 
 export default function TableView({ spec, streaming = false }: { spec: Table; streaming?: boolean }) {
   const { id, live, picked, marked, toggle, doubt, sort, onSort } = usePicking();
   const names = uniqueNames(spec.rows.map((r) => r[0]));
+  const shown = readableLabels(spec.rows.map((r) => r[0] ?? ""));   // dates read as the chart writes them; names stay as they are
   const filled = spec.rows.length > 0;
   const numeric = spec.columns.map((_, j) => isNumericColumn(spec.rows, j));
+  // A quiet bar under each number, so a column can be compared at a glance; only for amounts that are all zero or more.
+  const most = numeric.map((n, j) => {
+    if (!n || j === 0 || streaming || spec.rows.length < 2) return 0;
+    const values = spec.rows.map((r) => cellNumber(r[j] ?? ""));
+    return values.every((v) => v !== null && v >= 0) ? Math.max(...(values as number[])) : 0;
+  });
+  const barOf = (cell: string, j: number) => {
+    if (!most[j]) return undefined;
+    const v = cellNumber(cell) ?? 0;
+    return { "--share": v / most[j], ...(v === most[j] && { "--bar": "var(--ink)" }) } as CSSProperties;
+  };
   const sortable = !!onSort && !streaming && spec.rows.length > 1;
   const order = sort && sortable ? sortRows(spec.rows, sort.column, numeric[sort.column], sort.down) : spec.rows.map((_, i) => i);
   // First click: numbers largest first, words from A. Second click turns it round, third goes back.
@@ -68,10 +80,10 @@ export default function TableView({ spec, streaming = false }: { spec: Table; st
           {order.map((i) => (
             <tr key={i} className={look(names[i])} onMouseDown={(e) => { if (canPick && e.shiftKey) e.preventDefault(); }}
               onClick={canPick ? (e) => { if (!window.getSelection()?.toString()) toggle(names[i], e.shiftKey); } : undefined}>{spec.columns.map((_, j) => {
-              const cell = spec.rows[i][j];
+              const cell = j === 0 ? shown[i] : spec.rows[i][j];
               if (j === 0) return <th key={j} scope="row">{canPick
                 ? <button type="button" aria-label={!(cell ?? "").trim() ? `Row ${i + 1}` : undefined} aria-pressed={picked.includes(names[i])} onClick={(e) => { e.stopPropagation(); toggle(names[i], e.shiftKey); }}>{cell}</button> : cell}</th>;
-              return <td key={j} className={[numeric[j] && "num", lit(j)].filter(Boolean).join(" ") || undefined}>{doubt?.has(cellKey(i, j)) ? <span className="doubt">{cell}</span> : cell}</td>;
+              return <td key={j} className={[numeric[j] && "num", most[j] && "barred", lit(j)].filter(Boolean).join(" ") || undefined} style={barOf(cell ?? "", j)}>{doubt?.has(cellKey(i, j)) ? <span className="doubt">{cell}</span> : cell}</td>;
             })}</tr>
           ))}
           {!filled && !streaming && <tr><td className="quiet" colSpan={spec.columns.length}>This table has no rows.</td></tr>}

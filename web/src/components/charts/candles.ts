@@ -16,7 +16,7 @@ const candles: Drawing<Spec> = {
     const many = look.done && spec.candles.length * THIN > width;
     const t = themed(c, spec.unit);
     const chosen = anyChosen(look);
-    const [up, down] = c.palette;
+    const [up, , down] = c.palette;
     return {
       grid: { left: 0, right: 0, top: 12, bottom: many ? 52 : 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
       xAxis: { type: "category", data: readableLabels(spec.candles.map((x) => x.date)), ...t.category },

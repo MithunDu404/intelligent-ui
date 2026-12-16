@@ -2,7 +2,8 @@ import type { EChartsCoreOption } from "echarts/core";
 import type { BarChart as Spec, LineChart } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
 import { readableLabels, shortNumber, uniqueNames, xsOf } from "../spec-text.ts";
-import { themed } from "./chart-theme.ts";
+import { inTurn, lit, see, themed } from "./chart-theme.ts";
+import { mix } from "./charts/drawing.ts";
 
 const CHAR = 7.5;         // average width of a label character
 const MAX_LABELLED = 12;
@@ -24,7 +25,9 @@ export function isSideways(spec: Spec | LineChart, width: number): boolean {
 }
 
 /** The corners at the far end of a bar are round, those on the zero line are not. */
-export const tipOf = (v: number, sideways: boolean) => (sideways ? (v < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0]) : v < 0 ? [0, 0, 3, 3] : [3, 3, 0, 0]);
+export const tipOf = (v: number, sideways: boolean) => (sideways ? (v < 0 ? [5, 0, 0, 5] : [0, 5, 5, 0]) : v < 0 ? [0, 0, 5, 5] : [5, 5, 0, 0]);
+/** The way a bar grows from zero: its light is at that end. */
+export const towards = (v: number, sideways: boolean) => (sideways ? (v < 0 ? "left" : "right") : v < 0 ? "down" : "up");
 
 export interface Layout {
   sideways?: boolean; width?: number; done?: boolean;
@@ -62,18 +65,19 @@ export function toOption(spec: Spec, colors?: ChartColors, { sideways = false, w
     const name = names[i];
     const strong = on.length ? on.includes(name) : losses || v === most;
     const doubted = doubtful.includes(name);
-    const color = doubted ? colors.page : strong ? colors.palette[v < 0 ? 1 : 0] : colors.soft;
-    return { value: v, itemStyle: { color, borderRadius: tipOf(v, sideways), ...((picked.includes(name) || doubted) && { borderColor: colors.text, borderWidth: 2, borderType: doubted ? "dashed" : "solid" }) }, label: { position: sideways ? (v < 0 ? "left" : "right") : v < 0 ? "bottom" : "top" } };
+    const color = doubted ? colors.page : strong ? lit(colors.palette[v < 0 ? 2 : 0], towards(v, sideways)) : colors.soft;
+    return { value: v, ...(!strong && !doubted && { emphasis: { itemStyle: { color: mix(colors.soft, colors.palette[0], 0.3) } } }), itemStyle: { color, borderRadius: tipOf(v, sideways), ...((picked.includes(name) || doubted) && { borderColor: colors.text, borderWidth: 2, borderType: doubted ? "dashed" : "solid" }) },
+      label: { position: sideways ? (v < 0 ? "left" : "right") : v < 0 ? "bottom" : "top", ...(colors && { color: strong ? colors.text : colors.muted, fontWeight: strong ? 600 : 500 }) } };
   };
   return {
     ...(colors && { color: t.color, textStyle: t.textStyle, grid: { left: 0, right: rightRoom, top: 26, bottom: 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" } }),
     aria: { enabled: true },                       // ECharts writes a text description for screen readers
-    tooltip: { trigger: "axis", axisPointer: { type: "none" }, ...t.tooltip },
+    tooltip: { trigger: "axis", axisPointer: colors ? { type: "shadow", shadowStyle: { color: see(colors.text, 0.04) } } : { type: "none" }, ...t.tooltip },
     xAxis: sideways ? value : category,
     yAxis: sideways ? category : value,
     series: [{
-      type: "bar", id: "one", barMaxWidth: widest(sideways), barCategoryGap: `${gapOf(values.length, sideways) * 100}%`,
-      itemStyle: { borderRadius: tipOf(0, sideways) },
+      type: "bar", id: "one", barMaxWidth: widest(sideways), barCategoryGap: `${gapOf(values.length, sideways) * 100}%`, animationDelay: inTurn,
+      itemStyle: { borderRadius: tipOf(0, sideways), ...(colors && { color: lit(colors.palette[0], towards(1, sideways), 0.45) }) },
       data: values.map(styled),
       label: {
         show: labelled, position: sideways ? "right" : "top", ...t.label, fontSize: 14,

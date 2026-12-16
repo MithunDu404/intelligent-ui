@@ -28,8 +28,8 @@ const scatter: Drawing<Spec> = {
     return {
       grid: { left: 4, right: named ? 12 + longest * 7 : 12, top: 34, bottom: many ? 62 + moreLegend(own, look.width, 12) : 30, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
       legend: { show: many, bottom: 0, left: 0, itemWidth: 12, itemHeight: 12, itemGap: 20, icon: "circle", data: own, textStyle: { ...quiet(c), fontSize: 14 } },
-      xAxis: { type: "value", name: spec.x_label, nameLocation: "middle", nameGap: 30, scale: true, min: look.scale?.[0] ?? null, max: look.scale?.[1] ?? null, ...t.value, nameTextStyle: name, axisLine: { show: true, lineStyle: { color: c.text, width: 1.5 } }, splitLine: { show: false } },
-      yAxis: { type: "value", name: spec.y_label, nameLocation: "end", nameGap: 14, scale: true, min: look.scale?.[2] ?? null, max: look.scale?.[3] ?? null, ...t.value, nameTextStyle: { ...name, align: "left" } },
+      xAxis: { type: "value", name: spec.x_label, nameLocation: "middle", nameGap: 30, scale: true, min: look.scale?.[0] ?? null, max: look.scale?.[1] ?? null, ...t.value, boundaryGap: ["5%", "5%"], nameTextStyle: name, axisLine: { show: true, lineStyle: { color: c.border, width: 1 } }, splitLine: { show: false } },
+      yAxis: { type: "value", name: spec.y_label, nameLocation: "end", nameGap: 14, scale: true, min: look.scale?.[2] ?? null, max: look.scale?.[3] ?? null, ...t.value, boundaryGap: ["6%", "6%"], nameTextStyle: { ...name, align: "left" } },
       series: groups.map((g, k) => ({
         type: "scatter", id: g === null ? "one" : `group ${g}`, name: g ?? "", emphasis: { scale: 1.1 }, labelLayout: { hideOverlap: true }, itemStyle: { color: (g === null && many ? undefined : c.palette[k]) ?? c.muted },
         label: { ...label(c), textBorderColor: c.page, textBorderWidth: 3, show: named, position: "right", distance: 6, formatter: (p: { data: { told: string } }) => p.data.told },

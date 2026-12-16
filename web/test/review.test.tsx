@@ -64,6 +64,6 @@ test("two columns with one key keep their own cells, and dots are not a number",
   const html = renderToStaticMarkup(<TableView spec={spec} />);
   console.error = error;
   assert.deepEqual(warned, []);
-  assert.equal((html.match(/<td class="num"/g) ?? []).length, 2);
-  assert.match(html, /<td>\.\.\.<\/td><td class="num">1,200<\/td>/);
+  assert.equal((html.match(/<td class="num[ "]/g) ?? []).length, 2);
+  assert.match(html, /<td>\.\.\.<\/td><td class="num barred"[^>]*>1,200<\/td>/);
 });

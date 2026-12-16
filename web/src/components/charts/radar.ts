@@ -17,11 +17,11 @@ const radar: Drawing<Spec> = {
     const chosen = names.some((n) => picked.includes(n) || marked.includes(n));
     const scored = (j: number) => { const v = one?.values[j]; return v === null || v === undefined ? "" : `\n${formatNumber(v)} of ${formatNumber(spec.axes[j].max)}`; };
     return {
-      legend: { show: !one, bottom: 0, left: "center", itemWidth: 26, itemGap: 20, data: names, textStyle: { ...quiet(c), fontSize: 14 } },
+      legend: { show: !one, bottom: 0, left: "center", icon: "circle", itemWidth: 10, itemHeight: 10, itemGap: 20, data: names, textStyle: { ...quiet(c), fontSize: 14 } },
       radar: {
         radius: width < 520 ? (one || !look.height ? "56%" : Math.min(width, look.height - moreLegend(names, width, 26)) * 0.28) : "72%", center: ["50%", one ? "52%" : look.height ? (look.height - moreLegend(names, width, 26)) * 0.47 : "47%"], splitNumber: 4, splitArea: { show: false },
         indicator: spec.axes.map((a, j) => ({ name: `${width < 520 ? folded(a.label) : a.label}${scored(j)}`, max: a.max, min: 0 })),
-        axisName: { ...label(c), lineHeight: 18 }, axisLine: { lineStyle: { color: c.grid } }, splitLine: { lineStyle: { color: c.grid } },
+        axisName: { ...label(c), lineHeight: 18 }, axisLine: { lineStyle: { color: c.border, opacity: 0.35 } }, splitLine: { lineStyle: { color: c.border, opacity: 0.45, width: 1.5, type: [1.5, 6], cap: "round" } },
       },
       series: [{
         type: "radar", id: "one", symbolSize: 7, emphasis: { disabled: true },

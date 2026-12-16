@@ -21,7 +21,7 @@ test("number and amount columns are right-aligned, text columns are not", async 
     columns: [{ key: "p", label: "Plan" }, { key: "d", label: "Data" }, { key: "r", label: "Price" }],
     rows: [["Basic", "2 GB/day", "Rs 299"], ["Max", "Unlimited", "Rs 699"]] }} />);
   assert.match(out, /<th scope="col" class="num">(<button[^>]*>)?Price</);
-  assert.match(out, /<td class="num">Rs 699<\/td>/);
+  assert.match(out, /<td class="num barred" style="--share:1;--bar:var\(--ink\)">Rs 699<\/td>/);   // the largest gets the lit bar
   assert.match(out, /<td>Unlimited<\/td>/);                       // mixed column stays left-aligned
 });
 
@@ -43,7 +43,7 @@ test("charts take the theme's colours and still work without them", () => {
   assert.deepEqual(plain.series[0].data, [1]);
   const line = toLineOption({ component: "line_chart", title: "S", unit: null,
     series: [{ name: "a", points: [{ x: "Jan", y: 1 }] }] }, CHART_COLORS.light) as any;
-  assert.equal(line.xAxis.axisLine.lineStyle.color, CHART_COLORS.light.text);
+  assert.equal(line.xAxis.axisLine.lineStyle.color, CHART_COLORS.light.border);
   assert.ok(!line.series[0].smooth, "no curve the data does not contain");
 });
 
@@ -51,7 +51,7 @@ test("a finished bar chart highlights its largest bar, an unfinished one highlig
   const spec = { component: "bar_chart" as const, title: "T", unit: null, bars: [{ label: "a", value: 1 }, { label: "b", value: 3 }] };
   const colors = CHART_COLORS.light;
   const done = toOption(spec, colors, { done: true }) as any;
-  assert.deepEqual(done.series[0].data.map((d: any) => d.itemStyle.color), [colors.soft, colors.palette[0]]);
+  assert.deepEqual(done.series[0].data.map((d: any) => d.itemStyle.color.colorStops?.[0].color ?? d.itemStyle.color), [colors.soft, colors.palette[0]]);
   assert.deepEqual((toOption(spec, colors) as any).series[0].data, [1, 3]);
   const equal = { ...spec, bars: [{ label: "a", value: 2 }, { label: "b", value: 2 }] };
   assert.deepEqual((toOption(equal, colors, { done: true }) as any).series[0].data, [2, 2]);
@@ -135,7 +135,7 @@ test("losses get their own colour and their value at the bar's far end", () => {
   const spec = { component: "bar_chart" as const, title: "T", unit: null, bars: [{ label: "a", value: 12 }, { label: "b", value: -8 }] };
   const colors = CHART_COLORS.light;
   const up = (toOption(spec, colors, { done: true }) as any).series[0].data;
-  assert.deepEqual(up.map((d: any) => [d.itemStyle.color, d.label.position]), [[colors.palette[0], "top"], [colors.palette[1], "bottom"]]);
+  assert.deepEqual(up.map((d: any) => [d.itemStyle.color.colorStops[0].color, d.label.position]), [[colors.palette[0], "top"], [colors.palette[2], "bottom"]]);
   const side = (toOption(spec, colors, { sideways: true }) as any).series[0].data;
   assert.deepEqual(side.map((d: any) => d.label.position), ["right", "left"]);
 });

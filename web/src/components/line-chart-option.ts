@@ -2,8 +2,8 @@ import type { EChartsCoreOption } from "echarts/core";
 import type { LineChart as Spec } from "../visual-spec.gen.ts";
 import type { ChartColors } from "../theme.ts";
 import { readableLabels, shortNumber, uniqueNames, xsOf } from "../spec-text.ts";
-import { tipOf, type Layout } from "./bar-chart-option.ts";
-import { fitsValues, moreLegend, themed } from "./chart-theme.ts";
+import { tipOf, towards, type Layout } from "./bar-chart-option.ts";
+import { fitsValues, inTurn, lit as glow, moreLegend, see, themed } from "./chart-theme.ts";
 
 const DASHES = ["solid", "dashed", "dotted"];
 
@@ -55,8 +55,8 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
       grid: { left: 0, right: atEnds ? longestOf(spec) * 8 + 16 : sideways && roomy ? 64 : valued ? 0 : 14, top: 26, bottom: legend ? 40 + moreLegend(spec.series.map((s) => s.name), width, 26) : 0, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
     }),
     aria: { enabled: true },
-    tooltip: { trigger: "axis", axisPointer: { lineStyle: { color: colors?.border, type: "solid" } }, ...t.tooltip },
-    legend: { show: legend, bottom: 0, left: 0, itemWidth: 26, itemGap: 20, data: spec.series.map((s) => s.name), textStyle: { ...t.label, fontSize: 14 } },
+    tooltip: { trigger: "axis", axisPointer: bars && colors ? { type: "shadow", shadowStyle: { color: see(colors.text, 0.04) } } : { lineStyle: { color: colors?.border, type: [2, 4], width: 1 } }, ...t.tooltip },
+    legend: { show: legend, bottom: 0, left: 0, ...(bars ? { icon: "roundRect", itemWidth: 10, itemHeight: 10 } : { itemWidth: 26 }), itemGap: 20, data: spec.series.map((s) => s.name), textStyle: { ...t.label, fontSize: 14 } },
     xAxis: sideways ? values : along,
     yAxis: sideways ? along : values,
     series: spec.series.map((s, i) => {
@@ -67,7 +67,7 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
       const strong = (x: string) => on.includes(x) || on.includes(namesOf(s, x));
       const color = extra >= 0 ? colors?.muted : colors?.palette[i];
       if (bars) return {
-        type: "bar", id: ids[i], name: s.name, barMaxWidth: 56, barGap: "8%", barCategoryGap: stacked ? "40%" : "28%", ...(stacked && { stack: "all" }),
+        type: "bar", id: ids[i], name: s.name, barMaxWidth: 56, barGap: "8%", barCategoryGap: stacked ? "40%" : "28%", ...(stacked && { stack: "all" }), animationDelay: (k: number) => inTurn(k + i * 2),
         itemStyle: { color, ...(stacked && { borderColor: colors?.page, borderWidth: 1 }) },
         label: { show: roomy, position: sideways ? "right" : "top", ...t.label, ...(colors && { color: colors.text }), formatter: (p: { value: number }) => shortNumber(p.value) },
         data: xs.map((x) => {
@@ -75,13 +75,16 @@ export function toLineOption(spec: Spec, colors?: ChartColors, { width = 0, pick
           if (y === null) return null;
           const lit = !on.length || strong(x) || on.includes(s.name);
           const lined = doubted(x) || picked.includes(namesOf(s, x));
-          return { value: y, ...(y < 0 && !stacked && { label: { position: sideways ? "left" : "bottom" } }), itemStyle: { opacity: lit ? 1 : 0.25, ...(!stacked && { borderRadius: tipOf(y, sideways) }), ...(lined && { borderColor: colors?.text, borderWidth: 2, borderType: doubted(x) ? "dashed" : "solid" }) } };
+          return { value: y, ...(y < 0 && !stacked && { label: { position: sideways ? "left" : "bottom" } }), itemStyle: { opacity: lit ? 1 : 0.25, ...(!stacked && { borderRadius: tipOf(y, sideways), ...(color && { color: glow(color, towards(y, sideways), 0.55) }) }), ...(lined && { borderColor: colors?.text, borderWidth: 2, borderType: doubted(x) ? "dashed" : "solid" }) } };
         }),
       };
+      const alone = look === "lines" && spec.series.length === 1 && color;   // the light under a single line
       return {
         ...(look !== "lines" && { areaStyle: { opacity: quiet ? 0.06 : stacked ? 0.4 : 0.18, color } }), ...(stacked && { stack: "all" }),
-        type: "line", id: spec.series.length > 1 ? ids[i] : "one", name: s.name, symbol: "circle", symbolSize: 8, showSymbol: xs.length <= 24 || on.length > 0 || doubtful.length > 0,
-        lineStyle: { width: 2.5, opacity: quiet ? 0.25 : 1, ...(colors && { color: extra >= 0 ? colors.muted : colors.palette[i], type: extra >= 0 ? DASHES[extra % DASHES.length] : "solid" }) },
+        ...(alone && { areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: see(color, 0.16) }, { offset: 1, color: see(color, 0) }] } } }),
+        animationDelay: inTurn(i * 3),
+        type: "line", id: spec.series.length > 1 ? ids[i] : "one", name: s.name, symbol: "circle", symbolSize: 7, showSymbol: xs.length <= 24 || on.length > 0 || doubtful.length > 0,
+        lineStyle: { width: i === 0 ? 2.5 : 2, opacity: quiet ? 0.25 : 1, ...(colors && { color: extra >= 0 ? colors.muted : colors.palette[i], type: extra >= 0 ? DASHES[extra % DASHES.length] : "solid" }) },
         itemStyle: { borderColor: colors?.page, borderWidth: 1.5, opacity: quiet ? 0.25 : 1, ...(colors && { color: extra >= 0 ? colors.muted : colors.palette[i] }) },
         endLabel: { show: atEnds, formatter: "{a}", distance: 10, ...t.label, fontSize: 14, ...(colors && { color: colors.text }) },
         label: { show: valued, position: "top", ...t.label,
