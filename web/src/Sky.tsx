@@ -58,7 +58,6 @@ export const Sky = memo(function Sky() {
       </div>
       <div className="sky-near">
         {NEAR.map((m, i) => <i key={i} className="mote mote-near" style={style(m)} />)}
-        <i className="shooting" />
       </div>
       <svg className="grain"><filter id="sky-grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves={2} stitchTiles="stitch" /></filter><rect width="100%" height="100%" filter="url(#sky-grain)" /></svg>
       <i className="vignette" />
