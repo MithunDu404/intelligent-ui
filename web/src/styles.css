@@ -231,7 +231,7 @@ caption.sr-only { display: block; }
 /* ---------- page ---------- */
 .page { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; overflow-x: clip; }
 .app-side { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
-.side { position: sticky; top: 0; z-index: 12; height: 100dvh; background: color-mix(in oklab, var(--side-bg) 72%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-right: 1px solid var(--rule); transition: translate 280ms var(--ease-move), visibility 280ms; }
+.side { position: sticky; top: 0; z-index: 12; height: 100dvh; background: color-mix(in oklab, var(--side-bg) 90%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-right: 1px solid var(--rule); transition: translate 280ms var(--ease-move), visibility 280ms; }
 .side-off { position: fixed; inset: 0 auto 0 0; width: var(--side); translate: -100% 0; visibility: hidden; }
 .wordmark { padding-top: 2px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
 .spark-i { width: 0.36em; height: 1em; margin-left: -0.03em; vertical-align: -0.04em; overflow: visible; }
@@ -282,7 +282,7 @@ main { flex: 1; }
 .chats-settings { display: flex; align-items: center; gap: 10px; width: 100%; min-height: max(34px, var(--tap)); padding: 2px 8px 0; border: 0; border-radius: 8px; background: none; text-align: left; transition: background 120ms var(--ease); }
 .chats-settings:hover { background: var(--hover); }
 .chats-settings svg { margin-top: -2px; color: var(--quiet); }
-.drawer { position: fixed; inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; max-width: none; max-height: none; margin: 0; background: color-mix(in oklab, var(--side-bg) 80%, transparent); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: var(--shadow); touch-action: pan-y; }
+.drawer { position: fixed; inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; max-width: none; max-height: none; margin: 0; background: var(--side-bg); box-shadow: var(--shadow); touch-action: pan-y; }
 
 /* ---------- start ---------- */
 .app-start { --column: 640px; }
@@ -1236,14 +1236,13 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 @media print { .sky, .horizon, .dust { display: none; } }
 /* Glass: the sky shows through, blurred. */
 .bar { background: color-mix(in oklab, var(--page) 55%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-:is(.settings, .sheet) { background: color-mix(in oklab, var(--page) 84%, transparent); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px); }
-.menu { background: color-mix(in oklab, var(--surface) 86%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.menu { background: var(--surface); }
 .bubble { background: color-mix(in oklab, var(--bubble) 86%, transparent); }
-.settings-head { background: color-mix(in oklab, var(--page) 70%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.settings-head { background: color-mix(in oklab, var(--page) 97%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 /* Material: neutral light from above, hairlines and grain. No coloured glow outside the text box and the voice. */
 .side, .drawer { background-image: var(--noise), linear-gradient(180deg, var(--sheen), transparent 220px); }
 :is(.settings, .sheet) {
-  background: var(--noise), radial-gradient(700px 260px at 20% 0, var(--sheen), transparent 70%), color-mix(in oklab, var(--page) 86%, transparent);
+  background: var(--noise), radial-gradient(700px 260px at 20% 0, var(--sheen), transparent 70%), var(--page);
   box-shadow: 0 0 0 1px var(--hairline), var(--drop);
 }
 :is(.settings, .sheet)::after { content: ""; position: absolute; z-index: 3; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent 4%, var(--lit) 30%, var(--lit) 70%, transparent 96%); pointer-events: none; }
