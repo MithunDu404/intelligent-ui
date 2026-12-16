@@ -1,4 +1,4 @@
-"""Quick choices and checks through Google's Gemini Decision API (`gemini-decision-1`)."""
+"""Quick choices and checks through Google's Gemini Decision API (`gemini-decision-2`)."""
 from __future__ import annotations
 
 import base64
@@ -14,7 +14,7 @@ from loguru import logger
 from app import keys, model_settings
 from app.spending import not_too_often, over_budget
 
-MODEL = "gemini-decision-1"
+MODEL = "gemini-decision-2"
 MAX_INTENT = 1200
 MAX_PNG_BYTES = 2 * 1024 * 1024
 DRAWING_CRITERIA = [

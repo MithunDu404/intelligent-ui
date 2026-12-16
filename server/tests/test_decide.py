@@ -72,7 +72,7 @@ async def test_request_shape_and_429_and_error_handling(gemini_key, monkeypatch)
     assert req.method == "POST" and str(req.url) == "https://gemini.example/v1beta/decisions"
     assert req.headers["x-goog-api-key"] == "test-gemini-key-1234"
     assert json.loads(req.content) == {
-        "model": "gemini-decision-1",
+        "model": "gemini-decision-2",
         "input": "hello",
         "questions": {"q": {"type": "noul", "instructions": "Greeting?"}},
     }
