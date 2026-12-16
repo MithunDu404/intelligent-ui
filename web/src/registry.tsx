@@ -1,6 +1,7 @@
 import { Component, memo, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { CannotDraw } from "./kinds.ts";
 import { finishedSoFar, validateSpec } from "./validate.ts";
+import { Notice } from "./Notice.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import type { VisualSpec } from "./visual-spec.gen.ts";
 
@@ -72,7 +73,7 @@ class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFai
 }
 
 const component = (s: unknown) => (s && typeof s === "object" ? (s as { component?: string }).component : undefined);
-const Failed = () => <p role="status" className="visual-error">This visual could not be shown.</p>;
+const Failed = () => <Notice compact>This visual can't be shown.</Notice>;
 
 /** A visual, once its code is here. React's own way of waiting (Suspense) holds it back for a third of a second longer than it takes. */
 function Drawn({ kind, spec, streaming, onFail }: { kind: Kind; spec: unknown; streaming: boolean; onFail?: OnFail }) {

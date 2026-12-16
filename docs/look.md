@@ -58,6 +58,10 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 9. **Two tools on a visual, the rest behind "…"** (`Menu.tsx`). On a phone that menu, and any other, is a sheet at the bottom
    that closes with a swipe down.
 10. **On a phone**, tap a question for its time, Copy and Edit. Tools of older answers wait for the same tap.
+11. **A problem is a `Notice`** (`Notice.tsx`): a card of the same material, colour only in its small mark. A title says
+   what failed ("Couldn't answer"), the line under it why, in plain words, and the way out sits inside it (Try again,
+   Open Settings), the likely one as the primary button. Never a provider's raw error, never red paragraphs. What a
+   visual had to leave out is a quiet note with a dot, not an error.
 
 ## Where we go further
 

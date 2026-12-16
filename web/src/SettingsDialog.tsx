@@ -5,6 +5,7 @@ import { Icon, IconButton, type IconName } from "./icons.tsx";
 import { Keys } from "./Keys.tsx";
 import type { Memory } from "./memory.ts";
 import { MemoryNotes } from "./MemoryNotes.tsx";
+import { Notice } from "./Notice.tsx";
 import { Choice, Menu } from "./Menu.tsx";
 import { download } from "./save-image.ts";
 import { backup, restore } from "./saved.ts";
@@ -52,7 +53,7 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
   function load() {
     setProblem("");
     getSettings().then((s) => { setState(s); had.current ||= hasKeys(s); })
-      .catch((e) => setProblem(`The settings couldn't be read (${(e as Error).message}).`));
+      .catch((e) => setProblem(`${(e as Error).message.replace(/^./, (c) => c.toUpperCase())}.`));
   }
   useEffect(() => { if (open) { had.current = ""; load(); } }, [open]);
   useEffect(() => setRole(null), [page, open]);
@@ -90,7 +91,7 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
   const title = role ? ROLE_TEXT[role].title : PAGES.find(([p]) => p === at)?.[1] ?? "Settings";
 
   const needs = (what: (s: SettingsState) => ReactNode) => (problem
-    ? <p className="problem" role="alert">{problem} <button type="button" className="link" onClick={load}>Try again</button></p>
+    ? <Notice title="Settings couldn't be loaded" actions={<button type="button" className="btn" onClick={load}>Try again</button>}>{problem}</Notice>
     : !state ? <p className="muted" aria-busy="true">Loading…</p> : what(state));
   const told = (s: SettingsState) => { setState(s); onSaved(); };
 
@@ -145,7 +146,7 @@ function useKeep(onState: (s: SettingsState) => void) {
 
 function NeedsGoogle({ state, onKeys }: { state: SettingsState; onKeys: () => void }) {
   return state.keys.gemini.source ? null
-    : <p className="small warn-text" role="status"><Icon name="alert" size={14} />This needs your Google AI Studio key. <button type="button" className="link" onClick={onKeys}>Add it</button></p>;
+    : <Notice tone="warn" compact actions={<button type="button" className="btn" onClick={onKeys}>Add it</button>}>This needs your Google AI Studio key.</Notice>;
 }
 
 /** Who hears you, and whether one Gemini Live model does all of the talking. */
@@ -155,7 +156,7 @@ function Voice({ state, onState, onKeys }: { state: SettingsState; onState: (s: 
   const google = state.hearing === "gemini" || state.talking === "live";
   return (
     <>
-      {problem && <p className="problem small" role="alert">{problem}</p>}
+      {problem && <Notice compact>{problem}</Notice>}
       {!state.editable && <p className="small muted">Only the computer running the server can change these.</p>}
       {google && <NeedsGoogle state={state} onKeys={onKeys} />}
       <div className="set-row">
@@ -197,7 +198,7 @@ export function QuickChoices({ state, onState, onKeys }: { state: SettingsState;
   return (
     <>
       <p className="small muted">Gemini Decision answers these in a fraction of a second.</p>
-      {problem && <p className="problem small" role="alert">{problem}</p>}
+      {problem && <Notice compact>{problem}</Notice>}
       {Object.values(state.decide).some(Boolean) && <NeedsGoogle state={state} onKeys={onKeys} />}
       {(Object.keys(DECIDE_TEXT) as (keyof Decide)[]).map((d) => (
         <div key={d} className="set-row">
@@ -265,7 +266,7 @@ function Account() {
       <h3>Account</h3>
       <p className="muted small">Signed in as {storedUser()?.email}. Signing out here keeps your other devices signed in.</p>
       <button type="button" className="set-row" disabled={busy} onClick={() => void out()}><span>{busy ? "Signing out…" : "Sign out"}</span></button>
-      {problem && <p className="problem small" role="alert">{problem}</p>}
+      {problem && <Notice compact>{problem}</Notice>}
     </>
   );
 }
@@ -285,12 +286,12 @@ function Models({ state, onState, role, onRole }: { state: SettingsState; onStat
 
   return (
     <>
-      {problem && <p className="problem small" role="alert">{problem}</p>}
+      {problem && <Notice compact>{problem}</Notice>}
       {!state.editable && <p className="small muted">Only the computer running the server can change these.</p>}
       {role ? <RolePicker role={role} current={state.roles[role]} picks={state.recommended} models={models} disabled={off} onRefresh={() => void loadModels(true)}
         onChange={(c) => void keep(() => saveSettings({ [role]: c }))} /> : <>
         {state.mode !== "openrouter" && <p className="small">{state.keys.openrouter.source ? "Demo mode is forced (INTELLIGENT_UI_DEMO=1), so visuals are samples." : "Visuals are samples until you add an OpenRouter key."}</p>}
-        {state.problems.map((p) => <p key={p} className="small warn-text" role="status"><Icon name="alert" size={14} />{p}</p>)}
+        {state.problems.map((p) => <Notice key={p} tone="warn" compact>{p}</Notice>)}
         {ROLES.map((r) => (
           <Fragment key={r}>
           {r === "visuals" && <h3>Visuals, easiest first</h3>}
@@ -336,7 +337,7 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
 
   return (
     <>
-      {warning && <p className="small warn-text"><Icon name="alert" size={14} />{warning}</p>}
+      {warning && <Notice tone="warn" compact>{warning}</Notice>}
       <label className="set-row select"><span>Thinking<span className="muted small">{now && !now.levels.includes("off") && now.levels.length ? "This model can't turn it off" : "Slower, sometimes better"}</span></span>
         <select value={current.thinking} disabled={disabled} onChange={(e) => onChange({ model: current.model, thinking: e.target.value as Thinking })}>
           {(Object.keys(THINKING_TEXT) as Thinking[]).filter((t) => t === "auto" || t === current.thinking || !now || now.levels.includes(t))
@@ -350,7 +351,7 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
           <Choice icon="retry" onClick={onRefresh}>Load the list again</Choice>
         </Menu>
       </div>
-      {models?.error && <p className="small warn-text" role="status"><Icon name="alert" size={14} />{models.error}</p>}
+      {models?.error && <Notice tone="warn" compact>{models.error}</Notice>}
       <div className="model-list" role="group" aria-label={`Models for ${info.title.toLowerCase()}`} aria-busy={!models}>
         {!models && <p className="muted small">Loading…</p>}
         {FOLLOWS[role] && !typed && <button type="button" aria-pressed={follows} className="model-row" disabled={disabled} onClick={() => onChange(null)}>

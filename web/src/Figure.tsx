@@ -12,6 +12,7 @@ import { keepFocus } from "./keep-focus.ts";
 import { carry, labelsIn, openFrom, type Labels } from "./motion.ts";
 import { PickContext, type Sort } from "./pick.ts";
 import { canShare, copyImage, download, saveImage, shareImage } from "./save-image.ts";
+import { Notice, reasonOf } from "./Notice.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import { chartAsTable, copyText, csvText, isNumericColumn, otherChart, sortRows, type AnySpec } from "./spec-text.ts";
 import { useTheme } from "./theme.ts";
@@ -80,7 +81,7 @@ export interface FigureActions {
   onStopCompare?: () => void;
   /** Leaves full screen for the text box. */
   onAsk?: () => void;
-  onSettings?: () => void;
+  onSettings?: (page?: "keys" | "models") => void;
   /** What can be done with the picked parts, for full screen, where the rest of the page is hidden. */
   pickBar?: ReactNode;
   /** Parts picked in the visual next to this one. */
@@ -264,8 +265,11 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
         {item.streaming ? <span>{drawing}{progressOf(item.spec)}</span>
           : item.changing !== undefined ? <span role="status">Changing it…</span>
           : broken ? (
-            <span className="problem">{broken === "Stopped" ? "Stopped early. " : `This didn't work: ${broken}. `}
-              <button type="button" className="link" onClick={onRedraw}>Draw again</button>{onSettings && /Settings/.test(broken) && <> <button type="button" className="link" onClick={onSettings}>Open Settings</button></>}</span>
+            <Notice compact tone={broken === "Stopped" ? "info" : "error"} title={broken === "Stopped" ? "Stopped early" : "Couldn't draw this"}
+              actions={<>
+                {onSettings && /Settings|key|credit|model/i.test(broken) && <button type="button" className="btn" onClick={() => onSettings(/key|credit/i.test(broken) ? "keys" : "models")}>Open Settings</button>}
+                <button type="button" className="btn" onClick={onRedraw}>Draw again</button>
+              </>}>{broken !== "Stopped" && reasonOf(broken)}</Notice>
           ) : told ? <span role="status">{told}</span> : (
             <button type="button" className="source" aria-expanded={asking} title={source} onClick={() => setAsking(!asking)}>
               <Icon name={tag.icon} size={14} /><span>{tag.text}{item.req.assumed && <>, assumes <span lang={langOf(item.req.assumed)}>{item.req.assumed}</span></>}</span></button>

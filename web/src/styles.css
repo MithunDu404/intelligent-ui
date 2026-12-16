@@ -238,7 +238,7 @@ caption.sr-only { display: block; }
 .bar .unused { visibility: hidden; }
 .bar > span { min-width: 0; margin-inline: auto; padding-top: 3px; }
 .bar-name { padding-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.banner { padding: 8px var(--gutter) 0; text-align: center; font-size: 13px; }
+.banners:empty { display: none; }
 .app-drop::after { content: "Drop a text or CSV file"; position: fixed; inset: 12px; z-index: 60; display: grid; place-items: center; border: 2px dashed var(--ink); border-radius: 8px; background: color-mix(in srgb, var(--page) 88%, transparent); font-size: 18px; font-weight: 500; pointer-events: none; }
 main, .dock > *, .examples { width: 100%; max-width: calc(var(--column) + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--gutter); }
 main { flex: 1; }
@@ -391,7 +391,7 @@ button.code-no:hover { color: var(--ink); cursor: pointer; }
 .menu button:not(.choice-danger) + .choice-danger::before { content: ""; position: absolute; left: 8px; right: 8px; top: -2.5px; height: 1px; background: var(--rule); pointer-events: none; }
 .menu-about { display: none; }
 .figure-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 32px; margin-top: 8px; font-size: 13px; color: var(--quiet); }
-.figure-foot .problem { color: var(--error); }
+.figure-foot > .notice { margin-top: 2px; }
 .source { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--tap); margin-left: -6px; padding: 0 8px 0 6px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; }
 .source:hover { color: var(--ink); background: var(--hover); }
 .source svg { flex: none; }
@@ -465,7 +465,6 @@ button.code-no:hover { color: var(--ink); cursor: pointer; }
 .more-right { mask-image: linear-gradient(to left, transparent, #000 44px); }
 .more-left { mask-image: linear-gradient(to right, transparent, #000 44px); }
 .more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 44px calc(100% - 44px), transparent); }
-.visual-error { color: var(--error); }
 
 .fold { position: absolute; display: block; pointer-events: none; }
 svg.fold { inset: 0; }
@@ -865,12 +864,39 @@ button.set-row:hover > svg, button.set-row:hover .set-value { color: var(--ink);
 .set-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-acts { display: flex; gap: 8px; }
 .set-reset { justify-self: start; }
-.warn-text { display: flex; gap: 6px; align-items: baseline; color: var(--error); }
-.warn-text svg, .key-ends svg { flex: none; transform: translateY(2px); }
+.key-ends svg { flex: none; transform: translateY(2px); }
 .key-ends svg { color: var(--ok); }
-.notice { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
-.notice-warn { color: var(--error); padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: 10px; background: var(--danger-soft); width: 100%; }
-.notice svg { flex: none; width: 16px; height: 16px; transform: translateY(2px); }
+/* A problem and what to do about it (Notice.tsx): the same material as everything else, colour only in its mark. */
+.notice {
+  --tone: var(--quiet);
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; width: 100%; padding: 12px 12px 12px 14px;
+  border: 1px solid color-mix(in oklab, var(--tone) 16%, var(--hairline)); border-radius: 14px;
+  background: var(--noise), linear-gradient(180deg, var(--sheen), transparent 70%), color-mix(in oklab, var(--tone) 4%, var(--well));
+  box-shadow: inset 0 1px 0 var(--lit), var(--rest); backdrop-filter: blur(14px) saturate(1.2);
+  color: var(--ink); font-size: 14px; line-height: 1.45; text-align: start;
+  animation: notice-in 260ms var(--ease);
+}
+.notice-error { --tone: var(--error); }
+.notice-mark { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-top: -2px; border-radius: 50%; color: var(--tone); background: color-mix(in oklab, var(--tone) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 18%, transparent); }
+.notice-text { flex: 1 1 200px; min-width: 0; display: grid; gap: 2px; padding-top: 1px; }
+.notice-title { margin: 0; font-weight: 550; }
+.notice-why { color: var(--quiet); overflow-wrap: anywhere; }
+.notice-why > p { margin: 0; }
+.notice-why > p + p { margin-top: 4px; }
+.notice-text:not(:has(.notice-title)) .notice-why { color: var(--ink); }
+.notice-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; align-self: center; }
+.notice-acts .btn { min-height: 32px; padding-inline: 12px; font-size: 13.5px; }
+.notice-close { flex: none; margin: -5px -4px -5px 0; }
+.notice-compact { gap: 6px 10px; padding: 8px 10px 8px 10px; border-radius: 11px; font-size: 13.5px; }
+.notice-compact .notice-mark { width: 20px; height: 20px; margin-top: 0; }
+.notice-compact .notice-text { padding-top: 0; }
+@keyframes notice-in { from { opacity: 0; translate: 0 4px; } }
+@media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
+.banners { display: grid; gap: 8px; width: min(100% - 2 * var(--gutter), 640px); margin: 10px auto 0; }
+.reply > .notice { margin-block: 4px 8px; }
+/* A note inside a visual about what it had to leave out: a note, not an alarm. */
+.figure-body :is(p, span).problem[role="status"] { display: flex; gap: 6px; align-items: baseline; color: var(--quiet); font-size: 13px; }
+.figure-body :is(p, span).problem[role="status"]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklab, var(--error) 70%, var(--quiet)); translate: 0 -1px; }
 
 .select { display: inline-flex; align-items: center; gap: 8px; }
 .select select { min-height: max(34px, var(--tap)); padding: 2px 8px 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); font-size: 14px; }
@@ -1014,7 +1040,7 @@ dialog[open] { translate: 0 0; }
 }
 @media print {
   :root[data-theme="dark"] { color-scheme: light; --page: #f3f5f9; --side-bg: #f7f8fb; --sheet: #ffffff; --surface: #ffffff; --ink: #16181d; --quiet: #5a6070; --rule: #e1e5ed; --border: #868c9c; --hover: #e8ebf2; --bubble: #e9ecf3; --chosen: #ffffff; --live: #b5390a; --error: #b3261e; --mark: #005ed4; --on-mark: #ffffff; --lift: 0 1px 2px rgb(20 22 20 / 0.04), 0 4px 16px rgb(20 22 20 / 0.05); --shadow: 0 8px 28px rgb(20 22 20 / 0.14); --scrim: rgb(20 22 20 / 0.32); --sea: #dce8f0; --land: #fafaf7; --coast: #c2c9c3; --tiles: saturate(0.7) contrast(0.94) brightness(1.03); }
-  .bar, .side, .dock, .banner, .examples, .turn-acts, .figure-tools, .switch, .choices, .plane-zoom, .scene-bar, .plot-sliders, .pick-bar, .toast, .did-ask, .leaflet-control-zoom { display: none !important; }
+  .bar, .side, .dock, .banners, .examples, .turn-acts, .figure-tools, .switch, .choices, .plane-zoom, .scene-bar, .plot-sliders, .pick-bar, .toast, .did-ask, .leaflet-control-zoom { display: none !important; }
   .app { display: block; }
   .page, .turn-fresh { min-height: 0; }
   .figure { break-inside: avoid; }
@@ -1167,7 +1193,12 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 .sign-in .connector-form .btn-primary { margin-top: 6px; }
 .sign-in-show { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .sign-in-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-.whole-page h1 { font-size: 20px; }
+.whole-page h1 { font-size: 20px; margin: 0; }
+.whole-page > p { margin: 0; }
+.whole-page-mark { --tone: var(--error); width: 36px; height: 36px; font-weight: 600; font-size: 17px; }
+.whole-page-why { color: var(--quiet); font-size: 13px; }
+.whole-page-why summary { cursor: pointer; }
+.whole-page-why p { margin: 6px 0 0; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); }
 
 /* Stardust: the sky behind everything (Sky.tsx). See docs/look.md. */
 .app { position: relative; z-index: 1; }

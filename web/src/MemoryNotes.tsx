@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { langOf } from "./entries.ts";
 import { Icon, IconButton } from "./icons.tsx";
+import { Notice } from "./Notice.tsx";
 import { forgetNote, getMemory, keepNote, type Memory, type Note } from "./memory.ts";
 
 /** Everything the agent remembers between chats, to read, add to and take away. */
@@ -31,7 +32,7 @@ export function MemoryNotes({ memory, onMemory, channels }: {
   return (
         <section className="connectors">
           <p className="muted small">Say “remember that…” in a chat, or write it here. The AI reads it with every question, so no passwords.</p>
-          {memory && !memory.allowed && <div className="notice notice-warn" role="status"><Icon name="alert" /><span>Memory only works on the computer running the server.</span></div>}
+          {memory && !memory.allowed && <Notice tone="warn" compact>Memory only works on the computer running the server.</Notice>}
           {!memory && busy && <p className="muted small" aria-busy="true">Loading…</p>}
           {places.map((p) => (
             <section key={p} className="notes">
@@ -63,7 +64,7 @@ export function MemoryNotes({ memory, onMemory, channels }: {
                 <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !text.trim()}>Add</button>
             </form>
           )}
-          {problem && <p className="problem small" role="alert">{problem}{!memory && <> <button type="button" className="link" disabled={busy} onClick={() => void run(getMemory)}>Try again</button></>}</p>}
+          {problem && <Notice compact actions={!memory && <button type="button" className="btn" disabled={busy} onClick={() => void run(getMemory)}>Try again</button>}>{problem}</Notice>}
         </section>
   );
 }

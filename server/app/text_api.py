@@ -120,7 +120,34 @@ async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mo
         yield sse({"type": "done", "visual_id": vid, "seq": streamer.seq}, "meta")
     except Exception as e:  # report, don't hang the stream
         logger.warning("{} failed after {:.1f} s: {!r}", component or "choosing a visual", time.monotonic() - began, e)
-        yield sse({"type": "error", "message": str(e)[:300]}, "meta")
+        yield sse({"type": "error", "message": said(e)}, "meta")
+
+
+def said(e: Exception) -> str:
+    """Why a visual failed, in words for the user: never the raw body of a provider's error."""
+    import openai
+    if isinstance(e, openai.APIStatusError):
+        body = e.body if isinstance(e.body, dict) else {}
+        inner = body.get("error") if isinstance(body.get("error"), dict) else body
+        detail = str(inner.get("message") or "").strip().rstrip(".")[:200]
+        if e.status_code in (401, 403):
+            return "OpenRouter didn't accept the key"
+        if e.status_code == 402:
+            return "the key has used up its credit or its spending limit"
+        if e.status_code == 429:
+            return "the AI model has been asked too much just now. Wait a few seconds"
+        if e.status_code == 404 and "endpoint" in detail.lower():
+            return f"no company runs this model the way Settings ask ({detail}). Pick another model"
+        return f"the AI model's service said: {detail}" if detail else f"the AI model's service failed ({e.status_code})"
+    if isinstance(e, openai.APITimeoutError):
+        return "the AI model took too long to answer"
+    if isinstance(e, openai.APIConnectionError):
+        return "OpenRouter couldn't be reached"
+    if isinstance(e, json.JSONDecodeError):
+        return "the AI model wrote something that can't be read"
+    if (isinstance(e, (RuntimeError, ValueError)) or type(e).__module__.startswith("app.")) and str(e):   # ours, already in words
+        return str(e)[:300]
+    return f"something went wrong on the server ({type(e).__name__})"
 
 
 @router.post("/api/visualize", dependencies=[Depends(same_site), Depends(not_too_often)])

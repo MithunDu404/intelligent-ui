@@ -34,6 +34,7 @@ import type { Page } from "./SettingsDialog.tsx";
 import { copyText, type AnySpec } from "./spec-text.ts";
 import type { VisualState } from "./store.ts";
 import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client.ts";
+import { Notice } from "./Notice.tsx";
 import { Toast } from "./Toast.tsx";
 import { ThemeContext, useThemePref } from "./theme.ts";
 import { partName } from "./kinds.ts";
@@ -604,7 +605,7 @@ export function App() {
     if (health !== null) return "";
     const now = await fetchHealth();
     setHealth(now);
-    return now ? "" : "The server isn't running";
+    return now ? "" : "The server can't be reached";
   }
   async function askIfPossible(raw: string, how?: Asking, first?: () => void) {
     const why = await blocked();
@@ -1006,13 +1007,15 @@ export function App() {
               <IconButton icon="compose" size={20} label="New chat" className={shown.length ? undefined : "unused"} onClick={() => newChat()} />
             </header>
           )}
-          {!online ? <p className="banner" role="alert">You're offline</p>
-            : health === null && (
-              <p className="banner problem" role="alert">The server is not running.{" "}
-                <button type="button" className="link" disabled={looking} onClick={refreshHealth}>{looking ? "Checking…" : "Check again"}</button></p>
-            )}
-          {health?.mode === "demo" && <p className="banner quiet">Samples only. <button type="button" className="link" onClick={() => settings("keys")}>Add your key</button></p>}
-          {Object.entries(problems).map(([about, why]) => why && <p key={about} className="banner problem" role="alert">{why}</p>)}
+          <div className="banners" inert={!!big}>
+            {!online ? <Notice tone="warn" compact title="You're offline">Your chats are all here. New answers need the internet.</Notice>
+              : health === null && (
+                <Notice compact title="Can't reach the server" actions={<button type="button" className="btn" disabled={looking} onClick={refreshHealth}>{looking ? "Checking…" : "Check again"}</button>}>
+                  Answers need it. This looks again every few seconds.</Notice>
+              )}
+            {health?.mode === "demo" && <Notice tone="info" compact title="Samples only" actions={<button type="button" className="btn" onClick={() => settings("keys")}>Add your key</button>}>Answers are ready-made samples until an OpenRouter key is added.</Notice>}
+            {Object.entries(problems).map(([about, why]) => why && <Notice key={about} compact onClose={() => setProblems((prev) => ({ ...prev, [about]: "" }))}>{why}</Notice>)}
+          </div>
 
           <main>
             {shown.length

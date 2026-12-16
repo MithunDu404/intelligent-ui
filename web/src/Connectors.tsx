@@ -6,6 +6,7 @@ import {
 import { langOf } from "./entries.ts";
 import { Icon, IconButton } from "./icons.tsx";
 import { Choice, Menu } from "./Menu.tsx";
+import { Notice } from "./Notice.tsx";
 
 const MODES: [Mode, string][] = [["free", "Runs at once"], ["ask", "Asks first"], ["off", "Off"]];
 const MANY_TOKENS = 4000;
@@ -34,9 +35,9 @@ export function Connectors({ list, onList }: { list: ConnectorList | null; onLis
   return (
         <section className="connectors">
           {!connectors.length && <p className="muted small">Let the AI use your apps. Any app with an MCP server works.</p>}
-          {problem && <p className="problem" role="alert">{problem} <button type="button" className="link" onClick={load}>Try again</button></p>}
+          {problem && <Notice actions={<button type="button" className="btn" onClick={load}>Try again</button>}>{problem}</Notice>}
           {!list && !problem && <p className="muted small" aria-busy="true">Loading…</p>}
-          {list && !list.allowed && <div className="notice notice-warn" role="status"><Icon name="alert" /><span>Connectors only work on the computer running the server.</span></div>}
+          {list && !list.allowed && <Notice tone="warn" compact>Connectors only work on the computer running the server.</Notice>}
           {connectors.length > 0 && (
             <ul className="keys-list">
               {connectors.map((c) => <Row key={c.id} c={c} onList={onList} open={shown === c.id} onOpen={(on) => setShown(on ? c.id : null)} />)}
@@ -203,7 +204,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
                 <button type="submit" className="btn btn-sm" disabled={!!busy || !name.trim()}>Save</button>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => { setAsking(null); setProblem(""); }}>Cancel</button>
               </div>
-              {problem && <p className="problem small" role="alert">{problem}</p>}
+              {problem && <Notice compact>{problem}</Notice>}
             </form>
           )}
           {asking === "key" && (
@@ -214,7 +215,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
                 <button type="submit" className="btn btn-sm" disabled={!!busy || !key.trim()}>{busy === "key" ? "Checking…" : "Save key"}</button>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => { setAsking(null); setKey(""); setProblem(""); }}>Cancel</button>
               </div>
-              {problem && <p className="problem small" role="alert">{problem}</p>}
+              {problem && <Notice compact>{problem}</Notice>}
             </form>
           )}
           {asking === "remove" && (
@@ -222,7 +223,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
               <p className="connector-acts"><span>Remove {c.name}, with its key and sign-in?</span>
                 <button type="button" className="btn btn-sm" autoFocus onClick={() => { setAsking(null); setProblem(""); moreRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); }}>Keep it</button>
                 <button type="button" className="btn btn-danger btn-sm" disabled={!!busy} onClick={() => void run("remove", () => removeConnector(c.id))}>Remove</button></p>
-              {problem && <p className="problem small">{problem}</p>}
+              {problem && <Notice compact>{problem}</Notice>}
             </div>
           )}
         </div>

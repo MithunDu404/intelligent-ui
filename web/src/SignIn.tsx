@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AuthError, authRequest, checkUser, onUser, signedIn, storedUser, UNREACHABLE, type User } from "./session.ts";
+import { Notice } from "./Notice.tsx";
 import { setSpace } from "./space.ts";
 
 const WORDS: Record<string, string> = {
@@ -142,7 +143,7 @@ function SignInPage({ problem }: { problem: string }) {
           <button type="button" className="btn btn-sm" aria-pressed={mode === "signup"} onClick={() => switchTo("signup")}>New account</button>
         </div>
       )}
-      {error && <p className="problem" role="alert">{error}</p>}
+      {error && <Notice compact>{error}</Notice>}
       {told && <p className="ok-text" role="status">{told}</p>}
       <form className="connector-form" onSubmit={onSubmit}>
         <label htmlFor={`${id}-email`}>Email</label>

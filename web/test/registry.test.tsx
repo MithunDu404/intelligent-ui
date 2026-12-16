@@ -20,7 +20,7 @@ test("registry renders a valid table spec once its code is here", async () => {
 test("invalid spec: skeleton while streaming, message when done", async () => {
   const bad = { component: "table", title: "Plans" };
   assert.match(await html(<Visual streaming spec={bad} />), /aria-busy="true"/);
-  assert.match(await html(<Visual streaming={false} spec={bad} />), /could not be shown/);
+  assert.match(await html(<Visual streaming={false} spec={bad} />), /can&#x27;t be shown/);
 });
 
 test("model text in a spec is escaped, not run as HTML", async () => {

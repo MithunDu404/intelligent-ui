@@ -27,5 +27,6 @@ export function parseBlock(block: string): SSEEvent | null {
     else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
   }
   if (!data.length) return null;
-  try { return { event, data: JSON.parse(data.join("\n")) }; } catch { return null; }
+  try { return { event, data: JSON.parse(data.join("\n")) }; }
+  catch { throw new Error("the server sent something that can't be read"); }
 }

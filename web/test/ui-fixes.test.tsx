@@ -75,9 +75,9 @@ test("Composer keeps Dictate reachable without wide-only when text is filled", a
   assert.equal(dictate.classList.contains("wide-only"), false);
 });
 
-test("styles.css includes requested layout, notice-warn, focus, and touch rules", () => {
+test("styles.css includes requested layout, notice, focus, and touch rules", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.notice-warn\s*\{\s*color:\s*var\(--error\)/);
+  assert.match(css, /\.notice-error\s*\{\s*--tone:\s*var\(--error\)/);
   assert.match(css, /\.toast\s*\{[^}]*flex-wrap:\s*wrap/);
   assert.match(css, /\.toast\s+\.link\s*\{\s*flex:\s*none/);
   assert.match(css, /\.menu\s*\{[^}]*max-height:/);

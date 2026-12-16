@@ -7,6 +7,7 @@ import { copyWords } from "./copy.ts";
 import { changesBetween, sharedScale, totalsOf, type Change } from "./edit-spec.ts";
 import { adviceFor, langOf, pieces, type Did, type Entry, type Item } from "./entries.ts";
 import { Figure } from "./Figure.tsx";
+import { Notice, reasonOf } from "./Notice.tsx";
 import { COMPONENT_META, Icon, IconButton } from "./icons.tsx";
 import type { AnySpec } from "./spec-text.ts";
 import { Ripple } from "./Ripple.tsx";
@@ -187,7 +188,7 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         pickBar={pickedIn === item.id ? pickBar : undefined} onBig={(on) => act.big(item.id, on)}
         onPick={act.toggler(item.id)} onEditing={(on) => act.editing(item.id, on)} onChange={(c) => act.change(item.id, c)}
         onStep={(at) => act.step(item.id, at)} onEdited={(spec) => act.edited(item, spec)}
-        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout} onSettings={() => act.settings()}
+        onRemove={() => act.remove(item.id)} onRedraw={() => act.redraw(item)} onAsk={act.askAbout} onSettings={act.settings}
         onCompare={canCompare ? () => act.compare(item.id) : undefined} onCompareBefore={item.at ? () => act.compare(item.id, true) : undefined} />
     </div>
   );
@@ -222,8 +223,8 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         {entry.pending && (entry.status !== "Thinking" || !parts.length) && <Waiting key={entry.order} status={inChannel?.what ?? entry.status} />}
         {asks?.map((a) => <AskFirst key={`${a.channel}-${a.step}`} ask={a} act={act} />)}
         {entry.work?.map((w) => w.said && (w.failed
-          ? <p key={`said-${w.id}`} role="alert" className="problem" data-stay={`said-${entry.order}-${w.id}`}>{w.said}
-              {/\bkey\b/i.test(w.said) && <> <button type="button" className="link" onClick={() => act.settings("keys")}>Open Settings</button></>}</p>
+          ? <Notice key={`said-${w.id}`} compact stay={`said-${entry.order}-${w.id}`}
+              actions={/\bkey\b/i.test(w.said) && <button type="button" className="btn" onClick={() => act.settings("keys")}>Open Settings</button>}>{w.said}</Notice>
           : <Words key={`said-${w.id}`} text={w.said} arriving={false} stay={`said-${entry.order}-${w.id}`} inert={!!big} />))}
         {later && <Waiting status={later.what} />}
         {moved.map((it, i) => (
@@ -242,8 +243,16 @@ export const TurnView = memo(function TurnView({ entry, visuals, moved, movedTo,
         )}
         {entry.note && <p>{entry.note}</p>}
         {entry.stopped && <p className="quiet small">Stopped.</p>}
-        {entry.error && <div role="alert"><p className="problem">{entry.error}</p>{advice && <p>{advice}{/Settings/.test(advice) && <> <button type="button" className="link" onClick={() => act.settings(/cheaper model/.test(advice) ? "models" : "keys")}>Open Settings</button></>}</p>}</div>}
-        {failed && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
+        {entry.error && (
+          <Notice title={entry.direct ? "Couldn't make this visual" : "Couldn't answer"} stay={`error-${entry.order}`}
+            actions={<>
+              {advice && /Settings/.test(advice) && <button type="button" className="btn" onClick={() => act.settings(/cheaper model/.test(advice) ? "models" : "keys")}>Open Settings</button>}
+              {idle && <button type="button" className="btn btn-primary" onClick={() => act.retry(entry)}>Try again</button>}
+            </>}>
+            <p>{reasonOf(entry.error)}</p>{advice && <p>{advice}</p>}
+          </Notice>
+        )}
+        {failed && !entry.error && idle && <button type="button" className="btn" onClick={() => act.retry(entry)}>Try again</button>}
         {!entry.pending && !failed && !entry.choices && (entry.text || idle) && (
           <div data-stay={`acts-${entry.order}`} className="turn-acts" inert={!!big}>
             {entry.text && <CopyButton text={[entry.text, ...(entry.work ?? []).flatMap((w) => w.said ?? [])].filter(Boolean).join("\n\n").replace(/\*\*/g, "")} />}

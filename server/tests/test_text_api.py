@@ -193,3 +193,21 @@ async def test_a_visual_that_never_ends_is_stopped():
             yield "x" * 1000
     evs = parse([e async for e in visualize_events(VisualizeRequest(text="x", kind_hint="table"), endless, demo_classify, "x")])
     assert evs[-1][1]["type"] == "error" and "too long" in evs[-1][1]["message"]
+
+
+def test_a_failure_is_told_in_words_not_as_the_providers_raw_body():
+    import httpx
+    import openai
+    from app.text_api import said
+
+    def status(code, body):
+        return openai.APIStatusError(f"Error code: {code} - {body}", response=httpx.Response(code, request=httpx.Request("POST", "https://x")), body=body)
+    assert said(status(402, {"error": {"message": "Insufficient credits", "code": 402}})) == "the key has used up its credit or its spending limit"
+    assert said(status(401, {"error": {"message": "No auth"}})) == "OpenRouter didn't accept the key"
+    assert said(status(500, {"error": {"message": "Upstream broke."}})) == "the AI model's service said: Upstream broke"
+    assert said(status(503, None)) == "the AI model's service failed (503)"
+    assert said(json.JSONDecodeError("Expecting value", "x", 0)) == "the AI model wrote something that can't be read"
+    assert said(RuntimeError("it grew far too long")) == "it grew far too long"
+    assert said(KeyError("spec")) == "something went wrong on the server (KeyError)"
+    from app.decide import DecisionFailed
+    assert said(DecisionFailed("Gemini Decision didn't answer.")) == "Gemini Decision didn't answer."

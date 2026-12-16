@@ -131,9 +131,10 @@ export function filterModels(models: ModelInfo[], opts: { query?: string; needs?
 
 export async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
-    let detail = `${r.status}`;
-    try { const b = await r.json(); detail = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail); } catch { /* keep status */ }
-    throw new Error(detail);
+    const said = (await r.json().catch(() => null) as { detail?: unknown } | null)?.detail;   // a body that isn't JSON leaves the status to say it
+    const detail = typeof said === "string" ? said
+      : Array.isArray(said) ? said.map((d: { msg?: string }) => d?.msg).filter(Boolean).join("; ") : "";
+    throw new Error(detail || `the server answered ${r.status}${r.statusText ? ` ${r.statusText}` : ""}`);
   }
   return r.json() as Promise<T>;
 }

@@ -5,6 +5,11 @@ export interface Health { ok: boolean; mode: "openrouter" | "demo"; model: strin
 export async function fetchHealth(fetchImpl: typeof fetch = fetch): Promise<Health | null> {
   try {
     const r = await fetchImpl("/api/health", { signal: AbortSignal.timeout(5000) });
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
+    if (r.ok) return await r.json();
+    console.warn(`The server answered ${r.status} to the health check.`);
+    return null;
+  } catch (e) {
+    console.warn(`The server couldn't be reached: ${(e as Error).message}`);
+    return null;
+  }
 }
