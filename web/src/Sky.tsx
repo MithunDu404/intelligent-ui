@@ -1,4 +1,4 @@
-import { memo, useEffect, type CSSProperties } from "react";
+import { memo, useEffect, useRef, type CSSProperties } from "react";
 
 interface Mote { x: number; y: number; size: number; alpha: number; rise: number; delay: number; blink: number; blinkAt: number; drift: number }
 
@@ -25,27 +25,32 @@ const LIT = ".side, .settings[open], .sheet[open], .menu";
 
 /** The Stardust sky behind the whole app: haze, sunbeams in the light theme, two layers of dust, grain and a vignette. It moves a little with the pointer. */
 export const Sky = memo(function Sky() {
+  const sky = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!window.matchMedia("(pointer: fine)").matches) return;
-    const root = document.documentElement;   // the sky and the panels' light both follow it
+    const far = sky.current?.querySelector<HTMLElement>(".sky-far"), near = sky.current?.querySelector<HTMLElement>(".sky-near");
     let frame = 0;
     const move = (e: PointerEvent) => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        root.style.setProperty("--px", (0.5 - e.clientX / window.innerWidth).toFixed(3));
-        root.style.setProperty("--py", (0.5 - e.clientY / window.innerHeight).toFixed(3));
-        for (const el of document.querySelectorAll<HTMLElement>(LIT)) {
-          const r = el.getBoundingClientRect();
+        // Style is written to the few things that move, never to the page's root: that would restyle every element.
+        const px = 0.5 - e.clientX / window.innerWidth, py = 0.5 - e.clientY / window.innerHeight;
+        if (far) far.style.translate = `${(px * 12).toFixed(1)}px ${(py * 12).toFixed(1)}px`;
+        if (near) near.style.translate = `${(px * 30).toFixed(1)}px ${(py * 30).toFixed(1)}px`;
+        const panels = [...document.querySelectorAll<HTMLElement>(LIT)];
+        const at = panels.map((el) => [el.getBoundingClientRect(), el.scrollTop] as const);   // read all, then write
+        panels.forEach((el, i) => {
+          const [r, top] = at[i];
           el.style.setProperty("--lx", `${Math.round(e.clientX - r.left)}px`);
-          el.style.setProperty("--ly", `${Math.round(e.clientY - r.top + el.scrollTop)}px`);
-        }
+          el.style.setProperty("--ly", `${Math.round(e.clientY - r.top + top)}px`);
+        });
       });
     };
     window.addEventListener("pointermove", move, { passive: true });
-    return () => { window.removeEventListener("pointermove", move); cancelAnimationFrame(frame); root.style.removeProperty("--px"); root.style.removeProperty("--py"); };
+    return () => { window.removeEventListener("pointermove", move); cancelAnimationFrame(frame); };
   }, []);
   return (
-    <div className="sky" aria-hidden="true">
+    <div ref={sky} className="sky" aria-hidden="true">
       <div className="sky-far">
         <i className="haze haze-1" /><i className="haze haze-2" />
         <i className="beam beam-1" /><i className="beam beam-2" /><i className="beam beam-3" />

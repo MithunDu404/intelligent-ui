@@ -45,7 +45,10 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 8. **Hierarchy in Settings.** A run of rows is one inset card (`--well`, hairline, rounded ends) under a small label.
    Fields are set into the surface (`--sunk`); buttons are lit from above. A soft white lamp (`--lamp`) follows the
    pointer over panels (`--lx`, `--ly`, measured from each panel's own corner in `Sky.tsx`).
-9. **No blue-violet.** No blue-to-purple gradients, coloured halos or gradient text: they read as machine-made. Light
+9. **Dust in the light.** Above the start page's horizon, fine dust (`Dust.tsx`, one canvas) shows only where the
+   pointer's light falls, swirls in its wake and stirs with the voice. With no pointer the light drifts on its own; with
+   reduced motion it stands still. The planet hides it below the horizon.
+10. **No blue-violet.** No blue-to-purple gradients, coloured halos or gradient text: they read as machine-made. Light
    is silver (`--glow`), the haze is grey with a hint of cool and warm.
 
 7. **An icon for an action everyone knows, words for the rest.** Every icon button is an `IconButton` with a name, which is also

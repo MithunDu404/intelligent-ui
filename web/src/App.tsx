@@ -9,6 +9,7 @@ import { channelTools, Desk, now as timeNow, aboutChannels, type Ask, type Hande
 import { Chats, chatsOf, dayOf } from "./Chats.tsx";
 import { Sky } from "./Sky.tsx";
 import { Wordmark } from "./Logo.tsx";
+import { Dust } from "./Dust.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
@@ -997,6 +998,7 @@ export function App() {
         {!narrow && <aside className={side ? "side" : "side side-off"} inert={!side || !!big}>{chats}</aside>}
         {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{chats}</dialog>}
         <div className="page">
+          {!shown.length && <Dust />}
           {(narrow || !side) && (
             <header data-stay="bar" className="bar" inert={!!big}>
               <IconButton icon="menu" size={20} label="Show your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))} />

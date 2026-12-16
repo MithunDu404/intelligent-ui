@@ -19,6 +19,7 @@
   --side-active-shadow: 0 1px 2px rgb(20 24 40 / 0.06);
   --glass: rgb(255 255 255 / 0.66);
   --glow: 105 118 150;
+  --speck: 48 54 68; --speck-glow: 0; --speck-bokeh: 0.1;
   --well: rgb(255 255 255 / 0.5); --well-hover: rgb(255 255 255 / 0.85); --sunk: rgb(20 24 40 / 0.035); --lamp: rgb(255 255 255 / 0.5);
   --hairline: rgb(20 24 40 / 0.09); --lit: rgb(255 255 255 / 0.95); --sheen: rgb(255 255 255 / 0.55); --chip: #ffffff;
   --rest: 0 1px 1px rgb(20 24 40 / 0.05), 0 4px 12px -6px rgb(20 24 40 / 0.16);
@@ -75,6 +76,7 @@
   --side-active-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
   --glass: rgb(10 12 18 / 0.62);
   --glow: 196 206 228;
+  --speck: 255 255 255; --speck-glow: 0.05; --speck-bokeh: 0.35;
   --well: rgb(255 255 255 / 0.022); --well-hover: rgb(255 255 255 / 0.045); --sunk: rgb(0 0 0 / 0.28); --lamp: rgb(255 255 255 / 0.045);
   --hairline: rgb(255 255 255 / 0.075); --lit: rgb(255 255 255 / 0.1); --sheen: rgb(255 255 255 / 0.035); --chip: rgb(255 255 255 / 0.06);
   --rest: 0 1px 1px rgb(0 0 0 / 0.4), 0 8px 22px -10px rgb(0 0 0 / 0.7);
@@ -747,7 +749,8 @@ button.photo { cursor: zoom-in; }
 /* The start page stands on the rim of a planet, lit from behind. */
 .composer-start { position: relative; }
 .app-start .examples { position: relative; z-index: 1; padding-top: 26px; }
-.app-start .page { overflow: clip; }   /* the planet is far bigger than the page */
+.app-start .page { position: relative; overflow: clip; }
+.dust { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }   /* under the planet, which hides it below the horizon */   /* the planet is far bigger than the page */
 .horizon { position: absolute; left: 50%; top: calc(100% + 14px); z-index: -1; width: 1600px; height: 1600px; margin-left: -800px; border-radius: 50%; background: var(--noise), radial-gradient(38% 6% at 50% 0, rgb(var(--glow) / 0.14), transparent), var(--planet); pointer-events: none;
   box-shadow: inset 0 16px 40px -22px rgb(var(--glow) / 0.45), 0 -1.5px 0 var(--rim), 0 -24px 70px rgb(var(--glow) / calc(0.3 + var(--lv, 0) * 0.5)), 0 -110px 220px rgb(var(--glow) / calc(0.18 + var(--lv, 0) * 0.3)); }
 .horizon::before { content: ""; position: absolute; left: 50%; top: -3px; width: 520px; height: 6px; margin-left: -260px; border-radius: 50%; background: radial-gradient(closest-side, #ffffff, rgb(var(--glow) / 0.5) 45%, transparent); filter: blur(1.5px); animation: flare 6s ease-in-out infinite; }
@@ -1168,12 +1171,12 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 
 /* Stardust: the sky behind everything (Sky.tsx). See docs/look.md. */
 .app { position: relative; z-index: 1; }
-:root { --px: 0; --py: 0; }
+/* The panels' light moves often: not inherited, so its contents aren't restyled each time; ::before takes it on purpose. */
+@property --lx { syntax: "<length>"; inherits: false; initial-value: -999px; }
+@property --ly { syntax: "<length>"; inherits: false; initial-value: -999px; }
 .sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .sky i { position: absolute; display: block; }
 .sky-far, .sky-near { position: absolute; inset: -6%; transition: translate 600ms var(--ease); }
-.sky-far { translate: calc(var(--px) * 12px) calc(var(--py) * 12px); }
-.sky-near { translate: calc(var(--px) * 30px) calc(var(--py) * 30px); }
 .haze { border-radius: 50%; opacity: var(--haze-a); filter: blur(110px); animation: haze 34s ease-in-out infinite; }
 .haze-1 { left: 6%; top: 2%; width: 52%; height: 46%; background: var(--haze-1); }
 .haze-2 { left: 48%; top: 12%; width: 44%; height: 40%; background: var(--haze-2); animation-duration: 40s; animation-delay: -12s; }
@@ -1195,7 +1198,7 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 @keyframes grain { 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-2%, -1%); } 100% { transform: translate(3%, 2%); } }
 @media (max-width: 640px) { .sky .mote:nth-of-type(2n) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sky *, .box::before, .horizon::before { animation: none !important; } }
-@media print { .sky, .horizon { display: none; } }
+@media print { .sky, .horizon, .dust { display: none; } }
 /* Glass: the sky shows through, blurred. */
 .bar { background: color-mix(in oklab, var(--page) 55%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 :is(.settings, .sheet) { background: color-mix(in oklab, var(--page) 84%, transparent); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px); }
@@ -1224,8 +1227,8 @@ dialog::backdrop { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px
 .examples li button:hover:not(:disabled) { background: var(--chip); box-shadow: inset 0 1px 0 var(--lit), 0 0 0 1px var(--hairline); }
 @media print { .side, .drawer, :is(.settings, .sheet), .menu { background-image: none; } .figure, .bubble, .menu, :is(.settings, .sheet) { box-shadow: none; } }
 /* A lamp: the panels catch a soft white light where the pointer is, as if it were held over them. */
-:is(.side, .settings, .sheet, .menu)::before { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(520px circle at var(--lx, -999px) var(--ly, -999px), var(--lamp), transparent 65%); }
+:is(.side, .settings, .sheet, .menu)::before { --lx: inherit; --ly: inherit; content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(520px circle at var(--lx) var(--ly), var(--lamp), transparent 65%); }
 .settings > *, .sheet > *, .menu > *, .side > * { position: relative; z-index: 1; }
 
 /* Settings: each run of rows is one inset card under a quiet label. */
