@@ -40,7 +40,7 @@ export function chartOf<S extends Chart>(drawing: Drawing<S>) {
     }, [theme, streaming, picked, marked, doubtful, scale], (chart, x, y, shift, hit) => {
       const i = hit ? undefined : drawing.near?.(spec, chart, x, y);
       if (i !== undefined && parts[i]) toggle?.(parts[i].name, shift);
-    }, (shape, shift) => { if (shape.part !== undefined) toggle?.(shape.part, shift); });
+    }, (shape, shift) => { if (shape.part !== undefined) toggle?.(shape.part, shift); }, drawing.wheel);
     const chart = <div ref={el} className={toggle ? "chart can-pick" : "chart"} style={{ ...tallAs(width ? drawing.height?.(spec, width) : undefined), minWidth: drawing.least && !problemOf(spec) ? drawing.least(spec) : undefined }} />;
     return <>
       {drawing.least ? <Sideways className="" label={spec.title}>{chart}</Sideways> : chart}

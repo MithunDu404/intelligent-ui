@@ -38,6 +38,7 @@ const candles: Drawing<Spec> = {
       }],
     };
   },
+  wheel: true,
   near: (_spec, chart, x, y) => (chart.containPixel({ gridIndex: 0 }, [x, y]) ? chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0] : undefined),
 };
 export default candles;

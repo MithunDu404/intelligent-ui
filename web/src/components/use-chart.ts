@@ -21,9 +21,20 @@ const formOf = (spec: Chart) => (spec.component === "line_chart" ? spec.look ?? 
 /** Its height, as a variable, so that full screen can still make it taller. */
 export const tallAs = (px?: number) => (px ? { "--tall": `${px}px` } as CSSProperties : undefined);
 
+/** ECharts listens to the wheel on every chart without saying it won't stop scrolling, so the browser waits for the page before it scrolls
+ * over one, and scrolling stutters while an answer is being written. A chart that doesn't zoom with the wheel is made to say so. */
+function wheelCantStopScrolling<T>(make: () => T): T {
+  const add = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+    const wheel = type === "wheel" || type === "mousewheel";
+    return add.call(this, type, listener, wheel ? { ...(typeof options === "object" ? options : { capture: !!options }), passive: true } : options);
+  };
+  try { return make(); } finally { EventTarget.prototype.addEventListener = add; }
+}
+
 /** One ECharts instance in a box, redrawn when its option or its width changes. `onPress` gets clicks and taps anywhere on it, in pixels, and `onShape` those on something drawn. */
 export function useChart(spec: Chart, option: (width: number, height: number) => EChartsCoreOption, deps: unknown[], onPress?: (chart: ECharts, x: number, y: number, shift: boolean, hit: boolean) => void,
-  onShape?: (shape: Shape, shift: boolean, hit: Hit) => void) {
+  onShape?: (shape: Shape, shift: boolean, hit: Hit) => void, wheel = false) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<ECharts | null>(null);
   const [width, setWidth] = useState(0);
@@ -39,7 +50,8 @@ export function useChart(spec: Chart, option: (width: number, height: number) =>
   useLayoutEffect(() => {
     if (!near) return;
     const box = el.current!;
-    chart.current = init(box, undefined, { renderer: "svg" });
+    const make = () => init(box, undefined, { renderer: "svg" });
+    chart.current = wheel ? make() : wheelCantStopScrolling(make);
     chart.current.getZr().on("click", (e) => { if (last.current) press.current?.(chart.current!, e.offsetX, e.offsetY, !!(e.event as unknown as MouseEvent).shiftKey, !!e.target); });
     chart.current.on("click", (e) => shape.current?.((e.data ?? {}) as Shape, !!(e.event?.event as unknown as MouseEvent | undefined)?.shiftKey, { seriesName: e.seriesName ?? "", dataIndex: e.dataIndex }));
     setWidth(box.clientWidth); setHeight(box.clientHeight);

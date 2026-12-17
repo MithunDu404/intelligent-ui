@@ -119,6 +119,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
           <IconButton icon="close" size={16} label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }} /></p>
       )}
       <div className={`box${tall || on ? " box-tall" : ""}`} data-stay="box" data-from="bottom" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
+        <i className="comet" aria-hidden="true" />
         <VoiceLine agent={agent} />
         <label htmlFor="prompt" className="sr-only">Your question</label>
         <textarea id="prompt" ref={input} value={text} rows={1} enterKeyHint="send" lang={langOf(text)}

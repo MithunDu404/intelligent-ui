@@ -11,6 +11,8 @@ export interface Drawing<S> {
   least?: (spec: S) => number;
   /** Which part a press beside the shapes is for, by its place in the list. Small shapes are hard to hit with a finger. */
   near?: (spec: S, chart: ECharts, x: number, y: number) => number | undefined;
+  /** It zooms with ctrl and the wheel, so scrolling over it must wait for the page to say whether it took the wheel. */
+  wheel?: boolean;
 }
 
 /** `about` is what its bubble says when it isn't one part: its name, then a line for each thing. */

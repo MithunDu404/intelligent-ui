@@ -6,6 +6,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 
 - Server (from `server/`, Python 3.12 or newer, venv in `.venv`): `python -m pytest -q`, `uvicorn app.main:app --reload --port 8000`
 - Web (from `web/`): `npm run dev`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:sandbox` (needs Playwright's Chromium)
+- Speed (from `web/`, after `npm run build`, with the server on the build in demo mode: launch config `perf`, port 8020): `node scripts/perf.mjs http://localhost:8020/ <label>`. `DIST=<folder>` serves another build through the same server, to compare two. Uses the computer's Chrome.
 - After changing `server/schemas/components.py`: `python -m schemas.export ../schemas` (from `server/`), then `npm run gen-types` (from `web/`). `npm run build` rewrites that file with LF endings: with no schema change, `git checkout` it
 
 ## Gotchas
@@ -45,6 +46,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - Colours and type: `docs/look.md`. Inside a visual `--page` is its sheet; `theme.ts` repeats the colours for the drawing libraries, so change both. In a chart `palette[0]` is the lit ink and `soft` the dust (look.md, "Visuals: lit and dust"); a drawing's highlight is `accent`. The Stardust sky is `Sky.tsx`, behind `.app`: anything that paints `var(--page)` over the whole width hides it, so use glass (`color-mix` with `transparent` and a `backdrop-filter`). The logo is the Spark: `Wordmark` in `Logo.tsx`, and the icons in `web/public`, drawn by `node scripts/make-icons.mjs` (from `web/`, with the computer's Chrome).
 - Problems are shown with `Notice` (`Notice.tsx`, look.md rule 11). A failed visual's reason comes from `said()` in `server/app/text_api.py`: a provider's error becomes words there.
 - Buttons are `IconButton` (`icons.tsx`), menus `Menu` (a bottom sheet on a phone, by CSS alone), copying `copyWords` (`copy.ts`: the clipboard API is missing on plain http). Rules in `docs/look.md`.
+- Ambient motion must cost the main thread nothing. Never give many elements their own CSS animation, and never animate an `@property` value or run a `requestAnimationFrame` loop on the page: one main-thread frame makes Chrome restyle every animated element, every frame (this once took ~70% of a core while idle). The sky's haze, beams and motes and the start page's dust are drawn in a worker (`sky-paint.ts`, `sky.worker.ts`), the sky at 30 frames a second; the comet turns as a layer (`.comet`). Check with `scripts/perf.mjs`.
 - Motion (`web/src/motion.ts`): anything marked `data-stay="key"` travels from its old place to its new one when the `when` string in `App.tsx` changes. New state that moves things on the page must be part of `when`.
 - Bars and lines share `ChartView`. Give every axis option explicitly (also `null`), because updates are merged into the last one.
 - A part of a visual is known by its name from `partsOf`, not its label: two rows called Delhi are "Delhi (1)" and "Delhi (2)".
