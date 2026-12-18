@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { act, type ReactElement } from "react";
-import { Box3, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from "three";
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, Scene } from "three";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost/", pretendToBeVisual: true });
 const w = dom.window as any;

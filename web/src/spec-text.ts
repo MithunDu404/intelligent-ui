@@ -54,21 +54,23 @@ export function readableLabels(labels: string[]): string[] {
   return parts.map(([b, end], i) => { const d = new Date(b); return Number.isNaN(d.getTime()) ? labels[i] : `${format.format(d)}${end}`; });
 }
 
+/** A pie, a funnel, a tree map or a single line as bars. */
+export function barsFrom(spec: AnySpec): BarChart | null {
+  const bars = spec.component === "pie_chart" ? spec.slices : spec.component === "funnel" ? spec.stages : spec.component === "treemap" ? leavesOf(spec)
+    : spec.component === "line_chart" && spec.series.length === 1 ? spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) : null;
+  return bars && "unit" in spec ? { component: "bar_chart", title: spec.title, unit: spec.unit, bars } : null;
+}
+export const lineFrom = (spec: BarChart): LineChart =>
+  ({ component: "line_chart", title: spec.title, unit: spec.unit, series: [{ name: spec.title, points: spec.bars.map((b) => ({ x: b.label, y: b.value })) }] });
+
 const MOST_SIDE_BY_SIDE = 24;   // bars
 /** The same numbers as another kind of chart, where that reads well: one line as bars, bars over time as a line, a pie as bars. */
 export function otherChart(spec: Chart): Chart | null {
-  if (spec.component === "pie_chart" || spec.component === "funnel") {
-    return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.component === "funnel" ? spec.stages : spec.slices };
-  }
-  if (spec.component === "treemap") {
-    const bars = leavesOf(spec);
-    return bars.length > MOST_SIDE_BY_SIDE ? null : { component: "bar_chart", title: spec.title, unit: spec.unit, bars };
-  }
-  if (spec.component !== "bar_chart" && spec.component !== "line_chart") return null;
+  if (spec.component === "treemap" && leavesOf(spec).length > MOST_SIDE_BY_SIDE) return null;
   if (spec.component === "bar_chart") {
-    if (spec.bars.length < 3 || !spec.bars.every((b) => DAY.test(b.label) || MONTH.test(b.label) || TIME.test(b.label.trim()))) return null;
-    return { component: "line_chart", title: spec.title, unit: spec.unit, series: [{ name: spec.title, points: spec.bars.map((b) => ({ x: b.label, y: b.value })) }] };
+    return spec.bars.length < 3 || !spec.bars.every((b) => DAY.test(b.label) || MONTH.test(b.label) || TIME.test(b.label.trim())) ? null : lineFrom(spec);
   }
+  if (spec.component !== "line_chart") return barsFrom(spec);
   const look = spec.look ?? "lines";
   const count = spec.series.reduce((n, s) => n + s.points.length, 0);
   if (look === "stacked_bars") return { ...spec, look: "bars" };
@@ -76,7 +78,7 @@ export function otherChart(spec: Chart): Chart | null {
   if (look !== "lines") return { ...spec, look: "lines" };
   if (count > MOST_SIDE_BY_SIDE) return null;
   if (spec.series.length > 1) return spec.series.length < 5 ? { ...spec, look: "bars" } : null;
-  return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) };
+  return barsFrom(spec);
 }
 
 export function chartAsTable(spec: Chart, format: (n: number) => string = formatNumber): Table {
@@ -99,7 +101,7 @@ export function chartAsTable(spec: Chart, format: (n: number) => string = format
   };
 }
 
-export const SCALES: [RegExp, number][] = [
+const SCALES: [RegExp, number][] = [
   [/^(k|thousands?|हज़ार|हजार)$/i, 1e3], [/^(l|lakhs?|lacs?|लाख)$/i, 1e5], [/^(m|mn|millions?)$/i, 1e6],
   [/^(cr|crores?|करोड़|करोड)$/i, 1e7], [/^(b|bn|billions?)$/i, 1e9], [/^(t|tn|trillions?)$/i, 1e12],
 ];

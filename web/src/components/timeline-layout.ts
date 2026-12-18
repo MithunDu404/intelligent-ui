@@ -2,7 +2,7 @@ import { uniqueNames } from "../spec-text.ts";
 import type { Timeline } from "../visual-spec.gen.ts";
 import { NOW, readWhen, ticksFor, when, whenText, yearText, type Tick, type When } from "../when.ts";
 
-export interface Placed {
+interface Placed {
   name: string; label: string[]; date: string; note: string | null; lane: string | null;
   x: number; y: number; width: number; span?: number;      // a bar when it lasted, and a dot when width is 0
   textX: number; end: boolean; inside: boolean;   // `end`: the text ends at textX, because there was no room after it

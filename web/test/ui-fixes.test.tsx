@@ -50,7 +50,7 @@ test("SettingsDialog Quick choices wraps switches in label.toggle", async () => 
         wikimedia: { source: null, ends: null },
         youtube: { source: null, ends: null },
       },
-      roles: {} as never, default_model: "", recommended: [], charts: "voice", problems: [],
+      roles: {} as never, recommended: [], charts: "voice", problems: [],
     }} onState={() => {}} onKeys={() => {}} />,
   );
   assert.match(html, /<label class="toggle"><input type="checkbox" role="switch"/);

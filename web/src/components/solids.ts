@@ -177,7 +177,7 @@ function shapeOf(s: Solid, c: ChartColors, fine: number): { objects: Object3D[];
   }
 }
 
-export const cornersOf = ({ min, max }: Box3) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z));
+const cornersOf = ({ min, max }: Box3) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z));
 
 export function build(spec: Scene3D, c: ChartColors): World {
   const names = solidNames(spec);

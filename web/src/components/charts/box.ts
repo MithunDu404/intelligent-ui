@@ -3,7 +3,7 @@ import { BoxplotChart } from "echarts/charts";
 import { GridComponent } from "echarts/components";
 import type { BoxPlot as Spec } from "../../visual-spec.gen.ts";
 import { fitsValues, themed } from "../chart-theme.ts";
-import { outline, strong, type Drawing } from "./drawing.ts";
+import { along, outline, strong, type Drawing } from "./drawing.ts";
 
 use([BoxplotChart, GridComponent]);
 
@@ -25,7 +25,7 @@ const box: Drawing<Spec> = {
       }],
     };
   },
-  near: (_spec, chart, x, y) => (chart.containPixel({ gridIndex: 0 }, [x, y]) ? chart.convertFromPixel({ gridIndex: 0 }, [x, y])[1] : undefined),
+  near: along(1),
   height: (spec) => Math.max(180, spec.groups.length * 56 + 30),
 };
 export default box;

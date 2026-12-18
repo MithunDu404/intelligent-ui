@@ -89,6 +89,7 @@ async def _commons(http: httpx.AsyncClient, kind: str, query: str) -> list[dict]
         if page.get("missing") or not FREE.match(meta.get("LicenseShortName") or "") or NOT_HERE.search(about):
             continue
         src, poster = info.get("url"), None
+        playable = TYPES.match((info.get("mime") or "").split(";")[0].strip().lower())
         ready = [d for d in info.get("derivatives") or [] if TYPES.match(d.get("type", "").split(";")[0])]
         if kind == "image":
             if info.get("mime") not in ("image/jpeg", "image/png", "image/webp") or min(info.get("width") or 0, info.get("height") or 0) < 300:
@@ -98,12 +99,12 @@ async def _commons(http: httpx.AsyncClient, kind: str, query: str) -> list[dict]
             fits = sorted((d for d in ready if d["type"].startswith("video/webm") and 240 <= (d.get("height") or 0) <= 480), key=lambda d: d["height"])
             hi = sorted((d for d in ready if d["type"].startswith("video/webm") and 480 < (d.get("height") or 0) <= 1080), key=lambda d: d["height"])
             picked = fits[-1]["src"] if fits else hi[0]["src"] if hi else None
-            if not picked and not TYPES.match((info.get("mime") or "").split(";")[0].strip().lower()):
+            if not picked and not playable:
                 continue
             src, poster = picked or src, info.get("thumburl")
         else:
             picked = next((d["src"] for d in ready if d["type"].startswith("audio/mpeg")), None)
-            if not picked and not TYPES.match((info.get("mime") or "").split(";")[0].strip().lower()):
+            if not picked and not playable:
                 continue
             src = picked or src
         title = re.sub(r"^File:|\.\w{2,5}$", "", page["title"]).replace("_", " ")

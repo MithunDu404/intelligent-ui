@@ -45,7 +45,7 @@ export class Sketches {
     if (id) { if (spec) this.page.show(id, { spec }); return; }
     const made = newId();
     this.drawn.set(call, made);
-    this.page.add({ id: made, order: this.page.order(), after: this.page.written(), req: { text: String(args.intent ?? ""), kind: kind as KindHint, origin: args.origin as Origin }, component: kind, spec, streaming: true, stale: false });
+    this.page.add({ id: made, order: this.page.order(), after: this.page.written(), req: { text: String(args.intent ?? ""), kind: kind as KindHint, origin: args.origin as Origin }, component: kind, spec, streaming: true });
   }
 
   /** The call is whole. Returns the visual that stands for it, if one does. */

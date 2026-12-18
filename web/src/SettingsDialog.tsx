@@ -17,7 +17,7 @@ import { useNarrow } from "./use-settled.ts";
 import {
   CHARTS_TEXT, DECIDE_TEXT, FOLLOWS, HEARING_TEXT, LIVE_LANGUAGES, LIVE_VOICES, ROLE_TEXT, TALKING_TEXT, THINKING_TEXT, defaultThinking, filterModels, formatPrice,
   getModels, getSettings, isModelId, resetSettings, saveSettings,
-  type ChartsBy, type Decide, type Hearing, type Talking, type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
+  type Decide, type ModelInfo, type ModelList, type Pick, type Role, type RoleState, type SettingsState, type SortKey, type Thinking,
 } from "./settings-client.ts";
 
 export type Page = "general" | "models" | "voice" | "choices" | "keys" | "connectors" | "memory" | "shortcuts";
@@ -25,7 +25,6 @@ const PAGES: [Page, string, IconName][] = [["general", "General", "settings"], [
   ["choices", "Quick choices", "check"], ["keys", "Keys", "key"],
   ["connectors", "Connectors", "plug"], ["memory", "Memory", "memory"], ["shortcuts", "Shortcuts", "keyboard"]];
 const ROLES: Role[] = ["voice", "visuals", "exact", "interactive", "drawing", "complex"];
-const CHARTS: ChartsBy[] = ["voice", "visuals"];
 const sameAs = (role: Role) => `Same as ${ROLE_TEXT[FOLLOWS[role]!].title.replace(/^./, (c) => c.toLowerCase())}`;
 const SHOW_MAX = 150;
 const THEMES: [ThemePref, string][] = [["system", "Auto"], ["light", "Light"], ["dark", "Dark"]];
@@ -131,6 +130,31 @@ export function SettingsDialog({ open, page, onPage, onClose, onSaved, themePref
 
 const hasKeys = (s: SettingsState) => `${s.mode} ${s.hearing} ${s.talking} ${s.decide.memory} ${s.decide.drawings} ${Object.values(s.keys).map((k) => !!k.source)}`;
 
+type Options<T extends string> = readonly (readonly [T, string])[];
+const labelled = <T extends string>(texts: Record<T, { label: string }>) => (Object.keys(texts) as T[]).map((t) => [t, texts[t].label] as const);
+interface RowProps<T extends string> { title: string; does?: string; options: Options<T>; value: T; off?: boolean; onPick: (value: T) => void }
+
+/** A few choices side by side. */
+function PickOne<T extends string>({ name, title, does, options, value, off, onPick }: RowProps<T> & { name: string }) {
+  return (
+    <div className="set-row">
+      <span id={`${name}-h`}>{title}{does && <span className="muted small">{does}</span>}</span>
+      <div className="switch" role="radiogroup" aria-labelledby={`${name}-h`}>
+        {options.map(([v, label]) => <label key={v}><input type="radio" name={name} checked={value === v} disabled={off} onChange={() => onPick(v)} />{label}</label>)}
+      </div>
+    </div>
+  );
+}
+
+function SelectRow<T extends string>({ title, does, options, value, off, onPick }: RowProps<T>) {
+  return (
+    <label className="set-row select"><span>{title}{does && <span className="muted small">{does}</span>}</span>
+      <select value={value} disabled={off} onChange={(e) => onPick(e.target.value as T)}>
+        {options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select></label>
+  );
+}
+
 /** Saves one change and shows why it wasn't saved. */
 function useKeep(onState: (s: SettingsState) => void) {
   const [busy, setBusy] = useState(false);
@@ -154,38 +178,21 @@ function Voice({ state, onState, onKeys }: { state: SettingsState; onState: (s: 
   const { busy, problem, keep } = useKeep(onState);
   const off = !state.editable || busy;
   const google = state.hearing === "gemini" || state.talking === "live";
+  const live = (change: Partial<SettingsState["live"]>) => void keep(() => saveSettings({ live: { ...state.live, ...change } }));
   return (
     <>
       {problem && <Notice compact>{problem}</Notice>}
       {!state.editable && <p className="small muted">Only the computer running the server can change these.</p>}
       {google && <NeedsGoogle state={state} onKeys={onKeys} />}
-      <div className="set-row">
-        <span id="talking-h">Talking<span className="muted small">{TALKING_TEXT[state.talking].does}</span></span>
-        <div className="switch" role="radiogroup" aria-labelledby="talking-h">
-          {(Object.keys(TALKING_TEXT) as Talking[]).map((t) => <label key={t}><input type="radio" name="talking" checked={state.talking === t} disabled={off} onChange={() => void keep(() => saveSettings({ talking: t }))} />{TALKING_TEXT[t].label}</label>)}
-        </div>
-      </div>
+      <PickOne name="talking" title="Talking" does={TALKING_TEXT[state.talking].does} options={labelled(TALKING_TEXT)} value={state.talking} off={off} onPick={(talking) => void keep(() => saveSettings({ talking }))} />
       {state.talking === "live" && <>
-        <label className="set-row select"><span>Voice</span>
-          <select value={state.live.voice} disabled={off} onChange={(e) => void keep(() => saveSettings({ live: { ...state.live, voice: e.target.value } }))}>
-            {[...new Set([state.live.voice, ...LIVE_VOICES])].map((v) => <option key={v}>{v}</option>)}
-          </select></label>
-        <label className="set-row select"><span>Language<span className="muted small">Any lets it follow you between Hindi and English</span></span>
-          <select value={state.live.language} disabled={off} onChange={(e) => void keep(() => saveSettings({ live: { ...state.live, language: e.target.value as typeof state.live.language } }))}>
-            {LIVE_LANGUAGES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select></label>
-        <label className="set-row select"><span>Thinking<span className="muted small">Minimal answers soonest</span></span>
-          <select value={state.live.thinking} disabled={off} onChange={(e) => void keep(() => saveSettings({ live: { ...state.live, thinking: e.target.value as typeof state.live.thinking } }))}>
-            <option value="minimal">Minimal</option><option value="low">Low</option>
-          </select></label>
+        <SelectRow title="Voice" options={[...new Set([state.live.voice, ...LIVE_VOICES])].map((v) => [v, v])} value={state.live.voice} off={off} onPick={(voice) => live({ voice })} />
+        <SelectRow title="Language" does="Any lets it follow you between Hindi and English" options={LIVE_LANGUAGES} value={state.live.language} off={off} onPick={(language) => live({ language })} />
+        <SelectRow title="Thinking" does="Minimal answers soonest" options={[["minimal", "Minimal"], ["low", "Low"]]} value={state.live.thinking} off={off} onPick={(thinking) => live({ thinking })} />
         <p className="small muted">Typed questions still go to the Chat model, outside a call.</p>
       </>}
-      <div className="set-row">
-        <span id="hearing-h">{state.talking === "live" ? "Writing down what you say" : "Hearing"}<span className="muted small">{HEARING_TEXT[state.hearing].does}</span></span>
-        <div className="switch" role="radiogroup" aria-labelledby="hearing-h">
-          {(Object.keys(HEARING_TEXT) as Hearing[]).map((h) => <label key={h}><input type="radio" name="hearing" checked={state.hearing === h} disabled={off} onChange={() => void keep(() => saveSettings({ hearing: h }))} />{HEARING_TEXT[h].label}</label>)}
-        </div>
-      </div>
+      <PickOne name="hearing" title={state.talking === "live" ? "Writing down what you say" : "Hearing"} does={HEARING_TEXT[state.hearing].does} options={labelled(HEARING_TEXT)} value={state.hearing} off={off}
+        onPick={(hearing) => void keep(() => saveSettings({ hearing }))} />
     </>
   );
 }
@@ -231,12 +238,7 @@ function General({ themePref, onThemePref, chats, onClearChats }: { themePref: T
   }
   return (
     <>
-      <div className="set-row">
-        <span id="theme-h">Theme</span>
-        <div className="switch" role="radiogroup" aria-labelledby="theme-h">
-          {THEMES.map(([value, label]) => <label key={value}><input type="radio" name="theme" checked={themePref === value} onChange={() => onThemePref(value)} />{label}</label>)}
-        </div>
-      </div>
+      <PickOne name="theme" title="Theme" options={THEMES} value={themePref} onPick={onThemePref} />
       <h3>Chats</h3>
       <p className="muted small">Kept in this browser only.</p>
       <button type="button" className="set-row" onClick={save}><span>Save a copy</span><Icon name="download" /></button>
@@ -301,12 +303,7 @@ function Models({ state, onState, role, onRole }: { state: SettingsState; onStat
           </button>
           </Fragment>
         ))}
-        <div className="set-row">
-          <span id="charts-h">Charts and tables<span className="muted small">{CHARTS_TEXT[state.charts].does}</span></span>
-          <div className="switch" role="radiogroup" aria-labelledby="charts-h">
-            {CHARTS.map((r) => <label key={r}><input type="radio" name="charts" checked={state.charts === r} disabled={off} onChange={() => void keep(() => saveSettings({ charts: r }))} />{CHARTS_TEXT[r].label}</label>)}
-          </div>
-        </div>
+        <PickOne name="charts" title="Charts and tables" does={CHARTS_TEXT[state.charts].does} options={labelled(CHARTS_TEXT)} value={state.charts} off={off} onPick={(charts) => void keep(() => saveSettings({ charts }))} />
         {state.editable && chosen && <button type="button" className="link small set-reset" disabled={busy} onClick={() => void keep(resetSettings)}>Use the defaults</button>}
       </>}
     </>
@@ -338,11 +335,10 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
   return (
     <>
       {warning && <Notice tone="warn" compact>{warning}</Notice>}
-      <label className="set-row select"><span>Thinking<span className="muted small">{now && !now.levels.includes("off") && now.levels.length ? "This model can't turn it off" : "Slower, sometimes better"}</span></span>
-        <select value={current.thinking} disabled={disabled} onChange={(e) => onChange({ model: current.model, thinking: e.target.value as Thinking })}>
-          {(Object.keys(THINKING_TEXT) as Thinking[]).filter((t) => t === "auto" || t === current.thinking || !now || now.levels.includes(t))
-            .map((t) => <option key={t} value={t}>{THINKING_TEXT[t]}{t === "auto" && now?.default_level ? ` (${now.default_level})` : ""}</option>)}
-        </select></label>
+      <SelectRow title="Thinking" does={now && !now.levels.includes("off") && now.levels.length ? "This model can't turn it off" : "Slower, sometimes better"} value={current.thinking} off={disabled}
+        options={(Object.keys(THINKING_TEXT) as Thinking[]).filter((t) => t === "auto" || t === current.thinking || !now || now.levels.includes(t))
+          .map((t) => [t, `${THINKING_TEXT[t]}${t === "auto" && now?.default_level ? ` (${now.default_level})` : ""}`])}
+        onPick={(thinking) => onChange({ model: current.model, thinking })} />
       <div className="model-tools">
         <label className="search"><Icon name="search" size={16} /><span className="sr-only">Search models, or type the id of any</span>
           <input type="search" placeholder="Search" value={query} spellCheck={false} autoCapitalize="off" onChange={(e) => setQuery(e.target.value)} /></label>

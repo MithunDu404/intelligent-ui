@@ -1,10 +1,3 @@
-# Server: schemas, streamer, text API and voice bot. Tested with Python 3.13.
-pipecat-ai[openrouter,deepgram,cartesia,sarvam,webrtc,silero,runner]==1.18.0
-openai==3.68.0
-pydantic==2.14.4
-jiter==0.19.0
-fastapi==0.168.0
+# At home the server runs on uvicorn. Tested with Python 3.13.
+-r ../requirements.txt
 uvicorn==0.56.0
-python-dotenv==1.2.4
-loguru==0.7.3
-mcp==2.3.0

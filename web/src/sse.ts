@@ -1,5 +1,5 @@
 /** Minimal Server-Sent Events reader for a fetch() body (EventSource can't POST). */
-export interface SSEEvent { event: string; data: unknown }
+interface SSEEvent { event: string; data: unknown }
 
 export async function* readSSE(body: ReadableStream<Uint8Array>): AsyncGenerator<SSEEvent> {
   const reader = body.getReader();

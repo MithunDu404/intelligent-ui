@@ -156,7 +156,7 @@ def test_models_list_is_trimmed_and_marked(monkeypatch):
     assert first["id"] == "anthropic/claude-haiku-5.5" and first["badge"] == "Best value"
     assert first["price_in"] == 0.1 and first["price_out"] == 0.5
     assert first["tools"] and first["structured"] and first["levels"] == ["off", "low", "medium", "high"]
-    assert second == {"id": "zeta/some-model", "name": "Zeta", "context": 32000, "price_in": 1.0,
+    assert second == {"id": "zeta/some-model", "name": "Zeta", "price_in": 1.0,
                       "price_out": 2.0, "tools": True, "structured": False, "levels": [], "default_level": None, "badge": None}
 
 

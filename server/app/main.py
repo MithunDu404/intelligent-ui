@@ -1,4 +1,4 @@
-"""The HTTP app: by-reference envelopes (app.api), the text path (app.text_api), the agent's routes (app.voice_api),
+"""The HTTP app: the text path (app.text_api), the agent's routes (app.voice_api), settings, lookups and connectors,
 and, after `npm run build` in web/, the built browser app itself."""
 import mimetypes
 import pathlib
@@ -8,13 +8,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import Request  # noqa: E402
+from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from loguru import logger  # noqa: E402
 
 from app import connectors, decide, hosted, media, model_settings, spec_writer, voice_api  # noqa: E402
-from app.api import app  # noqa: E402
 from app.auth_proxy import router as auth_router  # noqa: E402
 from app.chem import router as chem_router  # noqa: E402
 from app.connectors_api import router as connectors_router  # noqa: E402
@@ -27,12 +26,6 @@ from app.voice_api import router as voice_router, warm_up  # noqa: E402
 
 for problem in [] if hosted.hosted() else model_settings.problems():   # online, settings are each person's own
     logger.warning(problem)
-
-
-@app.exception_handler(model_settings.Unreadable)
-async def unreadable(request: Request, e: model_settings.Unreadable) -> JSONResponse:
-    logger.error(f"{e} ({e.__cause__!r})"[:500])
-    return JSONResponse({"detail": str(e)}, 500)
 
 
 @asynccontextmanager
@@ -54,7 +47,15 @@ async def lifespan(_app):
             await oa.close()
 
 
-app.router.lifespan_context = lifespan
+app = FastAPI(lifespan=lifespan)
+
+
+@app.exception_handler(model_settings.Unreadable)
+async def unreadable(request: Request, e: model_settings.Unreadable) -> JSONResponse:
+    logger.error(f"{e} ({e.__cause__!r})"[:500])
+    return JSONResponse({"detail": str(e)}, 500)
+
+
 app.add_middleware(hosted.SignedIn)
 app.include_router(auth_router)
 app.include_router(router)

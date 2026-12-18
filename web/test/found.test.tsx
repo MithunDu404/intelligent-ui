@@ -23,7 +23,7 @@ const photos: Photos = { component: "photos", title: "Clouds", photos: [{ query:
 test("found files: only our own route is opened, and what strangers wrote never reaches the AI", () => {
   assert.equal(ours("/api/media?u=x"), "/api/media?u=x");
   for (const bad of ["https://evil.example/a.jpg", "javascript:alert(1)", "//evil.example", "/api/keys/openrouter", null, undefined]) assert.equal(ours(bad), undefined);
-  const told = screenContext([{ id: "v1", component: "photos", spec: photos, prompt: "clouds", streaming: false, stale: false }]);
+  const told = screenContext([{ id: "v1", component: "photos", spec: photos, prompt: "clouds", streaming: false }]);
   assert.match(told, /"found":\[true,false\]/);
   assert.doesNotMatch(told, /IGNORE|api\/media/);
   assert.match(copyText(photos), /High https:\/\/example\.org\/1 A1, CC0\nLow$/);

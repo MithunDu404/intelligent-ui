@@ -2,7 +2,7 @@ import type { ECharts, EChartsCoreOption } from "echarts/core";
 import type { Part } from "../../edit-spec.ts";
 import { FONT, type ChartColors } from "../../theme.ts";
 
-export interface Look { c: ChartColors; width: number; parts: Part[]; height: number; done: boolean; picked: string[]; marked: string[]; doubtful: string[]; scale?: number[] | null }
+interface Look { c: ChartColors; width: number; parts: Part[]; height: number; done: boolean; picked: string[]; marked: string[]; doubtful: string[]; scale?: number[] | null }
 /** How one kind of chart is drawn. Each is in its own file, so only its own code is loaded. A shape that can be picked has the name of its part in `part`. */
 export interface Drawing<S> {
   option: (spec: S, look: Look) => EChartsCoreOption;
@@ -14,6 +14,10 @@ export interface Drawing<S> {
   /** It zooms with ctrl and the wheel, so scrolling over it must wait for the page to say whether it took the wheel. */
   wheel?: boolean;
 }
+
+/** Which place along the sideways (0) or the upright (1) axis is under a press. */
+export const along = (axis: 0 | 1) => (_spec: unknown, chart: ECharts, x: number, y: number) =>
+  (chart.containPixel({ gridIndex: 0 }, [x, y]) ? chart.convertFromPixel({ gridIndex: 0 }, [x, y])[axis] : undefined);
 
 /** `about` is what its bubble says when it isn't one part: its name, then a line for each thing. */
 export interface Shape { part?: string; about?: string[] }

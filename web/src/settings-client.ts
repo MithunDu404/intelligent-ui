@@ -7,13 +7,13 @@ export type ChartsBy = "visuals" | "voice";
 export type Thinking = "auto" | "off" | "low" | "medium" | "high";
 export type Hearing = "deepgram" | "gemini";
 export type Talking = "separate" | "live";
-export interface LiveChoice { voice: string; language: "auto" | "en-IN" | "hi-IN"; thinking: "minimal" | "low" }
+interface LiveChoice { voice: string; language: "auto" | "en-IN" | "hi-IN"; thinking: "minimal" | "low" }
 export interface Decide { visuals: boolean; memory: boolean; photos: boolean; drawings: boolean }
 export type KeyName = "openrouter" | "deepgram" | "sarvam" | "youtube" | "gemini" | "wikimedia";
 /** `source` is null when there is no key; online it is always "browser". `ends` is its last four characters, for this computer only. */
 export interface KeyState { source: "settings" | "env" | "browser" | null; ends: string | null }
 /** A role: nothing was chosen, so it uses the model of that one. */
-export type Source = "settings" | "env" | "default" | Role;
+type Source = "settings" | "env" | "default" | Role;
 export const FOLLOWS: Partial<Record<Role, Role>> = { exact: "visuals", interactive: "drawing", drawing: "complex", complex: "visuals" };
 
 export interface RoleState { model: string; thinking: Thinking; source: Source }
@@ -32,14 +32,13 @@ export interface SettingsState {
   live: LiveChoice;
   decide: Decide;
   recommended: Pick[];
-  default_model: string;
   editable: boolean;
   hosted?: boolean;
   /** Saved choices that can't be used, in words. */
   problems: string[];
 }
 export interface ModelInfo {
-  id: string; name: string; context: number | null;
+  id: string; name: string;
   price_in: number | null; price_out: number | null;
   tools: boolean; structured: boolean; badge: string | null;
   /** The thinking levels it takes besides "auto", and what it does by itself. */
@@ -103,12 +102,7 @@ export function formatPrice(p: number | null | undefined): string {
   return `$${p < 0.1 ? p.toFixed(3).replace(/0+$/, "") : p.toFixed(2)}`;
 }
 
-export function formatContext(n: number | null | undefined): string {
-  if (!n) return "";
-  return n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`;
-}
-
-export type SortKey = "recommended" | "price" | "name" | "context";
+export type SortKey = "recommended" | "price" | "name";
 
 /** Search, capability filter and sort for the model list. Pure, so it is tested without a browser. */
 export function filterModels(models: ModelInfo[], opts: { query?: string; needs?: "tools" | "structured" | null; sort?: SortKey }): ModelInfo[] {
@@ -123,7 +117,6 @@ export function filterModels(models: ModelInfo[], opts: { query?: string; needs?
   switch (opts.sort ?? "recommended") {
     case "price": out = [...out].sort((a, b) => price(a) - price(b) || a.name.localeCompare(b.name)); break;
     case "name": out = [...out].sort((a, b) => a.name.localeCompare(b.name)); break;
-    case "context": out = [...out].sort((a, b) => (b.context ?? 0) - (a.context ?? 0)); break;
     default: break;   // the server already puts our picks first
   }
   return out;

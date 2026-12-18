@@ -48,7 +48,6 @@ async function mount(el: ReactElement) {
   await act(async () => root.render(el));
   return { box, show: (next: ReactElement) => act(async () => root.render(next)), end: () => act(async () => { root.unmount(); box.remove(); }) };
 }
-const click = (el: Element) => act(async () => { el.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); });
 
 test("ribbon handles missing O at 90-degree turns, coinciding points, terminal strand arrowheads, and DoubleSide", () => {
   const s = {

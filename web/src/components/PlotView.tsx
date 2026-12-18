@@ -11,7 +11,7 @@ import { CHART_COLORS, useTheme } from "../theme.ts";
 import { measure, useWidth } from "../use-width.ts";
 import type { Plot } from "../visual-spec.gen.ts";
 import { Grid, Numbers, Tag, placeIn, pointOn, tagPlacer, useView } from "./Plane.tsx";
-import { drawable, plainNumber, zoomAt, type Frame, type XY } from "./plane-math.ts";
+import { drawable, plainNumber, zoomAt, type XY } from "./plane-math.ts";
 import { firstFrame, marksAt, piecesOf, posAt, readPlot, troubles, type Values } from "./plot-read.ts";
 
 const REACH = 14;     // px from a curve that still counts as pressing it

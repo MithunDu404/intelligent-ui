@@ -172,7 +172,7 @@ export function showVisualTool(draw: Draw, ownRows = true): AgentTool<ShowArgs, 
 
 interface ChangeArgs extends Record<string, unknown> { id: string; change: Change | "undo"; names?: string[]; title?: string }
 interface ChangeResult { changed: string; now: string }
-export type MakeChange = (id: string, kind: Change | "undo", names: string[], title: string) => { what: string; spec: unknown };
+type MakeChange = (id: string, kind: Change | "undo", names: string[], title: string) => { what: string; spec: unknown };
 
 export function changeVisualTool(make: MakeChange): AgentTool<ChangeArgs, ChangeResult> {
   const kinds = [...CHANGES, "undo"];
@@ -235,7 +235,7 @@ export function askUserTool(offer: (options: string[]) => void, aloud: () => boo
 }
 
 export interface OnScreen {
-  id: string; component?: string; spec: unknown; prompt: string; streaming: boolean; stale: boolean; failed?: string; viewing?: boolean; picked?: string[];
+  id: string; component?: string; spec: unknown; prompt: string; streaming: boolean; failed?: string; viewing?: boolean; picked?: string[];
 }
 
 interface Looked { line?: unknown; files?: unknown[]; problem?: unknown; parts?: unknown[]; formula?: unknown; weight?: unknown; structure?: unknown }

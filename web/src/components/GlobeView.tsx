@@ -7,10 +7,12 @@ import { pointAt, usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
 import { shortNumber } from "../spec-text.ts";
 import { CHART_COLORS, useTheme } from "../theme.ts";
-import { measure, useWidth } from "../use-width.ts";
+import { measure, pinched, useNextFrame, useWidth, useWindowHeight } from "../use-width.ts";
+import { whileSeen } from "../while-seen.ts";
 import type { Globe } from "../visual-spec.gen.ts";
 import { mix } from "./charts/drawing.ts";
-import { arcOver, countryAt, facing, getEarth, middleOf, readGlobe, scaleOf, seen, segDist, spotAt, toEye, toVec, traceRing, type Country, type Eye, type Vec } from "./globe.ts";
+import { arcOver, countryAt, facing, getEarth, middleOf, readGlobe, scaleOf, seen, segDist, spotAt, traceRing, type Country } from "./globe.ts";
+import { toEye, toVec, type Eye, type Vec } from "./sphere.ts";
 
 const SHARP = 2;
 const ROOM = 0.85;          // of the box, the rest is for arcs and names
@@ -54,12 +56,7 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
   const canvas = useRef<HTMLCanvasElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const tags = useRef<SVGGElement>(null);
-  const [vh, setVh] = useState(() => window.innerHeight);
-  useEffect(() => {
-    const onResize = () => setVh(window.innerHeight);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+  const vh = useWindowHeight();
   const shown = useMemo(() => readGlobe(spec), [spec]);
   if (!streaming && !shown.places.length && !shown.countries.length) throw new CannotDraw("none of its places was found on the globe");
   const height = Math.ceil(Math.min(width * 0.94, Math.max(400, big ? vh - 200 : vh * 0.6)));
@@ -259,8 +256,7 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
       node.style.opacity = lit(w.name) ? "" : "0.4";
     }
   };
-  const asked = useRef(0);
-  const redraw = useRef(() => { cancelAnimationFrame(asked.current); asked.current = requestAnimationFrame(() => draw.current()); }).current;
+  const redraw = useNextFrame(draw);
   useLayoutEffect(() => { draw.current(); });
 
   const flight = useRef(0);
@@ -290,30 +286,22 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
     frame = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(frame); grown.current = 1; };
   }, [streaming, redraw]);
-  useEffect(() => () => { cancelAnimationFrame(flight.current); cancelAnimationFrame(asked.current); cancelAnimationFrame(glide.current); }, []);
+  useEffect(() => () => { cancelAnimationFrame(flight.current); cancelAnimationFrame(glide.current); }, []);
   const hitNow = useRef(hitAt);
   hitNow.current = hitAt;
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!turning) return;
-    let [last, frame, inSight] = [0, 0, true];
-    const watch = new IntersectionObserver(([e]) => { inSight = e.isIntersecting; });
-    watch.observe(ref.current!);
-    const tick = (now: number) => {
-      if (inSight && !drag.current && !pointers.current.size) {
-        eye.current.lon += last ? (Math.min(50, now - last) / 1000) * (360 / ROUND) : 0;
-        draw.current();
-        if (mouseRef.current && svg.current) {
-          const box = svg.current.getBoundingClientRect();
-          const hit = hitNow.current(mouseRef.current.x - box.left, mouseRef.current.y - box.top, 8);
-          if (hit?.name !== overRef.current?.name) setOver(hit);
-        }
+    return whileSeen(ref.current!, (passed) => {
+      if (drag.current || pointers.current.size) return;
+      eye.current.lon += passed * (360 / ROUND);
+      draw.current();
+      if (mouseRef.current && svg.current) {
+        const box = svg.current.getBoundingClientRect();
+        const hit = hitNow.current(mouseRef.current.x - box.left, mouseRef.current.y - box.top, 8);
+        if (hit?.name !== overRef.current?.name) setOver(hit);
       }
-      last = now;
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
+    });
   }, [turning, ref]);
 
   const was = useRef(picked);
@@ -378,8 +366,7 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
       pinch.current = null;
     } else if (pointers.current.size === 2) {
       drag.current = null;
-      const [a, b] = [...pointers.current.values()];
-      pinch.current = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: Math.hypot(b.x - a.x, b.y - a.y) || 1 };
+      pinch.current = pinched([...pointers.current.values()]);
     }
   }
   function move(e: PointerEvent<SVGSVGElement>) {
@@ -387,11 +374,10 @@ export default function GlobeView({ spec, streaming }: { spec: Globe; streaming:
     if (e.pointerType === "mouse") mouseRef.current = { x: e.clientX, y: e.clientY };
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size >= 2 && pinch.current) {
-      const [a, b] = [...pointers.current.values()];
-      const [mx, my, dist] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(b.x - a.x, b.y - a.y) || 1];
+      const now = pinched([...pointers.current.values()]);
       const by = 180 / Math.PI / (radius * eye.current.near);
-      look(-(mx - pinch.current.x) * by / Math.max(0.3, Math.cos((eye.current.lat * Math.PI) / 180)), (my - pinch.current.y) * by, dist / pinch.current.dist);
-      pinch.current = { x: mx, y: my, dist };
+      look(-(now.x - pinch.current.x) * by / Math.max(0.3, Math.cos((eye.current.lat * Math.PI) / 180)), (now.y - pinch.current.y) * by, now.dist / pinch.current.dist);
+      pinch.current = now;
       return;
     }
     const d = drag.current;

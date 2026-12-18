@@ -14,7 +14,7 @@ Typing and talking go to one agent, so follow-ups like "now make it a bar chart"
                                                                                          │
                                                           SSE: ui.render / ui.patch ──> browser
                                                                                          │
-                         VisualStore (seq-ordered JSON patches, resync on gaps)          │
+                         patches.ts (JSON patches, applied in order)                     │
                          ├─ Tier 1: schema-checked registry (ECharts, Mermaid, KaTeX, Leaflet, table)
                          └─ Tier 2: widget HTML in a sandboxed iframe (opaque origin, CSP, no network)
 ```
@@ -48,8 +48,8 @@ How these were chosen is in [docs/visuals-plan.md](docs/visuals-plan.md).
 
 | Path | What it does |
 | --- | --- |
-| `schemas/visual_spec.schema.json` | The shared schema, generated from the Pydantic models. Both sides validate against it. |
-| `server/schemas/` | Pydantic component models, strict-mode checker, and `PatchStreamer`, which turns a growing JSON string into numbered RFC 6902 patches. |
+| `web/src/visual_spec.schema.json` | The shared schema, generated from the Pydantic models. Both sides validate against it. |
+| `server/schemas/` | Pydantic component models, strict-mode checker, and `PatchStreamer`, which turns a growing JSON string into RFC 6902 patches. |
 | `server/app/router.py` | Rules router that picks a component before any model runs. |
 | `server/app/spec_writer.py` | Writes the spec. `OpenRouterSpecWriter` calls any OpenRouter model with structured outputs so every chunk is a prefix of valid JSON (and falls back to plain JSON mode for models without it); `demo_write_spec` streams canned specs with no key. Also an LLM classifier for text the rules can't place. |
 | `server/app/guides.py` | What the model is told about writing one kind of visual, with an example for each type of diagram. Only the guide for that kind is sent. |
@@ -58,11 +58,8 @@ How these were chosen is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `server/app/chem.py` | Molecules by name from PubChem, and proteins and DNA from the Protein Data Bank. The model never writes atoms. `/api/structure` gives the page a protein as points for a ribbon. |
 | `server/app/connectors.py`, `connectors_api.py` | Connectors: apps the agent can use through their MCP servers. Keeps their addresses, keys and sign-ins, and runs their tools. |
 | `server/app/memory.py` | What the agent remembers between chats: short notes, for one channel or for all. |
-| `server/app/text_api.py` | `POST /api/visualize`: any text in, a stream of envelopes out (Server-Sent Events). |
+| `server/app/text_api.py` | `POST /api/visualize`: any text in, the visual and its changes out as they are written (Server-Sent Events). |
 | `server/app/model_settings.py`, `settings_api.py` | Which OpenRouter model writes the visuals and which one you talk to, our recommended picks, and the `/api/settings` and `/api/models` endpoints behind the Settings page. |
-| `server/app/ui_bridge.py` | Pipecat side: the `show_visual` tool and the frame processor that sends spec patches to the browser over RTVI. |
-| `server/bot.py` | The voice bot: Deepgram speech-to-text, an OpenRouter LLM with the `show_visual` tool, Cartesia or Sarvam text-to-speech, Silero VAD, WebRTC. |
-| `server/app/api.py` | Serves large envelopes by reference, scoped to the session that made them. |
 | `server/schemas/check.py` | Checks a finished visual before it counts as done. One that is cut off, empty or off the map is asked for once more, with the reason. |
 | `server/app/spending.py` | What the services have cost since the server started, the budget, and how many requests a minute one visitor may make. |
 | `server/app/voice_api.py` | The agent's four routes: chat, a short-lived Deepgram token, speech, and status. The keys stay here. |
@@ -78,13 +75,12 @@ How these were chosen is in [docs/visuals-plan.md](docs/visuals-plan.md).
 | `web/src/Composer.tsx`, `VoiceLine.tsx` | The text box with the microphone, and the line that moves with your voice and the agent's. |
 | `web/src/entries.ts` | The messages, the visuals in each reply, and where a changed visual moves to. |
 | `web/vendor/` | The packed `voice-agent` kit (see "Updating the voice agent"). |
-| `web/src/store.ts` | `VisualStore`: applies patches in order, marks a visual stale on a gap and asks for a snapshot. |
+| `web/src/patches.ts` | Applies the patches to a visual as they arrive. |
 | `web/src/registry.tsx` | Component registry with lazy loading, schema validation and an error boundary. |
 | `web/src/SandboxFrame.tsx`, `sandbox-doc.ts` | Tier 2 sandbox: `sandbox="allow-scripts"` only, strict CSP, `host.emit` bridge. |
-| `web/src/text-client.ts`, `voice.ts` | The two ways visuals reach the store: text over SSE, voice over Pipecat's WebRTC client. |
+| `web/src/text-client.ts`, `sse.ts` | Asks the server for a visual and reads its stream. |
 | `web/src/App.tsx` | The page: first screen, the current answer, keyboard shortcuts, and starting over. |
 | `web/src/theme.ts`, `styles.css` | Light, dark and system themes (saved per browser), design tokens, and chart colours that follow the theme. |
-| `web/src/voice-state.ts` | A small state machine for the voice panel: connecting, listening, hearing you, thinking, speaking. |
 | `web/src/Skeleton.tsx`, `Ripple.tsx` | Holds the space for a visual that is still being written, on the line that becomes its axis. |
 | `web/src/motion.ts`, `Before.tsx`, `use-ink.ts` | Motion: whatever is still there after a change travels to its new place, and new words dry to ink. |
 | `web/src/components/ChartView.tsx`, `fold.ts` | Bars and lines in one chart, so one turns into the other. |
@@ -230,10 +226,6 @@ Each connector gets a channel in the sidebar, with its own chats. The agent ther
 
 **Memory** holds short notes that go along with every question: those for everywhere, and those of the channel you are in. The agent adds one when you ask it to or tell it something lasting, and shows that it did. You can read, add, change and forget them under **Memory**. They are kept in `memory.json`, outside Git, at most 60 in one place.
 
-### The old voice bot
-
-`server/bot.py` is the first version of voice, on Pipecat and WebRTC. The page no longer connects to it. It stays, with `server/app/ui_bridge.py` and `web/src/voice.ts`, `connect.ts` and `voice-state.ts`, until the new voice has been tried with real keys.
-
 ### Updating the voice agent
 
 The kit is installed from a packed copy in `web/vendor/`, so a fresh clone and CI need nothing else. After changing the kit, run its `npm run build`, then from `web/`:
@@ -269,12 +261,7 @@ Everything else is in `server/.env` (copy from `.env.example`; git-ignored, neve
 | `OPENVERSE_URL`, `COMMONS_URL`, `YOUTUBE_SEARCH_URL` | the real services | Where photos, sounds and videos are looked up. |
 | `PUBCHEM_URL`, `RCSB_FILES_URL`, `RCSB_SEARCH_URL`, `RCSB_ENTRY_URL` | the real services | Where molecules, proteins and DNA are looked up. |
 | `LOOKUP_USER_AGENT` | `IntelligentUI/0.1` | The app name these services see. |
-| `TTS_PROVIDER` | `cartesia` | Old voice bot only: its text-to-speech: `cartesia` or `sarvam`. |
-| `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID` | unset | Needed when `TTS_PROVIDER=cartesia`. |
 | `SARVAM_API_KEY` | unset | Speaks the answers. Without it, answers to spoken questions are text only. |
-| `SARVAM_TTS_MODEL` | `bulbul:v3` | Old voice bot only, like the next two. Sarvam model. `bulbul:v4-flash` is lower latency but has its own speaker names. |
-| `SARVAM_VOICE` | `shubh` | Sarvam speaker, such as `shubh`, `ritu`, `priya`, `rahul` or `kavya`. |
-| `SARVAM_LANGUAGE` | `en-IN` | `en-IN`, `bn-IN`, `hi-IN`, `ta-IN`, `te-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `gu-IN`, `pa-IN` or `od-IN`. |
 
 Spec requests ask OpenRouter for strict `json_schema` output and set `provider.require_parameters` so they only go to providers that support it. If your model has no such provider, the writer retries once in `json_object` mode with the schema in the prompt; the browser validates every spec either way.
 
@@ -300,13 +287,13 @@ To try online mode on this computer: `npm run build` with `VITE_ONLINE=1` (from 
 ## Tests
 
 ```bash
-cd server && python -m pytest -q          # 354 tests
-cd web && npm run build && npm test       # type check + 243 tests
+cd server && python -m pytest -q          # 401 tests
+cd web && npm run build && npm test       # type check + 310 tests
 ```
 
-What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, gap and bad-patch recovery in the store, by-reference envelopes scoped per session, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, the Pipecat bridge (tool answers first, then streams; snapshots; barge-in safety), the voice pipeline building with `show_visual` registered, choosing Cartesia or Sarvam text-to-speech from settings, server-side SVG/PNG rendering, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, found photos and sounds (only free ones, only from known places, with the address checked), notes and tones, network layout, 3D shapes and orbits, which country a spot is in, molecules and proteins (read from their files, never from the model), sheet music and its bars, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer and voice bot picking up a saved model and thinking level, and the Settings page's search, filters and picker.
+What the tests cover: the agent's routes (our model is used whatever the page asks, spending limits, other websites refused, no key in any reply), the `show_visual` tool and what the agent is told about the screen, schema strictness for every component and the widget, patch streaming that rebuilds the exact spec, patches that don't fit, the text endpoint end to end in demo mode, the OpenRouter writer's request (model setting, strict JSON schema, provider routing) against a mocked chat-completions stream, the JSON-mode fallback, cut-off handling, Mermaid syntax checks, KaTeX rendering, that widget HTML only ever lands in the sandboxed iframe, formulas and drawings with hostile text in them, dates, timeline layout, geometry rules, found photos and sounds (only free ones, only from known places, with the address checked), notes and tones, network layout, 3D shapes and orbits, which country a spot is in, molecules and proteins (read from their files, never from the model), sheet music and its bars, API keys from the Settings page (checked before saving, kept, never shown, changed only from this computer and this page), and model choice: where each role's model comes from, the settings API (validation, local-only saves, no key in responses), the trimmed and marked model list with its offline fallback, the writer picking up a saved model and thinking level, and the Settings page's search, filters and picker.
 
-`web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`. With Playwright's Chromium 1255 on Windows the browser itself crashes before the test finishes (the older code crashes it too); the same attack run from a page served by the app was blocked in every way.
+`web/test/sandbox.spec.mjs` is a real-browser escape test for the sandbox (cookies, storage, parent DOM, network, top navigation). It needs Chromium: `npx playwright install chromium && npm run test:sandbox`, or point it at an existing build with `CHROMIUM_PATH=/path/to/chrome npm run test:sandbox`.
 
 ## What has not been run yet
 
@@ -319,6 +306,5 @@ What the tests cover: the agent's routes (our model is used whatever the page as
 
 ## Where to take it next
 
-- Swap the in-memory envelope store in `app/api.py` for Redis with a TTL, and the bearer check for real tokens.
 - Let the agent change and remove visuals, and tell it what people do inside widgets.
-- Add components: each one is a Pydantic model in `server/schemas/components.py`, a rule in `app/router.py`, a guide in `app/guides.py`, a sample in `DEMO_SPECS`, a line in `KINDS` (`web/src/agent.ts`), a name in `icons.tsx`, a view, and a line in `web/src/registry.tsx`. A chart also needs its entry in `web/src/kinds.ts`. Run `python -m schemas.export ../schemas` and `npm run gen-types` after changing a model.
+- Add components: each one is a Pydantic model in `server/schemas/components.py`, a rule in `app/router.py`, a guide in `app/guides.py`, a sample in `DEMO_SPECS`, a line in `KINDS` (`web/src/agent.ts`), a name in `icons.tsx`, a view, and a line in `web/src/registry.tsx`. A chart also needs its entry in `web/src/kinds.ts`. Run `python -m schemas.export` and `npm run gen-types` after changing a model.

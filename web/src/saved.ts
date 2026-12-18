@@ -4,8 +4,8 @@ import { ownerOf, unanswered, type Entry, type Item } from "./entries.ts";
 /** Each conversation is kept under its own key, so two open tabs never overwrite each other. */
 const PREFIX = () => mine("iui-talk-");
 
-interface Talk { entries: Entry[]; items: Item[] }
 export interface Saved { entries: Entry[]; items: Item[] }
+type Talk = Saved;
 
 /** Whether what was read is a conversation that the page can show. */
 function isTalk(t: Talk): boolean {
@@ -49,14 +49,15 @@ function byTalk(entries: Entry[], items: Item[], owner: (item: Item) => Entry | 
 const pack = ({ entries, items }: Talk) => JSON.stringify({ entries: entries.map(({ gone: _, ...e }) => unanswered(e)), items });
 const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** Every conversation in storage, as it is written there and as what it says: null when that can't be read. */
+const kept = () => Object.keys(localStorage).filter((k) => k.startsWith(PREFIX())).map((k) => { const raw = localStorage.getItem(k)!; return { raw, talk: readTalk(raw) }; });
+
 /** Reads every conversation. One that can't be read is left where it is and counted in `damaged`. */
 export function loadTalks(): Saved & Store & { damaged: number } {
   const seen = new Map<number, string>();
   const talks: Talk[] = [];
   let damaged = 0;
-  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX()))) {
-    const raw = localStorage.getItem(key)!;
-    const t = readTalk(raw);
+  for (const { raw, talk: t } of kept()) {
     if (!t) { damaged++; continue; }
     if (!t.entries.length) continue;
     talks.push(t);
@@ -99,13 +100,9 @@ export function saveTalks({ entries, items }: Saved, owner: (item: Item) => Entr
 
 /** Every conversation that can be read as one file, to keep or to take to another browser, and how many can't. */
 export function backup(): { text: string; damaged: number } {
-  const talks: Talk[] = [];
-  let damaged = 0;
-  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX()))) {
-    const t = readTalk(localStorage.getItem(key)!);
-    if (t) talks.push(t); else damaged++;
-  }
-  return { text: JSON.stringify({ app: "Intelligent UI", talks }), damaged };
+  const all = kept();
+  const talks = all.flatMap(({ talk }) => talk ?? []);
+  return { text: JSON.stringify({ app: "Intelligent UI", talks }), damaged: all.length - talks.length };
 }
 
 /** Puts the conversations of such a file back, beside those that are here. Returns how many were new. */

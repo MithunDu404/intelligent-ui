@@ -1,12 +1,12 @@
-import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, leavesOf, nodesOf, partsOfOther, problemOf, sheetOf, sidesOf, solidNames, MOST_TONES } from "./kinds.ts";
-import { asciiNumber, cellNumber, cellUnit, chartAsTable, formatNumber, readableLabels, sortRows, uniqueNames, withUnit, xsOf, type AnySpec } from "./spec-text.ts";
+import { countOfOther, curveNames, markNames, pictureNames, shapeNames, isChart, globeNames, isGridded, isOther, keepOther, nodesOf, partsOfOther, problemOf, sheetOf, sidesOf, solidNames, MOST_TONES } from "./kinds.ts";
+import { asciiNumber, barsFrom, cellNumber, cellUnit, chartAsTable, formatNumber, lineFrom, readableLabels, sortRows, uniqueNames, withUnit, xsOf, type AnySpec } from "./spec-text.ts";
 import { stackedTo } from "./components/line-chart-option.ts";
 import type { BarChart, LineChart, Table } from "./visual-spec.gen.ts";
 
 /** Changes the app makes itself, at once and without touching a number. */
 export const CHANGES = ["as_bars", "as_lines", "as_area", "as_stacked", "as_pie", "as_table", "only", "leave_out", "highlight", "largest_first", "smallest_first", "rename", "no_highlight"] as const;
 export type Change = (typeof CHANGES)[number];
-export interface Changed { spec: AnySpec; marked?: string[]; what: string }
+interface Changed { spec: AnySpec; marked?: string[]; what: string }
 
 /** A part of a visual that can be picked. A point on one of several lines is named "Delhi, Mar". */
 export interface Part { name: string; detail?: string; value?: number }
@@ -140,16 +140,15 @@ function keepWhere(spec: AnySpec, names: string[], keep: boolean): AnySpec {
   return out;
 }
 
+const columnNamed = (spec: Table, name: string) => spec.columns.findIndex((c) => c.label.toLowerCase() === name.trim().toLowerCase());
+
 function asBars(spec: AnySpec, names: string[]): AnySpec {
-  if (spec.component === "pie_chart" || spec.component === "funnel") return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.component === "funnel" ? spec.stages : spec.slices };
-  if (spec.component === "treemap") return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: leavesOf(spec) };
-  if (spec.component === "line_chart") {
-    if (spec.series.length > 1) return { ...spec, look: "bars" };
-    return { component: "bar_chart", title: spec.title, unit: spec.unit, bars: spec.series[0].points.map((p) => ({ label: p.x, value: p.y })) };
-  }
+  const ready = barsFrom(spec);
+  if (ready) return ready;
+  if (spec.component === "line_chart") return { ...spec, look: "bars" };
   if (spec.component !== "table") throw new Error("Only a line chart or a table can become bars.");
   const numeric = spec.columns.map((_, j) => j).filter((j) => j > 0 && spec.rows.length > 0 && spec.rows.every((r) => cellNumber(r[j] ?? "") !== null));
-  const wanted = names.length ? spec.columns.findIndex((c) => c.label.toLowerCase() === names[0].trim().toLowerCase()) : numeric[0];
+  const wanted = names.length ? columnNamed(spec, names[0]) : numeric[0];
   if (wanted === undefined || !numeric.includes(wanted)) {
     throw new Error(numeric.length ? `Name a column of numbers: ${numeric.map((j) => spec.columns[j].label).join("; ")}` : "The table has no column made only of numbers.");
   }
@@ -169,7 +168,7 @@ function asLines(spec: AnySpec, names: string[]): LineChart {
   if (spec.component === "line_chart") return { ...spec, look: "lines" };
   const bars = spec.component === "table" ? (asBars(spec, names) as BarChart) : spec;
   if (bars.component !== "bar_chart") throw new Error("Only a bar chart or a table can become a line chart.");
-  return { component: "line_chart", title: bars.title, unit: bars.unit, series: [{ name: bars.title, points: bars.bars.map((b) => ({ x: b.label, y: b.value })) }] };
+  return lineFrom(bars);
 }
 
 function sorted(spec: AnySpec, names: string[], down: boolean): AnySpec {
@@ -185,7 +184,7 @@ function sorted(spec: AnySpec, names: string[], down: boolean): AnySpec {
   }
   if (spec.component !== "table") throw new Error("Only bars, box plots and tables can be sorted.");
   const numeric = (j: number) => spec.rows.every((r) => !r[j] || cellNumber(r[j]) !== null);
-  const named = names.length ? spec.columns.findIndex((c) => c.label.toLowerCase() === names[0].trim().toLowerCase()) : -1;
+  const named = names.length ? columnNamed(spec, names[0]) : -1;
   if (names.length && named < 0) throw new Error(`There is no such column. Choose from: ${spec.columns.map((c) => c.label).join("; ")}`);
   const column = named >= 0 ? named : Math.max(0, spec.columns.findIndex((_, j) => j > 0 && numeric(j)));
   return { ...spec, rows: sortRows(spec.rows, column, numeric(column), down).map((i) => spec.rows[i]) };

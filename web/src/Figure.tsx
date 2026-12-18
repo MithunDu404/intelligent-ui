@@ -66,7 +66,7 @@ const NONE: string[] = [];
 /** Besides charts, what can be saved as an image. */
 const PICTURES = new Set(["diagram", "timeline", "plot", "geometry", "drawing", "animation", "network", "scene3d", "globe", "molecule", "score", "sound"]);
 
-export interface FigureActions {
+interface FigureActions {
   onRemove: () => void; onRedraw: () => void; onBig?: (big: boolean) => void;
   /** Picks or drops a part. */
   onPick?: (name: string, range?: boolean) => void;
@@ -146,7 +146,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
   const chart = spec && isChart(spec) ? spec : null;
   const other = useMemo(() => (chart && !item.streaming ? otherChart(chart) : null), [chart, item.streaming]);
   const complete = !!spec || (item.component === "widget" && typeof (item.spec as { html?: unknown } | undefined)?.html === "string");
-  const broken = item.failed ?? (item.streaming ? "" : unshown || (item.stale || !complete ? "part of it didn't arrive" : spec?.component === "map" && spec.route && !spec.found ? "the way was never looked up" : ""));
+  const broken = item.failed ?? (item.streaming ? "" : unshown || (!complete ? "part of it didn't arrive" : spec?.component === "map" && spec.route && !spec.found ? "the way was never looked up" : ""));
   const usable = !item.streaming && complete && !unshown;
   const formOf = (v: View) => (v === "table" && chart ? chartAsTable(chart) : v === "other" && other ? other : spec ?? item.spec) as AnySpec;
   const shown = useMemo(() => formOf(view), [view, chart, other, item.spec]);   // eslint-disable-line react-hooks/exhaustive-deps

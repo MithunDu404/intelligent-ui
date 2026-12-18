@@ -144,13 +144,6 @@ async def achange(id: str, **to: Any) -> Connector | None:
         return change(id, **to)
 
 
-async def aadd(c: Connector) -> Connector:
-    async with saving:
-        added = c.model_copy(update={"id": new_id(c.name)})
-        save([*load(), added])
-        return added
-
-
 async def aforget(id: str) -> None:
     async with saving:
         forget(id)
@@ -537,15 +530,13 @@ async def start_sign_in(c: Connector, redirect: str) -> str | None:
             async with saving:
                 if _signing.get(c.id) is task:
                     change(c.id, key=None, **found)
-        except CannotConnect as e:
-            why = f"The sign-in didn't work. {e}" if page.done() or not e.must_sign_in else f"{c.name} doesn't offer a sign-in this app can use. Give it a key instead."
-            async with saving:
-                if _signing.get(c.id) is task:
-                    change(c.id, problem=why, must_sign_in=True)
-            if not page.done():
-                page.set_exception(CannotConnect(why))
         except Exception as e:
-            why = f"The sign-in didn't work ({type(e).__name__}: {e})."
+            if not isinstance(e, CannotConnect):
+                why = f"The sign-in didn't work ({type(e).__name__}: {e})."
+            elif page.done() or not e.must_sign_in:
+                why = f"The sign-in didn't work. {e}"
+            else:
+                why = f"{c.name} doesn't offer a sign-in this app can use. Give it a key instead."
             async with saving:
                 if _signing.get(c.id) is task:
                     change(c.id, problem=why, must_sign_in=True)

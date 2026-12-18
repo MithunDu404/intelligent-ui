@@ -9,7 +9,7 @@ import { adviceFor, entriesFrom, langOf, pieces, placesOf, type Item } from "../
 import { cellNumber, chartAsTable, copyText, otherChart, readableLabels, sortRows } from "../src/spec-text.ts";
 
 const ctx = { spoken: false, signal: new AbortController().signal };
-const table: OnScreen = { id: "v1", component: "table", prompt: "Compare the plans", streaming: false, stale: false,
+const table: OnScreen = { id: "v1", component: "table", prompt: "Compare the plans", streaming: false,
   spec: { component: "table", title: "Plans", columns: [{ key: "p", label: "Plan" }], rows: [["Basic"]] } };
 
 test("show_visual draws what the agent asked for and reports what is on its way", async () => {
@@ -52,7 +52,7 @@ const turns: Turn[] = [
   { id: 5, role: "assistant", text: "", error: "The key has used up its credit." },
 ];
 const item = (id: string, order: number, over: Partial<Item> = {}): Item => ({ id, order, component: "table", spec: table.spec,
-  req: { text: "x", kind: "table", origin: "user" }, streaming: false, stale: false, ...over });
+  req: { text: "x", kind: "table", origin: "user" }, streaming: false, ...over });
 
 const act = new Proxy({} as Doing, { get: () => () => () => {} });
 const turn = (over: Partial<TurnProps>): TurnProps => ({ entry: entriesFrom(turns)[0], visuals: [], moved: [], movedTo: [], removed: [], said: new Set(), act, ...over });

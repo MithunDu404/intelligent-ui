@@ -8,7 +8,6 @@ from app.router import route
     ("how the voice pipeline flows from mic to speaker", "auto", "diagram"),
     ("where is the nearest pharmacy", "auto", "map"),
     ("the quadratic formula", "auto", "math"),
-    ("a calculator for loan EMIs", "widget", None),
     ("something vague", "auto", None),
     ("a drive by the river", "auto", None),
     ("a timeline of the Mughal empire", "auto", "timeline"),
@@ -22,7 +21,6 @@ from app.router import route
     ("show me a solar system in 3D", "auto", "scene3d"),
     ("a 3D bar chart of the top 5 cities", "auto", "bar_chart"),
     ("that sounds like a plan, compare the two in a table", "auto", "table"),
-    ("how many photos did I upload each month", "table", "table"),
     ("what does a pangolin look like", "auto", "photos"),
     ("pictures of the Taj Mahal", "auto", "photos"),
     ("show me a video of how to tie a bowline", "auto", "video"),
@@ -35,10 +33,8 @@ from app.router import route
     ("how far is it from Howrah to Salt Lake, the route", "auto", "map"),
     ("a heatmap of visits by hour", "auto", "heatmap"),
     ("sankey of the household budget", "auto", "sankey"),
-    ("something vague", "table", "table"),
     ("Magellan's voyage around the world", "auto", "globe"),
     ("flights from London to Tokyo, New York and Sydney", "auto", "globe"),
-    ("Flight path: Tokyo → Honolulu → San Francisco", "map", "globe"),
     ("structure of caffeine", "auto", "molecule"),
     ("show the DNA double helix", "auto", "molecule"),
     ("the structure of the company", "auto", None),
@@ -78,10 +74,6 @@ from app.router import route
     ("a pie recipe", "auto", None),
     ("please share the notes", "auto", None),
     ("a poem by Tagore", "auto", None),
-    ("something vague", "globe", "globe"),
-    ("something vague", "molecule", "molecule"),
-    ("something vague", "score", "score"),
-    ("something vague", "sound", "sound"),
 ])
 def test_route(intent, hint, want):
     assert route(intent, hint) == want

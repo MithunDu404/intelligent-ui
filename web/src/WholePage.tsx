@@ -1,10 +1,13 @@
 import { Component, type ReactNode } from "react";
 import { Notice } from "./Notice.tsx";
 
-/** Keeps a reply that can't be shown from taking the whole page with it. */
-export class ReplyNet extends Component<{ children: ReactNode }, { error?: Error }> {
+class Net extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {};
   static getDerivedStateFromError(error: Error) { return { error }; }
+}
+
+/** Keeps a reply that can't be shown from taking the whole page with it. */
+export class ReplyNet extends Net {
   render() {
     const { error } = this.state;
     return error ? <Notice compact title="This message can't be shown">{error.message.replace(/\.$/, "")}. The rest of the chat is fine.</Notice> : this.props.children;
@@ -12,9 +15,7 @@ export class ReplyNet extends Component<{ children: ReactNode }, { error?: Error
 }
 
 /** The last net: an error outside any visual leaves a way back instead of an empty page. */
-export class WholePage extends Component<{ children: ReactNode }, { error?: Error }> {
-  state: { error?: Error } = {};
-  static getDerivedStateFromError(error: Error) { return { error }; }
+export class WholePage extends Net {
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;

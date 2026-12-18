@@ -8,7 +8,7 @@ const KEY = "iui-theme";
 const media = () => (typeof window !== "undefined" && window.matchMedia
   ? window.matchMedia("(prefers-color-scheme: dark)") : null);
 
-export function readPref(): ThemePref {
+function readPref(): ThemePref {
   try {
     const v = localStorage.getItem(KEY);
     return v === "light" || v === "dark" ? v : "system";

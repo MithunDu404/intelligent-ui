@@ -53,6 +53,7 @@ const EASE = (() => {
 
 /** As the old keyframes had it: `rise` climbs `RISE` px and drifts `drift` px, linearly, then starts again; `twinkle` dims to a fifth at half time. */
 function place(m: Mote, t: number) {
+  if (sky.still) return { dx: 0, dy: 0, a: m.alpha };
   const f = (((t - m.delay) / m.rise) % 1 + 1) % 1;
   const p = (((t - m.blinkAt) / m.blink) % 1 + 1) % 1;
   const light = p < 0.5 ? 1 - 0.8 * EASE(p * 2) : 0.2 + 0.8 * EASE(p * 2 - 1);
@@ -161,7 +162,7 @@ function drawSky(now: number) {
   far.fillStyle = ink.dust;
   FAR.forEach((m, i) => {
     if (sky.narrow && i % 2 === 0) return;   // a phone shows half of them
-    const { dx, dy, a } = sky.still ? { dx: 0, dy: 0, a: m.alpha } : place(m, t), r = m.size / 2;
+    const { dx, dy, a } = place(m, t), r = m.size / 2;
     far.globalAlpha = a; far.beginPath(); far.arc(m.x / 100 * w + r + dx, m.y / 100 * h + r + dy, dot(m.size, dpr), 0, Math.PI * 2); far.fill();
   });
   far.globalAlpha = 1;
@@ -170,7 +171,7 @@ function drawSky(now: number) {
     if (sky.narrow && i % 2 === 1) return;
     const s = sky.sprites[i];
     if (!s) return;
-    const { dx, dy, a } = sky.still ? { dx: 0, dy: 0, a: m.alpha } : place(m, t), r = m.size / 2;
+    const { dx, dy, a } = place(m, t), r = m.size / 2;
     near.globalAlpha = a;
     near.drawImage(s, (m.x / 100 * w + r + dx) * dpr - s.width / 2, (m.y / 100 * h + r + dy) * dpr - s.height / 2);
   });

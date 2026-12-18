@@ -17,16 +17,7 @@ const packed: Plugin = {
   },
 };
 
-// Dev: the browser talks only to Vite, which forwards the text API to uvicorn (8000)
-// and the voice bot's WebRTC signalling to Pipecat's dev runner (7860).
 export default defineConfig({
   plugins: [react(), packed],
-  server: {
-    port: 5173,
-    proxy: {
-      "/api": "http://127.0.0.1:8000",
-      "/start": "http://localhost:7860",
-      "/sessions": "http://localhost:7860",
-    },
-  },
+  server: { proxy: { "/api": "http://127.0.0.1:8000" } },
 });

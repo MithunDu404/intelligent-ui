@@ -23,7 +23,7 @@ export function noteOf(hz: number): string | null {
   return Math.abs(hertzOf(key) / hz - 1) < 0.002 ? `${NAMES[((key % 12) + 12) % 12]}${Math.floor(key / 12) - 1}` : null;
 }
 
-export interface Played { label: string; hz: number | null; wave: Tone["wave"]; start: number; seconds: number; volume: number }
+interface Played { label: string; hz: number | null; wave: Tone["wave"]; start: number; seconds: number; volume: number }
 const within = (n: number, low: number, high: number) => Math.min(high, Math.max(low, Number.isFinite(n) ? n : low));
 
 /** The tones as they will sound: in hearing range, not too loud and not too long. */

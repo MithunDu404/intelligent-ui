@@ -59,7 +59,7 @@ export function CodeBlock({ code, mark }: { code: string; mark: string }) {
   );
 }
 
-export interface Block { code: string; mark: string }
+interface Block { code: string; mark: string }
 /** Splits a reply into its words and the fenced code between them. A block still being written counts too. */
 export function splitCode(text: string): (string | Block)[] {
   const out: (string | Block)[] = [];

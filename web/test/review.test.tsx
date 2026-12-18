@@ -5,7 +5,6 @@ import TableView from "../src/components/TableView.tsx";
 import { filterModels, formatPrice, type ModelInfo } from "../src/settings-client.ts";
 import { chartAsTable, xsOf } from "../src/spec-text.ts";
 import { readSSE } from "../src/sse.ts";
-import { VisualStore, fetchEnvelope } from "../src/store.ts";
 import { visualizeText, type Meta } from "../src/text-client.ts";
 import type { LineChart, Table } from "../src/visual-spec.gen.ts";
 
@@ -27,17 +26,6 @@ test("a price that varies is neither negative nor the cheapest", () => {
   assert.deepEqual(filterModels([m("auto", -1_000_000), m("dear", 3), m("free", 0)], { sort: "price" }).map((x) => x.id), ["free", "dear", "auto"]);
 });
 
-test("an older full visual never replaces a newer one", async () => {
-  const store = new VisualStore(() => assert.fail("no snapshot expected"));
-  await store.receive({ type: "ui.render", visual_id: "v", seq: 5, spec: { n: 5 } });
-  await store.receive({ type: "ui.render", visual_id: "v", seq: 2, spec: { n: 2 } });
-  assert.deepEqual(store.get("v"), { spec: { n: 5 }, seq: 5, stale: false });
-});
-
-test("a part that can't be fetched is an error, not a visual", async () => {
-  await assert.rejects(fetchEnvelope("/api/visuals/v/1", undefined, (async () => new Response('{"detail":"Not Found"}', { status: 404 })) as typeof fetch), /404/);
-});
-
 test("events are read with either kind of line ending, also when one is cut in two", async () => {
   const parts = ['event: meta\r\ndata: {"n":1}\r', '\n\r\ndata: {"n":2}\r\n\r', "\n", 'data: {"n":3}\n\n'];
   const body = new ReadableStream<Uint8Array>({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } });
@@ -49,7 +37,7 @@ test("events are read with either kind of line ending, also when one is cut in t
 test("the server's refusals are said in words", async () => {
   const said = async (status: number) => {
     const metas: Meta[] = [];
-    await visualizeText("x", "auto", (m) => metas.push(m), undefined, (async () => new Response("", { status })) as typeof fetch);
+    await visualizeText({ text: "x", kind: "auto" }, (m) => metas.push(m), () => {}, undefined, (async () => new Response("", { status })) as typeof fetch);
     return (metas[0] as { message: string }).message;
   };
   assert.match(await said(429), /too many requests/);

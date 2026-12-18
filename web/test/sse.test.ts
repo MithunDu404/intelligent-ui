@@ -16,27 +16,20 @@ test("SSE blocks split across chunks are reassembled", async () => {
   assert.equal(parseBlock(": comment only"), null);
 });
 
-test("visualizeText feeds envelopes into the store and meta to the callback", async () => {
+test("visualizeText hands over the visual as it grows, and meta to the callback", async () => {
   const spec = { component: "table", title: "T", columns: [{ key: "a", label: "A" }], rows: [] as string[][] };
   const sse = [
-    'event: meta\ndata: {"type":"session","token":"tok","mode":"demo"}\n\n',
     'event: meta\ndata: {"type":"picked","visual_id":"v1","component":"table"}\n\n',
-    `data: ${JSON.stringify({ type: "ui.render", visual_id: "v1", seq: 1, spec })}\n\n`,
-    `data: ${JSON.stringify({ type: "ui.patch", visual_id: "v1", seq: 2, ops: [{ op: "add", path: "/rows/-", value: ["x"] }] })}\n\n`,
-    `data: ${JSON.stringify({ type: "ui.ref", visual_id: "v1", seq: 3, url: "/api/visuals/v1/3", bytes: 20000 })}\n\n`,
-    'event: meta\ndata: {"type":"done","visual_id":"v1","seq":3}\n\n',
+    `data: ${JSON.stringify({ type: "ui.render", spec })}\n\n`,
+    `data: ${JSON.stringify({ type: "ui.patch", ops: [{ op: "add", path: "/rows/-", value: ["x"] }] })}\n\n`,
+    'event: meta\ndata: {"type":"done"}\n\n',
   ];
-  const calls: { url: string; auth?: string }[] = [];
-  const fakeFetch = (async (url: string, init?: RequestInit) => {
-    calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
-    if (url === "/api/visualize") return new Response(streamOf(...sse), { status: 200 });
-    return Response.json({ type: "ui.render", visual_id: "v1", seq: 3, spec: { ...spec, rows: [["x"], ["y"]] } });
-  }) as typeof fetch;
+  const sent: unknown[] = [];
+  const fakeFetch = (async (_url: string, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return new Response(streamOf(...sse)); }) as typeof fetch;
   const metas: Meta[] = [];
-  let seenEarly = false;
-  const store = await visualizeText("compare", "auto", (m) => metas.push(m), (s) => { seenEarly = !s.get("v1"); }, fakeFetch);
-  assert.ok(seenEarly, "onStore runs before any envelope");
-  assert.deepEqual(metas.map((m) => m.type), ["session", "picked", "done"]);
-  assert.deepEqual((store.get("v1")!.spec as typeof spec).rows, [["x"], ["y"]]);
-  assert.equal(calls[1].auth, "Bearer tok");   // by-reference fetch carries the session token
+  const specs: unknown[] = [];
+  await visualizeText({ text: "compare", kind: "auto" }, (m) => metas.push(m), (s) => specs.push(s), undefined, fakeFetch);
+  assert.deepEqual(sent, [{ text: "compare", kind_hint: "auto", data: "", simple: false }]);
+  assert.deepEqual(metas.map((m) => m.type), ["picked", "done"]);
+  assert.deepEqual(specs, [spec, { ...spec, rows: [["x"]] }]);
 });

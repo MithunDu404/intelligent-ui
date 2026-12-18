@@ -1,30 +1,23 @@
 import { formatNumber } from "../spec-text.ts";
+import { toEye, toVec, wayRound, type Vec } from "./sphere.ts";
 
 export type Spot = [lat: number, lon: number];
 const STEPS = 48;
 
 /** The shortest way over the globe between two places, as a plane would fly it. Longitudes go on past 180, so it never jumps across the map. */
 export function flight(from: Spot, to: Spot): Spot[] {
-  const rad = Math.PI / 180;
-  const vector = ([lat, lon]: Spot) => [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)];
-  const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const unit = (v: number[]) => { const n = Math.hypot(...v) || 1; return v.map((k) => k / n); };
-  const [a, b] = [vector(from), vector(to)];
-  const angle = Math.acos(Math.min(1, Math.max(-1, a.reduce((n, v, i) => n + v * b[i], 0))));
+  const a = toVec({ lat: from[0], lon: from[1] });
+  const { angle, side } = wayRound(a, toVec({ lat: to[0], lon: to[1] }));
   if (angle < 1e-6) return [from, to];
-  const turn = cross(a, b);
-  const axis = Math.hypot(...turn) > 1e-6 ? unit(turn) : unit(cross(a, Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
-  const side = cross(axis, a);
   let last = from[1];
   return Array.from({ length: STEPS + 1 }, (_, i): Spot => {
     const t = i / STEPS;
     const [c, s] = [Math.cos(t * angle), Math.sin(t * angle)];
-    const [x, y, z] = a.map((v, k) => v * c + side[k] * s);
-    let lon = Math.atan2(y, x) / rad;
+    let { lat, lon } = toEye(a.map((v, k) => v * c + side[k] * s) as Vec);
     while (lon - last > 180) lon -= 360;
     while (last - lon > 180) lon += 360;
     last = lon;
-    return [Math.atan2(z, Math.hypot(x, y)) / rad, lon];
+    return [lat, lon];
   });
 }
 

@@ -11,7 +11,7 @@ const REACH = 2.4;         // how many links away they still push each other
 const AIR = 7;             // px kept free around a name
 type Measure = (text: string, weight?: number, size?: number) => number;
 
-export interface Dot { name: string; group: string | null; note: string | null; lines: string[]; r: number; half: number; x: number; y: number }
+interface Dot { name: string; group: string | null; note: string | null; lines: string[]; r: number; half: number; x: number; y: number }
 export interface Edge { link: Link; from: number; to: number; bend: number; wide: number }
 export interface Laid { dots: Dot[]; edges: Edge[]; height: number; unknown: string[]; more: number; moreLinks: number }
 interface Box { half: number; top: number; bottom: number }

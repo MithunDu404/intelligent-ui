@@ -4,7 +4,7 @@ import httpx2 as httpx
 import pytest
 from openai import AsyncOpenAI
 
-from app.spec_writer import (CHOICES, CLASSIFY_SYSTEM, DEMO_SPECS, WIDGET, OpenRouterSpecWriter, DocStore,
+from app.spec_writer import (CHOICES, CLASSIFY_SYSTEM, DEMO_SPECS, WIDGET, OpenRouterSpecWriter,
                              component_schema, demo_write_spec)
 from schemas.components import COMPONENTS, Widget, visual_adapter
 from schemas.streamer import PatchStreamer
@@ -19,18 +19,12 @@ def test_every_schema_is_strict_safe(component):
 @pytest.mark.parametrize("component", list(DEMO_SPECS))
 @pytest.mark.asyncio
 async def test_demo_specs_stream_to_valid_specs(component):
-    text = "".join([c async for c in demo_write_spec(component, "x", [], delay=0)])
+    text = "".join([c async for c in demo_write_spec(component, "x", "", delay=0)])
     spec = json.loads(text)
     if component == WIDGET:
         Widget.model_validate(spec)
     else:
         assert visual_adapter.validate_python(spec).component == component
-
-
-def test_doc_store_resolves_known_refs_and_passes_text_through():
-    d = DocStore()
-    d.put("q3", "Q1 3, Q2 5")
-    assert d.resolve(["q3", "sales are flat"]) == "[q3]\nQ1 3, Q2 5\n\nsales are flat"
 
 
 def sse_body(text_chunks, finish_reason="stop"):
@@ -67,8 +61,7 @@ async def test_openrouter_writer_streams_structured_output():
     spec = json.dumps(DEMO_SPECS["table"])
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(200, split(spec), "stop")], seen), model="openai/gpt-4.1")
-    ref = w.docs.put("input", "Basic 299, Plus 449, Max 699")
-    out = "".join([c async for c in w("table", "compare the plans", [ref])])
+    out = "".join([c async for c in w("table", "compare the plans", "Basic 299, Plus 449, Max 699")])
     assert json.loads(out) == DEMO_SPECS["table"]
     body = seen[0]
     assert body["model"] == "openai/gpt-4.1" and body["stream"] is True
@@ -110,7 +103,7 @@ async def test_each_kind_goes_to_the_model_chosen_for_it(component, simple, want
     ms.save(ms.SavedSettings(**{role: ms.RoleChoice(model=f"a/{role}", thinking="high" if role == "complex" else "off") for role in ms.ROLES}))
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(200, ["{}"], "stop")], seen), simple=simple)
-    assert [c async for c in w(component, "x", [])] == ["{}"]
+    assert [c async for c in w(component, "x", "")] == ["{}"]
     assert seen[0]["model"] == f"a/{want}"
     assert seen[0]["reasoning"] == ({"effort": "high"} if want == "complex" else {"enabled": False})
 
@@ -128,7 +121,7 @@ async def test_falls_back_to_json_mode_when_model_lacks_json_schema():
     spec = json.dumps(DEMO_SPECS["diagram"])
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(spec), "stop")], seen), extra={})
-    out = "".join([c async for c in w("diagram", "how login works", [])])
+    out = "".join([c async for c in w("diagram", "how login works", "")])
     assert json.loads(out) == DEMO_SPECS["diagram"]
     assert seen[1]["response_format"] == {"type": "json_object"}
     assert "JSON Schema" in seen[1]["messages"][0]["content"]
@@ -139,7 +132,7 @@ async def test_writer_raises_when_cut_off():
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(200, ['{"component":'], "length")], seen))
     with pytest.raises(RuntimeError, match="stopped before the end"):
-        _ = [c async for c in w("table", "x", [])]
+        _ = [c async for c in w("table", "x", "")]
 
 
 @pytest.mark.asyncio
@@ -158,9 +151,9 @@ async def test_json_mode_fallback_strips_fences_and_prose_while_streaming():
     fenced = f"Sure, here is the diagram:\n```json\n{spec}\n```\nHope that helps!"
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(400, [], None), (200, split(fenced, 5), "stop")], seen), extra={})
-    streamer = PatchStreamer("v1")
+    streamer = PatchStreamer()
     buf, envs = "", []
-    async for chunk in w("diagram", "how login works", []):
+    async for chunk in w("diagram", "how login works", ""):
         buf += chunk
         envs += streamer.feed(buf)
     assert json.loads(buf) == DEMO_SPECS["diagram"]
@@ -197,7 +190,7 @@ async def test_an_error_that_will_not_change_is_not_asked_about_again(why):
     seen: list = []
     w = OpenRouterSpecWriter(client=fake_client([(400, [], None)], seen, why), model="a/b")
     with pytest.raises(BadRequestError):
-        _ = [c async for c in w("table", "x", [])]
+        _ = [c async for c in w("table", "x", "")]
     assert len(seen) == 1
 
 

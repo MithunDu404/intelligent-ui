@@ -68,10 +68,10 @@ const LISTS: Partial<Record<VisualSpec["component"], Listed>> = {
   },
 };
 
-export type Gridded = Heatmap | RadarChart;
+type Gridded = Heatmap | RadarChart;
 /** A chart with a number for each pair of a row and a column. */
 export const isGridded = (spec: AnySpec): spec is Gridded => spec.component === "heatmap" || spec.component === "radar_chart";
-export const columnsOf = (spec: Gridded) => (spec.component === "heatmap" ? spec.columns : spec.axes.map((a) => a.label));
+const columnsOf = (spec: Gridded) => (spec.component === "heatmap" ? spec.columns : spec.axes.map((a) => a.label));
 /** The names of its rows and of its columns. Both may have the same one, as in a table of how subjects go together. */
 export const sidesOf = (spec: Gridded): [string[], string[]] => [uniqueNames(spec.rows.map((r) => r.label)), uniqueNames(columnsOf(spec))];
 export const cellName = (row: string, column: string) => `${row}, ${column}`;
@@ -101,7 +101,7 @@ function sizeAt(spec: Of<"treemap">, i: number, above: number[] = []): number {
 export const leavesOf = (spec: Of<"treemap">) => spec.items.filter((_, i) => !childrenAt(spec, i).length).map((x) => ({ label: x.label, value: x.value ?? 0 }));
 
 /** Whether following the links can lead back to where it began. */
-export function goesRound(links: { source: string; target: string }[]): boolean {
+function goesRound(links: { source: string; target: string }[]): boolean {
   const state = new Map<string, "open" | "done">();
   const visit = (place: string): boolean => {
     if (state.has(place)) return state.get(place) === "open";

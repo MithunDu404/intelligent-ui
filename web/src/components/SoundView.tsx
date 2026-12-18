@@ -83,9 +83,7 @@ export default function SoundView({ spec, streaming }: { spec: Sound; streaming:
           </svg>
         )}
       </div>
-      {!streaming && <>
-        {player.bar()}
-      </>}
+      {!streaming && player.bar()}
       <p className="media-about">{spec.caption}{single && <> <span className="quiet">{tones[0].label}{/Hz/.test(tones[0].label) ? "" : `, ${Math.round(tones[0].hz! * 10) / 10} Hz`}. The line shows {TURNS} of its waves, which take {Number(((TURNS / tones[0].hz!) * 1000).toPrecision(2))} milliseconds.</span></>}
         {file && <> <span className="quiet">{file.title}. <Credit file={file} /></span></>}</p>
       {problem && <p className="problem" role="status">{url && !tones.length ? "Its shape" : "The sound"} couldn't be opened: {problem}.</p>}

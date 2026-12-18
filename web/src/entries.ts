@@ -30,7 +30,6 @@ export interface Entry {
   /** The channel of its conversation, when that isn't Main. */
   channel?: string;
 }
-/** `said` is the channel's own answer, when it came after this reply: the user pressed Yes. */
 /** `said`: what the channel answered after a yes from a button; `failed` when that was a failure. */
 export interface Work { id: number; channel: string; did: Did[]; said?: string; failed?: boolean }
 /** `waiting` for the user's yes. Once that can't be given any more, it was not done. `dropped`: the user said no, or went on. */
@@ -38,7 +37,7 @@ export interface Did { step: number; tool: string; what: string; state: "running
 
 /** One state of a visual. `by` is the question that made it; a change made by hand has none. */
 export interface Version {
-  component?: string; spec: unknown; req: DrawRequest; stale: boolean;
+  component?: string; spec: unknown; req: DrawRequest;
   what: string; by?: number; marked?: string[];
   /** Numbers the user typed in by hand. */
   typed?: number[];
@@ -59,7 +58,7 @@ export interface Item extends Omit<Version, "what" | "by"> {
 }
 
 const versionsOf = (item: Item): Version[] => item.versions
-  ?? [{ component: item.component, spec: item.spec, req: item.req, stale: item.stale, marked: item.marked, typed: item.typed, what: "First version" }];
+  ?? [{ component: item.component, spec: item.spec, req: item.req, marked: item.marked, typed: item.typed, what: "First version" }];
 
 export const touch = (item: Item, by: number | undefined): Item => (by === undefined ? item : { ...item, touched: [...(item.touched ?? []), by] });
 /** Adds a version after the one on show. Versions that had been undone are dropped, as Undo does everywhere. */
@@ -68,8 +67,8 @@ export function withVersion(item: Item, next: Version): Item {
   return showVersion(touch({ ...item, versions }, next.by), versions.length - 1);
 }
 export function showVersion(item: Item, at: number): Item {
-  const { component, spec, req, stale, marked, typed } = item.versions![at];
-  return { ...item, component, spec, req, stale, marked, typed, at, failed: undefined };
+  const { component, spec, req, marked, typed } = item.versions![at];
+  return { ...item, component, spec, req, marked, typed, at, failed: undefined };
 }
 
 /** A chat put away, or kept for later, can't be answered any more: what waited for a yes there was not done. */
@@ -96,12 +95,11 @@ function didIn({ steps }: Turn, titles?: ReadonlyMap<string, string>): Did[] {
 export function entriesFrom(turns: Turn[], talk = 0, channel = "", titles?: ReadonlyMap<string, string>): Entry[] {
   const out: Entry[] = [];
   for (const t of turns) {
-    if (t.role === "user") {
-      out.push({ order: t.id, question: t.text, spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk, ...(channel && { channel }) });
-      continue;
-    }
     // Gemini Live can answer before its words for the question arrive: the answer stands on its own.
-    if (!out.length) out.push({ order: t.id, question: "", spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk, ...(channel && { channel }) });
+    if (t.role === "user" || !out.length) {
+      out.push({ order: t.id, question: t.role === "user" ? t.text : "", spoken: !!t.spoken, text: "", status: "", pending: false, stopped: false, talk, ...(channel && { channel }) });
+    }
+    if (t.role === "user") continue;
     const entry = out.at(-1)!;
     const running = t.steps?.find((s) => s.status === "running");
     const now = didIn(t, titles);

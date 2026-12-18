@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { langOf, type Entry, type Item } from "./entries.ts";
-import { COMPONENT_META, Icon, IconButton, Kind } from "./icons.tsx";
+import { Icon, IconButton, Kind } from "./icons.tsx";
 import { closedStill } from "./late.tsx";
 import { searcher } from "./search.ts";
 import { useDialog } from "./use-dialog.ts";

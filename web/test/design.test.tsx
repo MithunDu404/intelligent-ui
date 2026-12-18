@@ -6,7 +6,6 @@ import { Skeleton } from "../src/Skeleton.tsx";
 import { ThemeContext, CHART_COLORS } from "../src/theme.ts";
 import { isSideways, toOption } from "../src/components/bar-chart-option.ts";
 import { fitsData, namedAtEnds, toLineOption } from "../src/components/line-chart-option.ts";
-import { nextPhase, type VoicePhase, type VoiceSignal } from "../src/voice-state.ts";
 import { buildSrcDoc } from "../src/sandbox-doc.ts";
 
 await getReady(["table", "math"]);
@@ -83,19 +82,6 @@ test("views render inside either theme", async () => {
   }
 });
 
-test("voice phases follow the conversation", () => {
-  const run = (signals: VoiceSignal[], from: VoicePhase = "off") => signals.reduce(nextPhase, from);
-  assert.equal(run(["connect"]), "connecting");
-  assert.equal(run(["connect", "ready"]), "listening");
-  assert.equal(run(["connect", "ready", "userStarted"]), "hearing");
-  assert.equal(run(["connect", "ready", "userStarted", "userStopped"]), "thinking");
-  assert.equal(run(["connect", "ready", "userStarted", "userStopped", "botStarted"]), "speaking");
-  assert.equal(run(["connect", "ready", "botStarted", "botStopped"]), "listening");
-  assert.equal(run(["connect", "ready", "botStarted", "userStarted"]), "hearing", "talking over the bot interrupts it");
-  assert.equal(run(["connect", "ready", "botStarted", "disconnected"]), "off");
-  assert.equal(run(["userStarted", "botStarted"]), "off", "events before connecting are ignored");
-});
-
 test("widgets report their height so the frame can fit them", () => {
   const doc = buildSrcDoc("<p>hi</p>");
   assert.match(doc, /__widget_height/);
@@ -111,7 +97,7 @@ test("the model picker puts our picks first, leaves out what can't do the job, a
     { id: "openai/gpt-6-luna", name: "GPT-6 Luna", badge: "Fastest for voice", roles: both.slice(1), best_for: [], price_in: 0.1, price_out: 0.5, why: "Quick.", thinking: "off" as const },
     { id: "a/first", name: "First", badge: "Best quality", roles: both.slice(0, 1).concat("complex"), best_for: ["complex" as const], price_in: 2, price_out: 10, why: "Richest.", thinking: "off" as const },
   ];
-  const model = (id: string, name: string, structured = true) => ({ id, name, context: 8000, price_in: 1, price_out: 2, tools: true, structured, levels: structured ? ["low" as const, "high" as const] : [], default_level: "high", badge: null });
+  const model = (id: string, name: string, structured = true) => ({ id, name, price_in: 1, price_out: 2, tools: true, structured, levels: structured ? ["low" as const, "high" as const] : [], default_level: "high", badge: null });
   const models = { source: "openrouter" as const, models: [model("a/first", "First"), model("openai/gpt-6-luna", "GPT-6 Luna"), model("anthropic/claude-haiku-5.5", "Claude Haiku 5.5"), model("zeta/no-json", "Zeta", false)] };
   const props = { picks, models, disabled: false, onChange: () => {}, onRefresh: () => {} };
   const now = (id: string) => ({ model: id, thinking: "off" as const, source: "settings" as const });

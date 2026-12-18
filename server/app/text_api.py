@@ -1,8 +1,8 @@
 """Text path: any text task gets a visual, without voice.
 
 POST /api/visualize {"text": "...", "kind_hint": "auto"} answers with Server-Sent Events.
-Each event's data is one envelope, the same ui.render / ui.patch / ui.ref shapes the voice
-bot sends over RTVI, so the browser uses one VisualStore for both paths.
+Each event's data is the start of the visual (ui.render) or a change to it (ui.patch), in order.
+"meta" events say which visual was picked and how it ended.
 """
 from __future__ import annotations
 
@@ -19,15 +19,14 @@ from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
 from app import hosted, model_settings
-from app.api import store_envelope
 from app.lookups import fallback_found, look_up
 from app.router import route
-from app.spec_writer import WIDGET, DocStore, llm_available, make_writer
+from app.spec_writer import WIDGET, llm_available, make_writer
 from app.spending import not_too_often, over_budget
 from app.voice_api import same_site, warm_up
 from schemas.check import faults
 from schemas.components import COMPONENTS
-from schemas.streamer import PatchStreamer, envelope_or_ref
+from schemas.streamer import PatchStreamer
 
 router = APIRouter()
 BEAT = 0.06   # seconds between two patches: a chart takes longer than this to move to its next form
@@ -67,57 +66,54 @@ def sse(data: dict, event: str | None = None) -> str:
     return f"{head}data: {json.dumps(data, separators=(',', ':'))}\n\n"
 
 
-async def visualize_events(req: VisualizeRequest, writer=None, classify=None, mode: str | None = None
-                           ) -> AsyncIterator[str]:
-    docs = DocStore()
+async def text_so_far(chunks: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Everything written up to now, after each piece."""
+    buf = ""
+    async with aclosing(chunks):
+        async for chunk in chunks:
+            buf += chunk
+            if len(buf) > MAX_SPEC:
+                raise RuntimeError("it grew far too long")
+            yield buf
+
+
+async def visualize_events(req: VisualizeRequest, writer=None, classify=None) -> AsyncIterator[str]:
     began = time.monotonic()
     component = None
     if writer is None:
-        writer, classify, mode = make_writer(docs, req.simple)
-    else:
-        docs = getattr(writer, "docs", docs)
-    session = uuid.uuid4().hex                       # the token for any by-reference envelopes
-    yield sse({"type": "session", "token": session, "mode": mode}, "meta")
+        writer, classify = make_writer(req.simple)
     try:
         component = await pick_component(req.text, req.kind_hint, classify)
         if component is None:
             yield sse({"type": "none", "reason": "no visual fits this text"}, "meta")
             return
-        vid = uuid.uuid4().hex[:12]
-        yield sse({"type": "picked", "visual_id": vid, "component": component}, "meta")
-        refs = [docs.put("data", req.data)] if req.data else []
-        streamer, buf, fed = PatchStreamer(vid), "", 0.0
-        store = lambda v, seq, raw: store_envelope(session, v, seq, raw)  # noqa: E731
-        async with aclosing(writer(component, req.text, refs)) as chunks:
-            async for chunk in chunks:
-                buf += chunk
-                if len(buf) > MAX_SPEC:
-                    raise RuntimeError("it grew far too long")
+        yield sse({"type": "picked", "visual_id": uuid.uuid4().hex[:12], "component": component}, "meta")
+        data = f"[data]\n{req.data}" if req.data else ""
+        streamer, buf, fed = PatchStreamer(), "", 0.0
+        async with aclosing(text_so_far(writer(component, req.text, data))) as texts:
+            async for buf in texts:
                 if (now := time.monotonic()) - fed < BEAT:
                     continue
                 fed = now
                 for env in streamer.feed(buf):
-                    yield sse(envelope_or_ref(env, store))
+                    yield sse(env)
         for env in streamer.feed(buf):
-            yield sse(envelope_or_ref(env, store))
+            yield sse(env)
         if wrong := faults(component, buf):
             logger.warning("{} came out wrong, asking once more: {}", component, "; ".join(wrong))
-            again = docs.put("your last answer", f"{buf}\n\nIt can't be used: {'; '.join(wrong)}. Write the whole visual again, with that put right.")
-            async with aclosing(writer(component, req.text, [*refs, again])) as chunks:
-                buf = ""
-                async for chunk in chunks:
-                    buf += chunk
-                    if len(buf) > MAX_SPEC:
-                        raise RuntimeError("it grew far too long")
+            again = f"[your last answer]\n{buf}\n\nIt can't be used: {'; '.join(wrong)}. Write the whole visual again, with that put right."
+            buf = ""
+            async for buf in text_so_far(writer(component, req.text, f"{data}\n\n{again}" if data else again)):
+                pass
             if wrong := faults(component, buf):
                 raise RuntimeError(f"the AI model wrote it wrongly twice ({wrong[0]})")
             for env in streamer.feed(buf):
-                yield sse(envelope_or_ref(env, store))
+                yield sse(env)
         demo = os.getenv("INTELLIGENT_UI_DEMO") == "1"
         if found := fallback_found(component, streamer.last, "demo mode looks nothing up") if demo else await look_up(component, streamer.last):
-            yield sse(envelope_or_ref(streamer.add(found), store))
+            yield sse(streamer.add(found))
         logger.info("{} written in {:.1f} s", component, time.monotonic() - began)
-        yield sse({"type": "done", "visual_id": vid, "seq": streamer.seq}, "meta")
+        yield sse({"type": "done"}, "meta")
     except Exception as e:  # report, don't hang the stream
         logger.warning("{} failed after {:.1f} s: {!r}", component or "choosing a visual", time.monotonic() - began, e)
         yield sse({"type": "error", "message": said(e)}, "meta")

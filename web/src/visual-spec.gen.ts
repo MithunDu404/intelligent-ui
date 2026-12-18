@@ -1,4 +1,4 @@
-/* Generated from schemas/visual_spec.schema.json. Do not edit. */
+/* Generated from visual_spec.schema.json. Do not edit. */
 
 export type VisualSpec =
   | BarChart

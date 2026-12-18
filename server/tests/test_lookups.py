@@ -91,11 +91,11 @@ async def test_only_a_route_is_looked_up(monkeypatch):
 
 
 def test_what_was_found_is_one_more_patch():
-    s = PatchStreamer("v")
+    s = PatchStreamer()
     s.feed('{"title": "T"}')
     env = s.add({"found": {"km": 1}})
-    assert env["seq"] == 2 and env["ops"] == [{"op": "add", "path": "/found", "value": {"km": 1}}]
-    assert s.snapshot()["spec"] == {"title": "T", "found": {"km": 1}}
+    assert env["ops"] == [{"op": "add", "path": "/found", "value": {"km": 1}}]
+    assert s.last == {"title": "T", "found": {"km": 1}}
 
 
 def test_each_kind_has_a_valid_sample():

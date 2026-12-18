@@ -152,6 +152,13 @@ async def save(v: Visit) -> None:
 _sessions: dict[str, float] = {}
 
 
+async def _session(cookie: str) -> httpx.Response:
+    try:
+        return await http().get(f"{auth_url()}/get-session", headers={"cookie": cookie})
+    except httpx.HTTPError as e:
+        raise Refused(502, "The sign-in service can't be reached.") from e
+
+
 async def has_session(cookie: str | None) -> bool:
     """Whether the browser's Neon Auth cookie is a live sign-in. For files opened by <img> and <video>, which send no token."""
     if not cookie:
@@ -162,13 +169,8 @@ async def has_session(cookie: str | None) -> bool:
     seen = hashlib.sha256(cookie.encode()).hexdigest()
     if seen in _sessions:
         return True
-    try:
-        r = await http().get(f"{auth_url()}/get-session", headers={"cookie": cookie})
-    except httpx.HTTPError as e:
-        raise Refused(502, "The sign-in service can't be reached.") from e
-    if r.status_code != 200:
-        return False
-    if r.json() is None:
+    r = await _session(cookie)
+    if r.status_code != 200 or r.json() is None:
         return False
     _sessions[seen] = now + SESSION_SECONDS
     return True
@@ -177,10 +179,7 @@ async def has_session(cookie: str | None) -> bool:
 async def cookie_token(cookie: str | None) -> str:
     """A token from the browser's Neon Auth cookie, for the page another site sends the person back to, which carries no token."""
     if cookie:
-        try:
-            r = await http().get(f"{auth_url()}/get-session", headers={"cookie": cookie})
-        except httpx.HTTPError as e:
-            raise Refused(502, "The sign-in service can't be reached.") from e
+        r = await _session(cookie)
         if r.status_code == 200 and (jwt := r.headers.get("set-auth-jwt")):
             return jwt
     raise Refused(401, "Sign in to Intelligent UI in this browser first, then start the app's sign-in again.")

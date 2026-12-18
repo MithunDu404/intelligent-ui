@@ -4,8 +4,9 @@ import { IconButton } from "../icons.tsx";
 import { still } from "../motion.ts";
 import { pointAt, usePicking } from "../pick.ts";
 import { CHART_COLORS, useTheme } from "../theme.ts";
-import { measure, useWidth } from "../use-width.ts";
+import { measure, pinched, useNextFrame, useWidth, useWindowHeight } from "../use-width.ts";
 import type { Point3 } from "../visual-spec.gen.ts";
+import { whileSeen } from "../while-seen.ts";
 import { drawOn, getEngine, onRestored } from "./engine.ts";
 import { marksAlong } from "./plane-math.ts";
 import { dispose, distanceFor, fade, lineThrough, place, type Ball, type World } from "./solids.ts";
@@ -15,7 +16,6 @@ const STEEPEST = 1.54;      // radians: straight down would lose which way is up
 const NEAREST = 0.35;
 const FURTHEST = 2.5;
 const TURN = 0.008;         // radians for each px dragged
-const FRAME = 0.05;
 const ALL_NAMES = 14;       // with more named parts, only the one pointed at is named
 const LINE = 18;
 const SHARP = 2;            // also on a plain screen: a saved image is that sharp
@@ -72,12 +72,7 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
   const [over, setOver] = useState("");
   const calm = useRef(still()).current;
   const [playing, setPlaying] = useState(false);
-  const [vh, setVh] = useState(() => window.innerHeight);
-  useEffect(() => {
-    const onResize = () => setVh(window.innerHeight);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+  const vh = useWindowHeight();
   const height = Math.ceil(Math.min(width * 0.72, Math.max(420, vh * 0.58)));
 
   const stage = useMemo(() => {
@@ -162,24 +157,14 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
       node.style.opacity = lit ? "" : "0.4";
     }
   };
-  const asked = useRef(0);
-  const redraw = useRef(() => { cancelAnimationFrame(asked.current); asked.current = requestAnimationFrame(() => draw.current()); }).current;
+  const redraw = useNextFrame(draw);
   useLayoutEffect(() => { draw.current(); }, [stage, width, height, on, over]);
-  useEffect(() => { const off = onRestored(redraw); return () => { off(); cancelAnimationFrame(asked.current); }; }, [redraw]);
+  useEffect(() => onRestored(redraw), [redraw]);
   useEffect(() => { eye.current = { ...start }; setMoved(false); redraw(); }, [start, redraw]);
   useEffect(() => { time.current = 0; setPlaying(!!world?.moves && !calm); }, [world, calm]);
   useEffect(() => {
     if (!playing) return;
-    let [last, frame, seen] = [0, 0, true];
-    const watch = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
-    watch.observe(ref.current!);
-    const tick = (now: number) => {
-      if (seen) { time.current += last ? Math.min(FRAME, (now - last) / 1000) : 0; draw.current(); }
-      last = now;
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
+    return whileSeen(ref.current!, (passed) => { time.current += passed; draw.current(); });
   }, [playing, ref]);
 
   function look(round: number, up: number, near = 1) {
@@ -204,12 +189,10 @@ export function Space({ title, alt, view, world, axes: how = "none", named = tru
   function move(e: PointerEvent<SVGSVGElement>) {
     if (!e.buttons) { pointers.delete(e.pointerId); if (drag.current?.id === e.pointerId) drag.current = null; }   // let go of outside the picture
     if (pointers.size >= 2 && pointers.has(e.pointerId)) {
-      const [a, b] = [...pointers.values()];
-      const [ox, oy, od] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(b.x - a.x, b.y - a.y)];
+      const was = pinched([...pointers.values()]);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const [c2, d2] = [...pointers.values()];
-      const [nx, ny, nd] = [(c2.x + d2.x) / 2, (c2.y + d2.y) / 2, Math.hypot(d2.x - c2.x, d2.y - c2.y)];
-      look(-(nx - ox) * TURN, (ny - oy) * TURN, od > 0 && nd > 0 ? od / nd : 1);
+      const now = pinched([...pointers.values()]);
+      look(-(now.x - was.x) * TURN, (now.y - was.y) * TURN, was.dist / now.dist);
       return;
     }
     const d = drag.current;

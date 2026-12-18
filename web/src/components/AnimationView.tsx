@@ -5,12 +5,12 @@ import { keep, onStill, recall, still } from "../motion.ts";
 import { usePicking } from "../pick.ts";
 import { PickList } from "../PickList.tsx";
 import type { Scene } from "../visual-spec.gen.ts";
+import { whileSeen } from "../while-seen.ts";
 import { spotOf, stageSize } from "./picture.ts";
 import type { XY } from "./plane-math.ts";
 import { posesAt, stepAt, strangers, timesOf, type AlongPath } from "./scene.ts";
 import { Stage } from "./Stage.tsx";
 
-const FRAME = 0.05;      // seconds: the most one frame counts, so nothing jumps after a pause
 const MAX_PATHS = 200;
 const paths = new Map<string, SVGPathElement>();
 const along: AlongPath = (d, share) => {
@@ -56,19 +56,11 @@ export default function AnimationView({ spec, streaming }: { spec: Scene; stream
 
   useEffect(() => {
     if (!playing || whole <= 0) { if (playing) setPlaying(false); return; }
-    let [last, frame, seen] = [0, 0, true];
-    const watch = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
-    watch.observe(box.current!);
-    const tick = (now: number) => {
-      const passed = last && seen ? Math.min(FRAME, (now - last) / 1000) : 0;
-      last = now;
+    return whileSeen(box.current!, (passed) => {
       const next = latest.current + passed;
-      if (until !== null && next >= until) { setAt(until); setPlaying(false); return; }
-      if (next < whole) setAt(next); else if (spec.loop) setAt(0); else { setAt(whole); setPlaying(false); return; }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
+      if (until !== null && next >= until) { setAt(until); setPlaying(false); return false; }
+      if (next < whole) setAt(next); else if (spec.loop) setAt(0); else { setAt(whole); setPlaying(false); return false; }
+    });
   }, [playing, until, whole, spec.loop]);
 
   const [step, into] = stepAt(times, Math.min(at, whole));

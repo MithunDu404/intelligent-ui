@@ -7,7 +7,7 @@ const MOST_CHARS = 16_000;   // the visual writer takes 20,000, and the question
 const MOST_BYTES = 5_000_000;
 /** Pasted text longer than this becomes a file, so the question stays readable. */
 export const LONG_PASTE = 1000;
-export const TEXT_FILE = /\.(csv|tsv|txt|md|json|log)$/i;
+const TEXT_FILE = /\.(csv|tsv|txt|md|json|log)$/i;
 
 /** Keeps whole lines, as many as fit. */
 export function attach(name: string, content: string): Attached {

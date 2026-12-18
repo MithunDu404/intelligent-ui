@@ -131,7 +131,7 @@ export default function GeometryView({ spec, streaming }: { spec: Geometry; stre
     const ps = (s.points ?? []).map((n) => spots.get(n));
     return ps.length >= NEEDS[s.kind] && ps.every(Boolean) ? [{ ...s, name: names[i], ps: ps as XY[] }] : [];
   });
-  const broken = names.filter((n, i) => (spec.shapes[i].points ?? []).length < NEEDS[spec.shapes[i].kind] || (spec.shapes[i].points ?? []).some((p) => !spec.points.some((q) => q.name === p)));
+  const broken = names.filter((_, i) => (spec.shapes[i].points ?? []).length < NEEDS[spec.shapes[i].kind] || (spec.shapes[i].points ?? []).some((p) => !spec.points.some((q) => q.name === p)));
   const textOf = (s: (typeof shapes)[number]) => [s.label, s.measure && measureOf(s.kind, s.ps)].filter(Boolean).join(" = ");
   if (!streaming && !spec.points.length) throw new CannotDraw("it has no points");
   if (!streaming && !spots.size) throw new CannotDraw("none of its points have usable positions");

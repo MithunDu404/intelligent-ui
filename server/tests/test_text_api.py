@@ -4,7 +4,7 @@ import jsonpatch
 import pytest
 from fastapi.testclient import TestClient
 
-from app.spec_writer import DocStore, demo_classify, demo_write_spec
+from app.spec_writer import demo_classify, demo_write_spec
 from app.text_api import VisualizeRequest, visualize_events
 from schemas.components import visual_adapter
 
@@ -20,15 +20,14 @@ def parse(events: list[str]):
 async def run(text, kind="auto"):
     writer = lambda c, i, r: demo_write_spec(c, i, r, delay=0)  # noqa: E731
     return parse([e async for e in visualize_events(VisualizeRequest(text=text, kind_hint=kind),
-                                                    writer, demo_classify, "demo")])
+                                                    writer, demo_classify)])
 
 
 @pytest.mark.asyncio
 async def test_text_task_streams_patches_that_rebuild_a_valid_spec(monkeypatch):
     monkeypatch.setattr("app.text_api.BEAT", 0)
     evs = await run("compare the three phone plans")
-    assert evs[0][1]["type"] == "session" and evs[0][1]["mode"] == "demo"
-    assert evs[1][1] == {"type": "picked", "visual_id": evs[1][1]["visual_id"], "component": "table"}
+    assert evs[0][1] == {"type": "picked", "visual_id": evs[0][1]["visual_id"], "component": "table"}
     envs = [d for kind, d in evs if kind == "message"]
     assert envs[0]["type"] == "ui.render" and len(envs) > 2
     doc = envs[0]["spec"]
@@ -41,27 +40,26 @@ async def test_text_task_streams_patches_that_rebuild_a_valid_spec(monkeypatch):
 @pytest.mark.asyncio
 async def test_widget_hint_goes_to_the_sandbox_tier():
     evs = await run("a calculator for loan EMIs", "widget")
-    assert evs[1][1]["component"] == "widget"
+    assert evs[0][1]["component"] == "widget"
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["line_chart", "bar_chart", "table", "diagram", "map", "math"])
 async def test_a_named_visual_is_used_whatever_the_words_suggest(kind):
     evs = await run("compare sales by region on a map", kind)
-    assert evs[1][1]["component"] == kind
+    assert evs[0][1]["component"] == kind
 
 
 @pytest.mark.asyncio
 async def test_data_reaches_the_writer_but_does_not_pick_the_visual():
     seen = []
 
-    async def writer(component, intent, refs):
-        seen.append((component, intent, writer.docs.resolve(refs)))
+    async def writer(component, intent, data):
+        seen.append((component, intent, data))
         yield json.dumps({"component": component})
 
-    writer.docs = DocStore()
     req = VisualizeRequest(text="the plans side by side, as a table", data="trend over time: Jan 1, Feb 2")
-    parse([e async for e in visualize_events(req, writer, demo_classify, "demo")])
+    parse([e async for e in visualize_events(req, writer, demo_classify)])
     component, intent, data = seen[0]
     assert component == "table" and "trend" not in intent and "Jan 1, Feb 2" in data
 
@@ -99,7 +97,7 @@ async def test_an_answer_with_no_visual_in_it_is_an_error():
         yield "sorry, no json here"
 
     bad = parse([e async for e in visualize_events(VisualizeRequest(text="compare a", kind_hint="table"),
-                                                    bad_writer, demo_classify, "demo")])
+                                                    bad_writer, demo_classify)])
     assert bad[-1][1]["type"] == "error"
 
 
@@ -116,7 +114,7 @@ async def test_lookup_failure_keeps_written_visual_with_problem(monkeypatch):
 
     monkeypatch.setattr(geo, "find_route", boom)
     evs = parse([e async for e in visualize_events(VisualizeRequest(text="route from A to B", kind_hint="map"),
-                                                    map_writer, demo_classify, "demo")])
+                                                    map_writer, demo_classify)])
     envs = [d for k, d in evs if k == "message"]
     doc = envs[0]["spec"]
     for e in envs[1:]:
@@ -150,12 +148,11 @@ def writes(*answers):
     """A writer that gives these answers in turn, and keeps what it was asked."""
     left, seen = list(answers), []
 
-    async def writer(component, intent, refs):
-        seen.append((intent, writer.docs.resolve(refs)))
+    async def writer(component, intent, data):
+        seen.append((intent, data))
         text = left.pop(0)
         for i in range(0, len(text), 20):
             yield text[i:i + 20]
-    writer.docs = DocStore()
     return writer, seen
 
 
@@ -168,7 +165,7 @@ GOOD = json.dumps({"component": "map", "title": "Delhi", "markers": [{"name": "D
                                      (GOOD.replace("77.2", '"77.2"'), "valid number")])
 async def test_a_wrong_visual_is_asked_for_once_more_with_the_reason(bad, why):
     writer, seen = writes(bad, GOOD)
-    evs = parse([e async for e in visualize_events(VisualizeRequest(text="Delhi on a map", kind_hint="map"), writer, demo_classify, "x")])
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="Delhi on a map", kind_hint="map"), writer, demo_classify)])
     envs = [d for k, d in evs if k == "message"]
     doc = envs[0]["spec"]
     for e in envs[1:]:
@@ -181,7 +178,7 @@ async def test_a_wrong_visual_is_asked_for_once_more_with_the_reason(bad, why):
 async def test_a_visual_that_is_wrong_twice_is_an_error_not_done():
     empty = json.dumps({"component": "bar_chart", "title": "Sales", "unit": None, "bars": []})
     writer, seen = writes(empty, empty)
-    evs = parse([e async for e in visualize_events(VisualizeRequest(text="sales", kind_hint="bar_chart"), writer, demo_classify, "x")])
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="sales", kind_hint="bar_chart"), writer, demo_classify)])
     assert len(seen) == 2 and evs[-1][1]["type"] == "error" and "bars is empty" in evs[-1][1]["message"]
 
 
@@ -191,7 +188,7 @@ async def test_a_visual_that_never_ends_is_stopped():
         yield '{"component":"table","title":"'
         while True:
             yield "x" * 1000
-    evs = parse([e async for e in visualize_events(VisualizeRequest(text="x", kind_hint="table"), endless, demo_classify, "x")])
+    evs = parse([e async for e in visualize_events(VisualizeRequest(text="x", kind_hint="table"), endless, demo_classify)])
     assert evs[-1][1]["type"] == "error" and "too long" in evs[-1][1]["message"]
 
 

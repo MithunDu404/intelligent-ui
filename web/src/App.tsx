@@ -15,7 +15,7 @@ import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
 import { Draft } from "./draft.ts";
 import { late } from "./late.tsx";
-import { aboutApp, appTools, changeConnector, checkConnector, getConnectors, type Asking as AskingApp, type ConnectorList } from "./connectors.ts";
+import { aboutApp, appTools, changeConnector, checkConnector, getConnectors, type Asking as AskingApp, type Connector, type ConnectorList } from "./connectors.ts";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
 import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, unanswered, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
@@ -32,8 +32,7 @@ import { mine } from "./space.ts";
 import { newId, Sketches } from "./sketches.ts";
 import type { Page } from "./SettingsDialog.tsx";
 import { copyText, type AnySpec } from "./spec-text.ts";
-import type { VisualState } from "./store.ts";
-import { MAX_TEXT, visualizeText, type KindHint, type Meta } from "./text-client.ts";
+import { MAX_TEXT, visualizeText, type KindHint } from "./text-client.ts";
 import { Notice } from "./Notice.tsx";
 import { Toast } from "./Toast.tsx";
 import { ThemeContext, useThemePref } from "./theme.ts";
@@ -104,6 +103,11 @@ function readSaved(): Start {
 }
 
 /** A server error without its code and full stop, to go inside a sentence. */
+function promised<T>() {
+  let ends!: { resolve: (value: T) => void; reject: (e: Error) => void };
+  const promise = new Promise<T>((resolve, reject) => { ends = { resolve, reject }; });
+  return { promise, ...ends };
+}
 const plain = (why: string) => why.replace(/^Error code: \d+ - /, "").replace(/\.+$/, "");
 
 const CAN_CHARS = 300;
@@ -208,6 +212,7 @@ export function App() {
       setApps(await getConnectors());
     } catch (e) { wrong("apps", `Your connectors couldn't be loaded (${(e as Error).message}).`); }
   }, [wrong]);
+  const turnOn = (c: Connector) => void changeConnector(c.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${c.name} couldn't be switched on (${(e as Error).message}).`));
   const refreshMemory = useCallback(() => { getMemory().then((m) => { setMemory(m); wrong("memory"); }).catch((e) => wrong("memory", `What is remembered couldn't be loaded (${(e as Error).message}).`)); }, [wrong]);
   useEffect(() => {   // what is likely to be wanted next comes while the page is quiet
     const t = setTimeout(() => { void getReady(); void SettingsDialog.get(); }, QUIET_MS);
@@ -249,9 +254,8 @@ export function App() {
     const ctrl = new AbortController();
     const after = writtenNow();
     drawing.current.set(ctrl, again?.id ?? "");
-    if (again) patch(again.id, { req, streaming: true, spec: undefined, stale: false, failed: undefined });
-    let settle!: { resolve: (p: Picked | null) => void; reject: (e: Error) => void };
-    const type = new Promise<Picked | null>((resolve, reject) => { settle = { resolve, reject }; });
+    if (again) patch(again.id, { req, streaming: true, spec: undefined, failed: undefined });
+    const settle = promised<Picked | null>();
     const failure = (async () => {
       let id = again?.id ?? "";
       let begun = false;
@@ -261,11 +265,11 @@ export function App() {
         else {
           id = visual_id;
           drawing.current.set(ctrl, id);
-          setItems((prev) => [...prev, { id, order, req, component, spec: undefined, streaming: true, stale: false, after }]);
+          setItems((prev) => [...prev, { id, order, req, component, spec: undefined, streaming: true, after }]);
         }
         settle.resolve({ id, component });
-      }, (spec, stale) => patch(id, { spec, stale }), () => settle.resolve(null), !!again);
-      if (id) patch(id, { streaming: false, ...(why && { failed: why }), ...(again && !begun && { component: again.component, spec: again.spec, stale: again.stale }) });
+      }, (spec) => patch(id, { spec }), () => settle.resolve(null), !!again);
+      if (id) patch(id, { streaming: false, ...(why && { failed: why }), ...(again && !begun && { component: again.component, spec: again.spec }) });
       const made = itemsNow.current.find((it) => it.id === id);
       if (!why && (made?.component === "drawing" || made?.component === "animation")) {
         checkDrawn(id, req, order).catch((e) => setExtras((prev) => ({ ...prev, [order]: { ...prev[order], note: `The drawing couldn't be checked: ${plain((e as Error).message)}.` } })));
@@ -273,7 +277,7 @@ export function App() {
       settle.reject(new Error(why));   // does nothing when a type was picked
       return why;
     })();
-    return { picked: type, failure };
+    return { picked: settle.promise, failure };
   }
 
   const [sketches] = useState(() => new Sketches({ add: (item) => setItems((prev) => [...prev, item]), show: patch, order: () => askedNow(), written: writtenNow }));
@@ -283,26 +287,26 @@ export function App() {
     const sketch = itemsNow.current.find((it) => it.id === id);
     if (sketch?.removed) return Promise.resolve({ id: sketch.id, component: sketch.component! });
     if (!spec) return start(req, order, sketch && { ...sketch, req }).picked;
-    const whole: Item = { id: newId(), order, ...sketch, req, component: spec.component, spec, streaming: false, stale: false, after: writtenNow() };
+    const whole: Item = { id: newId(), order, ...sketch, req, component: spec.component, spec, streaming: false, after: writtenNow() };
     setItems((prev) => (sketch ? prev.map((it) => (it.id === sketch.id ? whole : it)) : [...prev, whole]));
     return Promise.resolve({ id: whole.id, component: spec.component });
   }
 
   /** Runs one request to the visual writer. Resolves with what went wrong, or "". */
   async function write(req: DrawRequest, ctrl: AbortController, onType: (component: string, id: string) => void,
-    onSpec: (spec: unknown, stale: boolean) => void, onNone: () => void, noneIsWrong: boolean): Promise<string> {
+    onSpec: (spec: unknown) => void, onNone: () => void, noneIsWrong: boolean): Promise<string> {
     let ended = false;
     let why = "";
-    let newest: VisualState | undefined;
+    let newest: { spec: unknown } | undefined;
     let frame = 0;
-    const draw = () => { cancelAnimationFrame(frame); frame = 0; if (newest) onSpec(newest.spec, newest.stale); newest = undefined; };
+    const draw = () => { cancelAnimationFrame(frame); frame = 0; if (newest) onSpec(newest.spec); newest = undefined; };
     try {
-      await visualizeText(req.text, req.kind, (m: Meta) => {
+      await visualizeText(req, (m) => {
         if (m.type === "picked") onType(m.component, m.visual_id);
         if (m.type === "none") { onNone(); if (noneIsWrong) why = "no visual fits this"; }
         if (m.type === "error") why = plain(m.message);
         if (m.type === "done" || m.type === "none" || m.type === "error") ended = true;
-      }, (store) => store.subscribe((_, v) => { newest = v; frame ||= requestAnimationFrame(draw); }), fetch, ctrl.signal, req.data, req.simple);
+      }, (spec) => { newest = { spec }; frame ||= requestAnimationFrame(draw); }, ctrl.signal);
       if (!ended) why = "the connection closed early";
     } catch (e) {
       why = ctrl.signal.aborted ? "Stopped" : `the connection failed (${plain((e as Error).message)})`;
@@ -322,14 +326,20 @@ export function App() {
     if (!looks_right) redrawAs({ ...req, text: `${req.text}\n\nA look at the finished picture found this wrong: ${reason} Draw it again with that put right.` }, order, id, {}).catch(() => {});   // the visual itself says what went wrong
   }
 
-  /** Draws a new version of a visual. The one on the page stays until the new one is whole. */
-  function redrawAs(req: DrawRequest, order: number, id: string, { spec: ready }: Made) {
+  /** The visual the agent wants to change, when it can be changed now. */
+  function changeable(id: string): Item {
     const item = itemsNow.current.find((it) => it.id === id && !it.removed);
     if (!item) throw new Error(`There is no visual ${id}. The ids are in page_context.`);
     if (item.streaming || item.changing !== undefined) throw new Error("That visual is still being drawn. Tell the user to wait for it.");
     if (editing.current === id) throw new Error("The user is editing its data right now. Tell them to save or cancel that first.");
+    return item;
+  }
+
+  /** Draws a new version of a visual. The one on the page stays until the new one is whole. */
+  function redrawAs(req: DrawRequest, order: number, id: string, { spec: ready }: Made) {
+    const item = changeable(id);
     if (ready && JSON.stringify(item.spec).length < SPEC_CHARS) {   // the agent only saw the start of a longer one
-      patch(id, (it) => withVersion(it, { component: ready.component, spec: ready, stale: false, req, what: "Redrawn", by: order }));
+      patch(id, (it) => withVersion(it, { component: ready.component, spec: ready, req, what: "Redrawn", by: order }));
       return Promise.resolve({ id, component: ready.component });
     }
     const ctrl = new AbortController();
@@ -337,13 +347,12 @@ export function App() {
     patch(id, { changing: order });
     const now = `The current version. Change only what was asked and copy the rest exactly:\n${JSON.stringify({ ...(item.spec as object), found: undefined })}`;   // the server looks things up again, and a road or a molecule would leave no room
     const full = { ...req, data: dataFor(req, order, now.length < MAX_TEXT ? now : "") };
-    let settle!: { resolve: (p: Picked | null) => void; reject: (e: Error) => void };
-    const type = new Promise<Picked | null>((resolve, reject) => { settle = { resolve, reject }; });
+    const settle = promised<Picked | null>();
     void (async () => {
-      let made: { component?: string; spec: unknown; stale: boolean } = { spec: undefined, stale: false };
+      let made: { component?: string; spec: unknown } = { spec: undefined };
       let why = await write(full, ctrl, (component) => { made = { ...made, component }; settle.resolve({ id, component }); },
-        (spec, stale) => { made = { ...made, spec, stale }; }, () => settle.resolve(null), true);
-      if (!why && (made.stale || (made.component !== "widget" && !validateSpec(made.spec).ok))) why = "part of it didn't arrive";
+        (spec) => { made = { ...made, spec }; }, () => settle.resolve(null), true);
+      if (!why && made.component !== "widget" && !validateSpec(made.spec).ok) why = "part of it didn't arrive";
       patch(id, (it) => (why ? { ...it, changing: undefined } : withVersion({ ...it, changing: undefined }, { ...made, req, what: "Redrawn", by: order })));
       if (why) {
         const note = why === "Stopped" ? "The change was stopped. The visual is as it was." : `That change didn't work: ${why}. The visual is as it was.`;
@@ -351,15 +360,12 @@ export function App() {
       }
       settle.reject(new Error(why));
     })();
-    return type;
+    return settle.promise;
   }
 
   /** Changes a visual without drawing it again. `by` is the question that asked for it, when one did. */
   function changeItem(id: string, kind: Change | "undo", names: string[], title = "", by?: number) {
-    const item = itemsNow.current.find((it) => it.id === id && !it.removed);
-    if (!item) throw new Error(`There is no visual ${id}. The ids are in page_context.`);
-    if (item.streaming || item.changing !== undefined) throw new Error("That visual is still being drawn. Tell the user to wait for it.");
-    if (editing.current === id) throw new Error("The user is editing its data right now. Tell them to save or cancel that first.");
+    const item = changeable(id);
     if (kind === "undo") {
       const at = item.at ?? 0;
       if (!item.versions || at === 0) throw new Error("It has no earlier version.");
@@ -372,7 +378,7 @@ export function App() {
     const { spec, marked, what } = change(valid.spec, kind, names, title);
     const left = new Set(namesIn(spec));
     patch(id, (it) => withVersion(it, {
-      component: spec.component, spec, req: it.req, stale: false, typed: it.typed, what, by, marked: marked ?? it.marked?.filter((n) => left.has(n)),
+      component: spec.component, spec, req: it.req, typed: it.typed, what, by, marked: marked ?? it.marked?.filter((n) => left.has(n)),
     }));
     setPicked(null);
     return { what, spec };
@@ -685,7 +691,7 @@ export function App() {
   function edited(item: Item, spec: AnySpec) {
     const had = numbersIn(copyText(item.spec as AnySpec));
     const typed = [...numbersIn(copyText(spec))].filter((n) => !had.has(n));
-    patch(item.id, (it) => withVersion(it, { component: spec.component, spec, req: it.req, stale: false, what: "Edited by you", marked: it.marked, typed: [...(it.typed ?? []), ...typed] }));
+    patch(item.id, (it) => withVersion(it, { component: spec.component, spec, req: it.req, what: "Edited by you", marked: it.marked, typed: [...(it.typed ?? []), ...typed] }));
   }
   const toggle = useCallback((item: string, name: string, range = false) => {
     setPicked((was) => {
@@ -1024,7 +1030,7 @@ export function App() {
                   {here && (
                     <p className="channel-bar" aria-label={`Channel: ${here.name}`}>
                       <Icon name="channel" size={14} /><span lang={langOf(here.name)}>{here.name}</span>
-                      {!here.on && <> · Switched off <button type="button" className="link" onClick={() => void changeConnector(here.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${here.name} couldn't be switched on (${(e as Error).message}).`))}>Turn it on</button></>}
+                      {!here.on && <> · Switched off <button type="button" className="link" onClick={() => turnOn(here)}>Turn it on</button></>}
                       {here.on && (here.problem || here.must_sign_in) && <> · <button type="button" className="link problem" onClick={() => settings("connectors")}>{here.must_sign_in && !here.has_key ? "Sign in" : "Needs attention"}</button></>}
                     </p>
                   )}
@@ -1051,7 +1057,7 @@ export function App() {
           {!shown.length && here && (
             <div data-stay="examples" className="examples">
               {here.problem || !here.on
-                ? <p className="small">{here.on ? here.problem : "This app is switched off."} {!here.on && <><button type="button" className="link" onClick={() => void changeConnector(here.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${here.name} couldn't be switched on (${(e as Error).message}).`))}>Turn it on</button> or </>}
+                ? <p className="small">{here.on ? here.problem : "This app is switched off."} {!here.on && <><button type="button" className="link" onClick={() => turnOn(here)}>Turn it on</button> or </>}
                   <button type="button" className="link" onClick={() => settings("connectors")}>Open Connectors</button></p>
                 : <p className="quiet small">{canSay(here.tools.filter((t) => t.mode !== "off").map((t) => t.title))}</p>}
               {recentList}

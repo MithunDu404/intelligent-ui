@@ -27,7 +27,7 @@ const SUP = ["", "", "²", "³", "⁴", "⁵", "⁶"];
 export const lowered = (formula: string) => formula.replace(/(?<=[A-Za-z)\]])\d+/g, (n) => [...n].map((d) => SUB[Number(d)]).join(""));
 const chargeOf = (n: number) => (n ? `${SUP[Math.abs(n)] ?? Math.abs(n)}${n > 0 ? "⁺" : "⁻"}` : "");
 
-export interface FlatLabel { symbol: string; before: string; after: string; x: number; y: number; color: string }
+interface FlatLabel { symbol: string; before: string; after: string; x: number; y: number; color: string }
 export interface FlatBond { look: "line" | "wedge" | "hash" | "dash" | "wavy"; x1: number; y1: number; x2: number; y2: number; ends: [string, string] }
 export interface Flat { width: number; height: number; labels: FlatLabel[]; bonds: FlatBond[]; spots: { symbol: string; x: number; y: number }[]; hidden: number }
 

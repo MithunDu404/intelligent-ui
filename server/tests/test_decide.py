@@ -118,7 +118,7 @@ async def test_classify_choice_high_and_low_confidence_and_error_propagation(gem
     assert len(seen_or) == 1
 
     monkeypatch.setattr(decide, "_client", lambda: mock_http(lambda _: httpx.Response(429)))
-    evs = [json.loads(e.split("data: ", 1)[1]) async for e in visualize_events(VisualizeRequest(text="something ambiguous"), w, w.classify, "openrouter")]
+    evs = [json.loads(e.split("data: ", 1)[1]) async for e in visualize_events(VisualizeRequest(text="something ambiguous"), w, w.classify)]
     assert evs[-1]["type"] == "error" and "free limit for Gemini Decision" in evs[-1]["message"]
 
 

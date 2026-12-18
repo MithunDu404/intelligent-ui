@@ -17,8 +17,7 @@ def fallback_found(component: str, spec: dict | None, reason: str = "the service
     if component == "sound" and spec and spec.get("query") and not spec.get("tones"):
         return {"found": {"files": [None], "problem": reason}}
     if component == "molecule" and spec:
-        return {"found": {"name": None, "formula": None, "weight": None, "systematic": None, "page": None,
-                          "flat": None, "solid": None, "structure": None, "parts": [], "problem": reason}}
+        return {"found": {**chem.NOTHING, "problem": reason}}
     return None
 
 

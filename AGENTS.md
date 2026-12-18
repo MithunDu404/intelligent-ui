@@ -7,17 +7,18 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - Server (from `server/`, Python 3.12 or newer, venv in `.venv`): `python -m pytest -q`, `uvicorn app.main:app --reload --port 8000`
 - Web (from `web/`): `npm run dev`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:sandbox` (needs Playwright's Chromium)
 - Speed (from `web/`, after `npm run build`, with the server on the build in demo mode: launch config `perf`, port 8020): `node scripts/perf.mjs http://localhost:8020/ <label>`. `DIST=<folder>` serves another build through the same server, to compare two. Uses the computer's Chrome.
-- After changing `server/schemas/components.py`: `python -m schemas.export ../schemas` (from `server/`), then `npm run gen-types` (from `web/`). `npm run build` rewrites that file with LF endings: with no schema change, `git checkout` it
+- After changing `server/schemas/components.py`: `python -m schemas.export` (from `server/`, writes `web/src/visual_spec.schema.json`), then `npm run gen-types` (from `web/`). `npm run build` rewrites `visual-spec.gen.ts` with LF endings: with no schema change, `git checkout` it
 
 ## Gotchas
 
+- Server packages are listed once, in the root `requirements.txt` (Vercel installs it); `server/requirements.txt` adds uvicorn.
 - A field added to an existing component needs a Pydantic default, or chats saved before it won't open. The model must still fill every field (`to_strict(..., for_model=True)`); one marked `SERVER` is left out for the model and filled by `server/app/lookups.py`.
 - A new chart is described once in `web/src/kinds.ts`. Picking, editing, copying, comparing and the table all work from that. Why its numbers can't be drawn is said in `problemOf` there, for the chart and the editor alike.
 - What the schema can't say about a finished visual (a list that must not be empty, a place on the earth, numbers that can't be drawn) goes in `server/schemas/check.py`, in step with `problemOf`; the model is asked once more with that reason.
 - Throw `CannotDraw` (with words for the user) when numbers can't be drawn that way. Never draw something wrong.
 - A visual the app lays out itself draws into an `<svg className="picture">`; saving as an image looks for that class. A colour key beside it is found by its class in `keyOf` (`save-image.ts`).
 - A kind made of rows is drawn from what the agent writes in `show_visual` (`web/src/rows.ts`), without the visual writer, unless `charts` in Settings is `visuals`. A new one needs its columns in `COLUMNS` and words for the model in `ROW_GUIDE`.
-- The page checks visuals with `web/src/fits.ts`, our own small reading of the schema; `test/fits.test.ts` holds it against Ajv. It and `VisualStore` rely on specs never being changed in place.
+- The page checks visuals with `web/src/fits.ts`, our own small reading of the schema; `test/fits.test.ts` holds it against Ajv. It and `patches.ts` rely on specs never being changed in place.
 - Every word of an answer renders `App`. What the sidebar and earlier replies get must stay the same object when nothing in it changed (`useSame`, `useSettled`, `merged`). The typed text is in `Draft`, not in state.
 - The model never writes the address of a file. It writes search words; `server/app/media.py` finds the file and the page opens it through `/api/media` (`ours()` in `Credit.tsx`).
 - Anything that plays calls `startsPlaying`/`stopsPlaying` (`web/src/playing.ts`), so the microphone is off meanwhile.
@@ -37,7 +38,6 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 - The server picks the conversation's model from the Settings page, whatever the page sends.
 - Online mode is on when `NEON_DATA_URL` is set (`server/app/hosted.py`). Every `/api` request but `/api/auth/*` (Neon Auth, passed on by `auth_proxy.py`) and `/api/health` needs the page's Neon token; `/api/media` takes the sign-in cookie, since `<img>` sends no token. Keys come only from the page's `X-IUI-Keys` header, never `keys.json` or `.env`. Settings, connectors and memory go through `store.py`: files at home, the person's rows in Neon online, saved before the answer starts. The page is built online with `VITE_ONLINE=1` (`session.ts`, `SignIn.tsx`, `api-fetch.ts`); what it keeps in `localStorage` is named per account with `mine()` (`space.ts`). Online, an OAuth sign-in can't wait in memory: `_start_online` keeps its PKCE verifier and state in the connector (`pending`), and `finish_online` ends it on the callback, which `hosted.py` ties to the person through their Neon cookie.
 - To test without keys or cost, point `OPENROUTER_BASE_URL` at a local stand-in, or set `INTELLIGENT_UI_DEMO=1`.
-- `server/bot.py`, `server/app/ui_bridge.py`, `web/src/voice.ts`, `connect.ts` and `voice-state.ts` are the old Pipecat voice. The page does not use them.
 - A visual (`Item`) holds versions. It stands in the reply to the last question in `touched`, so changing one moves it down the chat (`placesOf` in `web/src/entries.ts`). `after` is how much of its reply was written before it.
 - `TurnView` is memoized, so pass it nothing made afresh on each render: handlers go through `useSettled`.
 - The kit forgets a chat that is reopened or edited. `systemFor` tells the model what was said before.

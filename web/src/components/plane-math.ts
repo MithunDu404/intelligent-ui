@@ -60,8 +60,8 @@ function jumps(f: (x: number) => number, [x0, y0]: XY, [x1, y1]: XY): boolean {
   }
   return Math.abs(y1 - y0) > first * 0.2 || Math.max(Math.abs(y0), Math.abs(y1)) > Math.max(1, peak) * 4;
 }
+const dist = (a: XY, b: XY) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 function jumps2D(at: (t: number) => XY, t0: number, p0: XY, t1: number, p1: XY): boolean {
-  const dist = (a: XY, b: XY) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const first = dist(p0, p1);
   if (!first) return false;
   for (let i = 0; i < SPLITS; i++) {
@@ -116,7 +116,6 @@ export function tracePieces(f: (x: number) => number, low: number, high: number,
 }
 /** A curve given by where it is at each moment. */
 export function tracePath(at: (t: number) => XY, low: number, high: number, steps: number, span = 10): XY[][] {
-  const dist = (a: XY, b: XY) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const pieces: XY[][] = [];
   let piece: XY[] = [];
   const end = () => { if (piece.length > 1) pieces.push(piece); piece = []; };

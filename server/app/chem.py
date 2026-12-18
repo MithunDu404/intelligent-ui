@@ -305,8 +305,10 @@ async def _large(http: httpx.AsyncClient, name: str, pdb_id: str | None) -> dict
     return {"name": found["title"], "formula": None, "weight": None, "systematic": None, "page": f"https://www.rcsb.org/structure/{found['id']}", "flat": None, "solid": None, "structure": found["id"], "parts": _pieces(found), "problem": None}
 
 
+NOTHING = {"name": None, "formula": None, "weight": None, "systematic": None, "page": None, "flat": None, "solid": None, "structure": None, "parts": []}
+
+
 async def find(name: str, large: bool, pdb_id: str | None, client: httpx.AsyncClient | None = None) -> dict:
-    nothing = {"name": None, "formula": None, "weight": None, "systematic": None, "page": None, "flat": None, "solid": None, "structure": None, "parts": []}
     http = client or _client()
     where = "the protein bank" if large else "PubChem"
     try:
@@ -314,14 +316,14 @@ async def find(name: str, large: bool, pdb_id: str | None, client: httpx.AsyncCl
             raise NotFound("it has no name to look up")
         return await (_large(http, name, pdb_id) if large else _molecule(http, name))
     except NotFound as e:
-        return {**nothing, "problem": str(e)}
+        return {**NOTHING, "problem": str(e)}
     except httpx.HTTPStatusError as e:
-        return {**nothing, "problem": f"{where} answered {e.response.status_code}"}
+        return {**NOTHING, "problem": f"{where} answered {e.response.status_code}"}
     except httpx.HTTPError:
-        return {**nothing, "problem": f"{where} didn't answer"}
+        return {**NOTHING, "problem": f"{where} didn't answer"}
     except (ValueError, KeyError, IndexError, TypeError) as e:
         logger.warning(f"{where} gave an answer that can't be read: {e!r}")
-        return {**nothing, "problem": f"{where} gave an answer that can't be read"}
+        return {**NOTHING, "problem": f"{where} gave an answer that can't be read"}
     finally:
         if client is None:
             await http.aclose()

@@ -1,9 +1,11 @@
-# Only for Vercel (api/index.py): what the app needs online, without the old Pipecat voice. At home use server/requirements.txt.
+# What the server needs, at home and on Vercel (api/index.py).
 fastapi==0.168.0
 pydantic==2.14.4
 jiter==0.19.0
 python-dotenv==1.2.4
 loguru==0.7.3
 httpx==0.29.0
+httpx2==2.18.1
+jsonschema==4.26.0
 mcp==2.3.0
 openai==3.68.0

@@ -2,7 +2,7 @@ import json
 import random
 import time
 import jsonpatch
-from schemas.streamer import PatchStreamer, changes, envelope_or_ref, parse_partial
+from schemas.streamer import PatchStreamer, changes, parse_partial
 
 FULL = json.dumps({"component": "bar_chart", "title": "Sales by quarter", "unit": "INR",
                    "bars": [{"label": f"Q{i}", "value": i * 10} for i in range(1, 5)]})
@@ -14,35 +14,20 @@ def test_partial_mode_hides_unfinished_strings():
 
 
 def test_stream_replays_to_the_same_final_spec():
-    s = PatchStreamer("v1")
+    s = PatchStreamer()
     sent = []
     for n in range(1, len(FULL) + 1, 7):          # chunks of 7 chars, like LLM deltas
         sent += s.feed(FULL[:n])
     sent += s.feed(FULL)
-    # Client side: render, then apply each patch in seq order
     assert sent[0]["type"] == "ui.render"
-    assert [e["seq"] for e in sent] == list(range(1, len(sent) + 1))
     doc = sent[0]["spec"]
     for e in sent[1:]:
         doc = jsonpatch.apply_patch(doc, e["ops"])
     assert doc == json.loads(FULL)
-    print(f"{len(sent)} envelopes for {len(FULL)} bytes")
-
-
-def test_big_envelope_goes_by_reference():
-    stored = {}
-    def store(vid, seq, raw):
-        stored[(vid, seq)] = raw
-        return f"https://api.example.test/visuals/{vid}/{seq}"
-    big = {"type": "ui.render", "visual_id": "v2", "seq": 1, "spec": {"rows": ["x" * 100] * 200}}
-    out = envelope_or_ref(big, store)
-    assert out["type"] == "ui.ref" and out["bytes"] > 12 * 1024
-    small = {"type": "ui.render", "visual_id": "v3", "seq": 1, "spec": {"a": 1}}
-    assert envelope_or_ref(small, store) is small
 
 
 def test_nothing_is_sent_before_there_is_something_to_show():
-    assert PatchStreamer("v4").feed("{") == []
+    assert PatchStreamer().feed("{") == []
 
 
 def test_a_number_waits_until_it_is_whole():
@@ -71,7 +56,7 @@ def test_a_patch_turns_any_document_into_any_other():
 
 def test_a_long_visual_costs_no_more_at_its_end():
     full = json.dumps({"bars": [{"label": f"City {i}", "value": i * 37} for i in range(400)]})
-    s, began = PatchStreamer("v"), time.perf_counter()
+    s, began = PatchStreamer(), time.perf_counter()
     for n in range(1, len(full), 8):
         s.feed(full[:n])
     assert time.perf_counter() - began < 2   # it was 7.5 s when each patch compared everything

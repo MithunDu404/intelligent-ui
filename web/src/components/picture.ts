@@ -21,7 +21,7 @@ const MARKER_REF = /^(?:none|url\(\s*#[A-Za-z_][\w.-]*\s*\))$/i;
 const MAX_CHARS = 60_000;
 const MAX_SHAPES = 1500;
 
-export interface Clean { moving: string; still: string }
+interface Clean { moving: string; still: string }
 
 /** The part as a picture of its own, or null when its SVG is broken. The picture reaches one canvas further on every side, so a part can come in from outside. */
 export function cleanPart(source: string, width: number, height: number): Clean | null {
@@ -82,7 +82,7 @@ export const spotOf = (p: PicturePart, width: number, height: number): XY =>
 export const transformOf = ([x, y]: XY, pose: Pose) =>
   `translate(${x + pose.x} ${y + pose.y}) rotate(${pose.rotate}) scale(${pose.scale} ${pose.scale * pose.scaleY}) translate(${-x} ${-y})`;
 
-export interface NameTag { name: string; lines: string[]; at: XY; x: number; y: number; right: boolean }
+interface NameTag { name: string; lines: string[]; at: XY; x: number; y: number; right: boolean }
 const LINE = 19;
 const APART = 12;
 

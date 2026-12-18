@@ -258,6 +258,14 @@ async def warm(url: str) -> None:
         logger.debug(f"could not open a connection to {url} early: {e!r}")
 
 
+async def google_token(provider: str, setup: dict) -> JSONResponse:
+    try:
+        token = await gemini.mint(setup, client())
+    except gemini.Refused as e:
+        return fail(502 if keys.get("gemini") else 503, str(e))
+    return JSONResponse({"provider": provider, "token": token, "url": gemini.LIVE_WS, "setup": setup}, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/stt-token", dependencies=[Depends(same_site)])
 async def stt_token(request: Request):
     if over_budget():
@@ -266,11 +274,7 @@ async def stt_token(request: Request):
         body = await read_body(request) or {}
         words = body.get("keyterms")
         setup = gemini.transcribe_setup([w for w in words if isinstance(w, str)][:100] if isinstance(words, list) else [])
-        try:
-            token = await gemini.mint(setup, client())
-        except gemini.Refused as e:
-            return fail(502 if keys.get("gemini") else 503, str(e))
-        return JSONResponse({"provider": "gemini", "token": token, "url": gemini.LIVE_WS, "setup": setup}, headers={"Cache-Control": "no-store"})
+        return await google_token("gemini", setup)
     key = keys.get("deepgram")
     if not key:
         return fail(503, "There is no Deepgram key. Add it in Settings.")
@@ -306,11 +310,7 @@ async def live_token(request: Request):
         return fail(400, str(e))
     if setup is None:
         return fail(400, "Bad request body.")
-    try:
-        token = await gemini.mint(setup, client())
-    except gemini.Refused as e:
-        return fail(502 if keys.get("gemini") else 503, str(e))
-    return JSONResponse({"provider": "gemini-live", "token": token, "url": gemini.LIVE_WS, "setup": setup}, headers={"Cache-Control": "no-store"})
+    return await google_token("gemini-live", setup)
 
 
 def number(value, low: float, high: float, normal: float) -> float:

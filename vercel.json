@@ -8,7 +8,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 300,
-      "excludeFiles": "{web/**,research/**,docs/**,db/**,server/tests/**,server/.venv/**,server/bot.py,server/*.json,motion-preview.html}"
+      "excludeFiles": "{web/**,research/**,docs/**,db/**,server/tests/**,server/.venv/**,server/*.json,motion-preview.html}"
     }
   },
   "rewrites": [

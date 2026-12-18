@@ -1,6 +1,6 @@
 """Spec writers: turn (component, intent, data) into a stream of JSON text.
 
-Two implementations share one signature, so the voice bot and the text API never care which runs:
+Two implementations share one signature, so the text API never cares which runs:
 
 - `demo_write_spec` needs no keys. It streams a canned spec per component, chunk by chunk,
   so the whole pipeline (patches, store, registry, sandbox) can be seen working offline.
@@ -22,29 +22,9 @@ from schemas.strict_check import to_strict
 
 from app import decide, keys, model_settings
 from app.guides import guide_for
-from app.model_settings import DEFAULT_MODEL  # noqa: F401  (re-exported)
 from app.spending import spent
 
 WIDGET = "widget"
-
-# --------------------------------------------------------------------------- data refs
-
-
-class DocStore:
-    """Text the spec writer may draw on, keyed by id (tool results, pasted text, documents).
-    Unknown ids are passed through as literal text, so a voice model can put facts in a ref."""
-
-    def __init__(self) -> None:
-        self._docs: dict[str, str] = {}
-
-    def put(self, ref: str, text: str) -> str:
-        self._docs[ref] = text
-        return ref
-
-    def resolve(self, refs: list[str]) -> str:
-        parts = [f"[{r}]\n{self._docs[r]}" if r in self._docs else r for r in refs]
-        return "\n\n".join(parts)
-
 
 # --------------------------------------------------------------------------- schemas
 
@@ -228,7 +208,7 @@ DEMO_SPECS: dict[str, dict] = {
 }
 
 
-async def demo_write_spec(component: str, intent: str, data_refs: list[str],
+async def demo_write_spec(component: str, intent: str, data: str,
                           *, chunk: int = 24, delay: float = 0.02) -> AsyncIterator[str]:
     """Stream a canned spec for `component` in small chunks, like LLM deltas."""
     text = json.dumps(DEMO_SPECS[component])
@@ -382,7 +362,7 @@ class OpenRouterSpecWriter:
     without the setting, and if the model has no
     structured-output support at all, in plain JSON mode with the schema in the prompt."""
 
-    def __init__(self, client=None, model: str | None = None, docs: DocStore | None = None,
+    def __init__(self, client=None, model: str | None = None,
                  extra: dict | None = None, simple: bool = False):
         self.client = client or shared_client()
         self.simple = simple
@@ -394,7 +374,6 @@ class OpenRouterSpecWriter:
                 extra = model_settings.extra_body("visuals")
         self.model = model
         self.extra = dict(extra or {})   # e.g. {"reasoning": {"enabled": False}}
-        self.docs = docs or DocStore()
 
     def _request(self, system: str, user: str, schema: dict, name: str, strict: bool = True, think: bool = True, least: bool = False) -> dict:
         extra = {"usage": {"include": True}, **(self.extra if think else {k: v for k, v in self.extra.items() if k != "reasoning"}),
@@ -448,10 +427,9 @@ class OpenRouterSpecWriter:
         role = model_settings.role_of(component, self.simple)
         if self.given or role == "visuals":
             return self
-        return OpenRouterSpecWriter(self.client, model_settings.resolve(role)["model"], self.docs, model_settings.extra_body(role))
+        return OpenRouterSpecWriter(self.client, model_settings.resolve(role)["model"], model_settings.extra_body(role))
 
-    async def __call__(self, component: str, intent: str, data_refs: list[str]) -> AsyncIterator[str]:
-        data = self.docs.resolve(data_refs)
+    async def __call__(self, component: str, intent: str, data: str) -> AsyncIterator[str]:
         user = f"Visual type: {component}\nWhat it should show: {intent}"
         if guide := guide_for(component, intent):
             user += f"\n\nHow to write it: {guide}"
@@ -496,9 +474,9 @@ def llm_available() -> bool:
     return bool(keys.get("openrouter")) and os.getenv("INTELLIGENT_UI_DEMO") != "1"
 
 
-def make_writer(docs: DocStore | None = None, simple: bool = False) -> tuple[Callable, Callable, str]:
-    """Return (write_spec, classify, mode). mode is "openrouter" or "demo"."""
+def make_writer(simple: bool = False) -> tuple[Callable, Callable]:
+    """What writes a visual, and what picks one."""
     if llm_available():
-        w = OpenRouterSpecWriter(docs=docs, simple=simple)
-        return w, w.classify, "openrouter"
-    return demo_write_spec, demo_classify, "demo"
+        w = OpenRouterSpecWriter(simple=simple)
+        return w, w.classify
+    return demo_write_spec, demo_classify

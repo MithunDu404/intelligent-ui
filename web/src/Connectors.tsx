@@ -9,6 +9,7 @@ import { Choice, Menu } from "./Menu.tsx";
 import { Notice } from "./Notice.tsx";
 
 const MODES: [Mode, string][] = [["free", "Runs at once"], ["ask", "Asks first"], ["off", "Off"]];
+const MODE_OPTIONS = MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>);
 const MANY_TOKENS = 4000;
 const SIGN_IN_LOOK_MS = 2000;
 const MANY_TOOLS = 8;
@@ -178,7 +179,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
               <span className="select"><select aria-label={wanted ? "All that were found" : "All tools"} value={same} disabled={!!busy || !listed.length}
                 onChange={(e) => { const mode = e.target.value as Mode; void run("tool", () => changeConnector(c.id, { tools: Object.fromEntries(listed.map((t) => [t.name, mode])) })); }}>
                 {!same && <option value="" disabled>{wanted ? "Set these" : "Set all"}</option>}
-                {MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {MODE_OPTIONS}
               </select></span>
             </div>
           )}
@@ -189,7 +190,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
                 <li key={t.name}>
                   <div><span className="tool-head"><span>{t.title}</span><span className={`tool-kind${t.reads ? "" : " tool-kind-write"}`}>{t.reads ? "Reads" : "Changes"}</span></span>{t.about && <p className="small muted" title={t.about}>{t.about}</p>}</div>
                   <span className="select"><select aria-label={t.title} value={t.mode} disabled={!!busy} onChange={(e) => { const mode = e.target.value as Mode; void run("tool", () => changeConnector(c.id, { tools: { [t.name]: mode } })); }}>
-                    {MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {MODE_OPTIONS}
                   </select></span>
                 </li>
               ))}

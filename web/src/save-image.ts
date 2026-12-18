@@ -75,13 +75,17 @@ export function titleFit(width: number, titleW: number, unitW: number) {
   return { titleMax, unitMax, unitX: titleMax + 10 };
 }
 
-/** A drawn visual as a PNG, with its title above and where it came from below. */
-async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption): Promise<Blob> {
-  const { width, height } = svg.getBoundingClientRect();
+async function imageOf(svg: SVGSVGElement, width: number, height: number): Promise<HTMLImageElement> {
   const picture = new Image();
   picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await standalone(svg, width, height))}`;
   await picture.decode();
+  return picture;
+}
 
+/** A drawn visual as a PNG, with its title above and where it came from below. */
+async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption): Promise<Blob> {
+  const { width, height } = svg.getBoundingClientRect();
+  const picture = await imageOf(svg, width, height);
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
   const c = CHART_COLORS[theme];
@@ -111,9 +115,7 @@ async function png(svg: SVGSVGElement, { title, unit, source, theme }: Caption):
 /** Only the picture, as base64 PNG at its size on the page, for Gemini Decision to look at. */
 export async function pictureOf(svg: SVGSVGElement, theme: Theme): Promise<string> {
   const { width, height } = svg.getBoundingClientRect();
-  const picture = new Image();
-  picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await standalone(svg, width, height))}`;
-  await picture.decode();
+  const picture = await imageOf(svg, width, height);
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(width); canvas.height = Math.ceil(height);
   const ctx = canvas.getContext("2d")!;

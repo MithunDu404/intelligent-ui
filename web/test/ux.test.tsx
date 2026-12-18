@@ -124,8 +124,8 @@ const turns: Turn[] = [
   { id: 3, role: "user", text: "leave out July" }, { id: 4, role: "assistant", text: "Without Jul." },
   { id: 5, role: "user", text: "Why?" }, { id: 6, role: "assistant", text: "Because." },
 ];
-const first: Item = { id: "v", order: 1, component: "bar_chart", spec: bars({ Jul: 1, Aug: 2 }), req: { text: "x", kind: "bar_chart", origin: "user" }, streaming: false, stale: false };
-const second = withVersion(first, { component: "bar_chart", spec: bars({ Aug: 2 }), req: first.req, stale: false, what: "Without Jul", by: 3 });
+const first: Item = { id: "v", order: 1, component: "bar_chart", spec: bars({ Jul: 1, Aug: 2 }), req: { text: "x", kind: "bar_chart", origin: "user" }, streaming: false };
+const second = withVersion(first, { component: "bar_chart", spec: bars({ Aug: 2 }), req: first.req, what: "Without Jul", by: 3 });
 
 test("a changed visual moves down to the message that changed it", () => {
   const entries = entriesFrom(turns);
@@ -153,7 +153,7 @@ test("a message asked again takes back what it did to a visual", () => {
 
 test("words are called old only when the numbers below them changed since", () => {
   const entries = entriesFrom(turns);
-  const byHand = (it: Item, spec: unknown) => withVersion(it, { component: "bar_chart", spec, req: it.req, stale: false, what: "Edited by you" });
+  const byHand = (it: Item, spec: unknown) => withVersion(it, { component: "bar_chart", spec, req: it.req, what: "Edited by you" });
   assert.equal(outdated(first, entries[0], entries), false);
   assert.equal(outdated(byHand(first, bars({ Jul: 1, Aug: 9 })), entries[0], entries), true);
   assert.equal(outdated(byHand(first, change(first.spec as ReturnType<typeof bars>, "as_lines").spec), entries[0], entries), false, "another form of the same numbers");
@@ -210,7 +210,7 @@ test("a redraw names the visual it replaces, and an assumption travels with it",
 });
 
 test("the agent is told what was picked, and the context stays in its limit", () => {
-  const item: OnScreen = { id: "v1", component: "bar_chart", prompt: "Signups", streaming: false, stale: false, spec: bars({ Nov: 390 }), viewing: true, picked: ["Nov"] };
+  const item: OnScreen = { id: "v1", component: "bar_chart", prompt: "Signups", streaming: false, spec: bars({ Nov: 390 }), viewing: true, picked: ["Nov"] };
   const text = screenContext([item]);
   assert.match(text, /picked these parts of visual v1.*: Nov/);
   const many = Array.from({ length: 30 }, (_, i) => ({ ...item, id: `x${i}`, viewing: i === 29, picked: undefined, spec: bars(Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`Label ${k}`, k]))) }));
@@ -262,7 +262,7 @@ test("picked numbers are compared and added up by the app", () => {
 
 test("a new change after Undo drops what was undone, and the agent's undo is the same Undo", () => {
   const back = showVersion(second, 0);
-  const next = withVersion(back, { component: "bar_chart", spec: first.spec, req: first.req, stale: false, what: "Aug highlighted", marked: ["Aug"] });
+  const next = withVersion(back, { component: "bar_chart", spec: first.spec, req: first.req, what: "Aug highlighted", marked: ["Aug"] });
   assert.deepEqual(next.versions!.map((v) => v.what), ["First version", "Aug highlighted"]);
 });
 

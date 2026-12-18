@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterModels, formatPrice, formatContext, isModelId, defaultThinking, saveSettings, getModels,
+import { filterModels, formatPrice, isModelId, defaultThinking, saveSettings, getModels,
   type ModelInfo, type Pick } from "../src/settings-client.ts";
 
 const m = (id: string, name: string, p: [number | null, number | null], extra: Partial<ModelInfo> = {}): ModelInfo =>
-  ({ id, name, context: 128000, price_in: p[0], price_out: p[1], tools: true, structured: true, levels: [], default_level: null, badge: null, ...extra });
+  ({ id, name, price_in: p[0], price_out: p[1], tools: true, structured: true, levels: [], default_level: null, badge: null, ...extra });
 const list = [
-  m("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", [0.1, 0.5], { badge: "Recommended", context: 200000 }),
+  m("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", [0.1, 0.5], { badge: "Recommended" }),
   m("meta-llama/llama-4-scout:free", "Llama 4 Scout (free)", [0, 0], { structured: false }),
-  m("zeta/big", "Zeta Big", [3, 15], { tools: false, context: 1000000 }),
+  m("zeta/big", "Zeta Big", [3, 15], { tools: false }),
 ];
 
 test("search matches every word in the id or name", () => {
@@ -25,7 +25,6 @@ test("the capability filter keeps only models that can do the job", () => {
 test("sorting keeps the server's order for picks, or sorts by price, name or context", () => {
   assert.deepEqual(filterModels(list, {}).map((x) => x.id), list.map((x) => x.id));
   assert.equal(filterModels(list, { sort: "price" })[0].id, "meta-llama/llama-4-scout:free");
-  assert.equal(filterModels(list, { sort: "context" })[0].id, "zeta/big");
   assert.equal(filterModels(list, { sort: "name" })[0].id, "anthropic/claude-haiku-5.5");
   assert.deepEqual(list.map((x) => x.id)[0], "anthropic/claude-haiku-5.5");   // input not mutated
 });
@@ -36,9 +35,6 @@ test("prices and context read naturally", () => {
   assert.equal(formatPrice(0.036), "$0.036");
   assert.equal(formatPrice(10), "$10.00");
   assert.equal(formatPrice(null), "?");
-  assert.equal(formatContext(200000), "200K");
-  assert.equal(formatContext(1000000), "1M");
-  assert.equal(formatContext(null), "");
 });
 
 test("model ids are checked before they're saved", () => {

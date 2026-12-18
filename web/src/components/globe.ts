@@ -1,20 +1,13 @@
 import { FLOW, globeNames } from "../kinds.ts";
 import type { Globe } from "../visual-spec.gen.ts";
 import world from "../world.json" with { type: "json" };
+import { cross, dot, toEye, toVec, wayRound, type Eye, type Vec } from "./sphere.ts";
 
 const RAD = Math.PI / 180;
 const LONGEST = 3;          // degrees: a longer piece of a border is cut, so it bends with the globe
 const ARC = 64;
 
-export type Vec = [x: number, y: number, z: number];
-export interface Eye { lon: number; lat: number }
 export interface Country { id: string; two: string | null; name: string; at: Eye; rings: number[][]; size: number }
-
-export const toVec = ({ lon, lat }: Eye): Vec => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
-export const toEye = ([x, y, z]: Vec): Eye => ({ lon: Math.atan2(y, x) / RAD, lat: Math.atan2(z, Math.hypot(x, y)) / RAD });
-const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v: Vec): Vec => { const n = Math.hypot(...v); return [v[0] / n, v[1] / n, v[2] / n]; };
 
 /** Every border and coast once, as points on the globe, and the countries as rings of those lines. ~3 is line 3 the other way. */
 function read() {
@@ -96,12 +89,9 @@ export function spotAt(f: Facing, x: number, y: number): Eye | null {
 
 /** The shortest way between two spots, lifted off the ground in the middle unless on the ground. */
 export function arcOver(from: Eye, to: Eye, look?: string | null, bend = 0): Vec[] {
-  const [a, b] = [toVec(from), toVec(to)];
-  const angle = Math.acos(Math.min(1, Math.max(-1, dot(a, b))));
+  const a = toVec(from);
+  const { angle, axis, side } = wayRound(a, toVec(to));
   if (angle < 1e-4) return [];
-  const turn = cross(a, b);
-  const axis = Math.hypot(...turn) > 1e-6 ? unit(turn) : unit(cross(a, Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
-  const side = cross(axis, a);
   const lift = look === "ground" ? 0 : 0.02 + 0.13 * (angle / Math.PI);
   return Array.from({ length: ARC + 1 }, (_, i): Vec => {
     const t = i / ARC;
@@ -195,7 +185,7 @@ export function readGlobe(spec: Globe): Shown {
 
 /** Where a value stands between the smallest (0) and the largest (1). When a few values dwarf the others, each step counts
  *  how many times larger, and the key says so by its middle number. Values on both sides of zero have zero at 0.5. */
-export interface Scale { at: (value: number) => number; marks: [number, number, number]; both: boolean; below: boolean }
+interface Scale { at: (value: number) => number; marks: [number, number, number]; both: boolean; below: boolean }
 export function scaleOf(values: number[]): Scale | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);

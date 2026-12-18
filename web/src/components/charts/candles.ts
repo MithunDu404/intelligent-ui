@@ -4,7 +4,7 @@ import { DataZoomInsideComponent, DataZoomSliderComponent, GridComponent } from 
 import { readableLabels } from "../../spec-text.ts";
 import type { Candlestick as Spec } from "../../visual-spec.gen.ts";
 import { themed } from "../chart-theme.ts";
-import { anyChosen, outline, strong, type Drawing } from "./drawing.ts";
+import { along, anyChosen, outline, strong, type Drawing } from "./drawing.ts";
 
 use([CandlestickChart, GridComponent, DataZoomInsideComponent, DataZoomSliderComponent]);
 
@@ -39,6 +39,6 @@ const candles: Drawing<Spec> = {
     };
   },
   wheel: true,
-  near: (_spec, chart, x, y) => (chart.containPixel({ gridIndex: 0 }, [x, y]) ? chart.convertFromPixel({ gridIndex: 0 }, [x, y])[0] : undefined),
+  near: along(0),
 };
 export default candles;

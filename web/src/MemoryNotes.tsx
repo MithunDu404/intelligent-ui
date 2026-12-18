@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { langOf } from "./entries.ts";
-import { Icon, IconButton } from "./icons.tsx";
+import { IconButton } from "./icons.tsx";
 import { Notice } from "./Notice.tsx";
 import { forgetNote, getMemory, keepNote, type Memory, type Note } from "./memory.ts";
 

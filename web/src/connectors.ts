@@ -3,7 +3,7 @@ import { json } from "./settings-client.ts";
 
 /** free: runs at once. ask: the user says yes first. off: the agent does not know it. */
 export type Mode = "free" | "ask" | "off";
-export interface AppTool { name: string; agent_name: string; title: string; about: string; takes: Record<string, unknown>; reads: boolean; mode: Mode }
+interface AppTool { name: string; agent_name: string; title: string; about: string; takes: Record<string, unknown>; reads: boolean; mode: Mode }
 /** An app the agent can use, through its MCP server. Its key and sign-in stay on our server. */
 export interface Connector {
   id: string; name: string; url: string; has_key: boolean; on: boolean; about: string; problem: string | null;

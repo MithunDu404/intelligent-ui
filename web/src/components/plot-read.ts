@@ -6,7 +6,7 @@ import { curveNames, markNames } from "../kinds.ts";
 export type Values = Record<string, number>;
 export interface Line { name: string; curve: Curve; f?: Formula; fy?: Formula; bad?: string }
 interface Mark { name: string; mark: PlotMark; line?: Line; x?: Formula; to?: Formula; y?: Formula; bad?: string }
-export interface ReadSlider extends Slider { bad?: boolean }
+interface ReadSlider extends Slider { bad?: boolean }
 export interface Read { lines: Line[]; marks: Mark[]; names: string[]; sliders: ReadSlider[]; start: Values; round: boolean; bad: string[] }
 
 const theta = (s: string) => s.replace(/\\?theta|θ/gi, "t");
@@ -98,7 +98,7 @@ export function firstFrame(spec: Plot, read: Read, width: number, height: number
   return read.round ? squared(frame, width, height) : frame;
 }
 
-export interface MarkAt { name: string; kind: PlotMark["kind"]; x: number; y: number; to?: number; slope?: number; dir?: XY; areaValid?: boolean; text: string; line?: Line }
+interface MarkAt { name: string; kind: PlotMark["kind"]; x: number; y: number; to?: number; slope?: number; dir?: XY; areaValid?: boolean; text: string; line?: Line }
 const short = (n: number) => plainNumber(Math.abs(n) < 1e-9 ? 0 : Number(n.toFixed(3)));
 /** Where the marks are for these slider values, and what is written at them. */
 export function marksAt(read: Read, values: Values): MarkAt[] {

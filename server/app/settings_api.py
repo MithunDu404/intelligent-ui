@@ -34,10 +34,8 @@ _saving = threading.Lock()
 
 async def fetch_openrouter_models() -> list[dict]:
     """OpenRouter's public model list. It needs no key."""
-    import httpx
-
-    async with httpx.AsyncClient(timeout=10, headers={"X-Title": "Intelligent UI"}) as client:
-        r = await client.get(MODELS_URL)
+    async with httpx.AsyncClient(timeout=10, headers={"X-Title": "Intelligent UI"}) as http:
+        r = await http.get(MODELS_URL)
         r.raise_for_status()
         return r.json()["data"]
 
@@ -70,7 +68,6 @@ def trim(raw: dict) -> dict:
     return {
         "id": raw.get("id"),
         "name": raw.get("name") or raw.get("id"),
-        "context": raw.get("context_length"),
         "price_in": per_million(pricing.get("prompt")),
         "price_out": per_million(pricing.get("completion")),
         "tools": "tools" in params,
@@ -83,7 +80,7 @@ def trim(raw: dict) -> dict:
 
 def offline_list() -> list[dict]:
     """Our picks alone, when OpenRouter's list can't be fetched."""
-    return [{"id": m["id"], "name": m["name"], "context": None, "price_in": m["price_in"],
+    return [{"id": m["id"], "name": m["name"], "price_in": m["price_in"],
              "price_out": m["price_out"], "tools": True, "structured": True, "levels": m["levels"], "default_level": None,
              "badge": m["badge"]} for m in ms.RECOMMENDED]
 
@@ -129,7 +126,6 @@ def state(request: Request) -> dict:
         "live": ms.live().model_dump(),
         "decide": ms.decide().model_dump(),
         "recommended": ms.RECOMMENDED,
-        "default_model": ms.DEFAULT_MODEL,
         "editable": editable,
         "hosted": hosted.hosted(),
         "problems": ms.problems(),
@@ -153,30 +149,26 @@ def can_edit(request: Request) -> bool:
     return bool(request.client) and {request.client.host, host_of(request), *came_from} <= LOCAL and "forwarded" not in request.headers
 
 
-@router.put("/api/settings", dependencies=[Depends(same_site)])
-async def put_settings(body: ms.SavedSettings, request: Request):
+def own_page(request: Request) -> None:
+    """Settings and keys change only from this computer and from this app's own page."""
+    same_site(request)
     if not can_edit(request):
-        raise HTTPException(403, "Settings can only be changed from the computer running the server.")
+        raise HTTPException(403, "This can only be changed from the computer running the server, at localhost.")
+
+
+@router.put("/api/settings", dependencies=[Depends(own_page)])
+async def put_settings(body: ms.SavedSettings, request: Request):
     with _saving:   # what is left out stays as it is; null forgets it
         ms.save(ms.load_saved().model_copy(update={name: getattr(body, name) for name in body.model_fields_set}))
     return state(request)
 
 
-@router.delete("/api/settings", dependencies=[Depends(same_site)])
+@router.delete("/api/settings", dependencies=[Depends(own_page)])
 async def reset_settings(request: Request):
     """Forget the page's choices, so .env or our defaults apply again."""
-    if not can_edit(request):
-        raise HTTPException(403, "Settings can only be changed from the computer running the server.")
     with _saving:
         store.remove(ms.settings_path())
     return state(request)
-
-
-def own_page(request: Request) -> None:
-    """Keys change only from this computer and from this app's own page."""
-    same_site(request)
-    if not can_edit(request):
-        raise HTTPException(403, "Keys can only be changed from the computer running the server, at localhost.")
 
 
 @router.put("/api/keys/{name}", dependencies=[Depends(own_page)])
