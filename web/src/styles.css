@@ -955,7 +955,7 @@ button.set-row:hover > svg, button.set-row:hover .set-value { color: var(--ink);
 /* Panels slide out the way they came in. While one leaves, the page behind it already works. */
 dialog { --away: 200ms; }
 dialog[open] { --away: 280ms; }
-dialog, dialog::backdrop { transition: opacity var(--away) var(--ease), translate var(--away) var(--ease-move), display var(--away) allow-discrete, overlay var(--away) allow-discrete; }
+dialog, dialog::backdrop { transition: opacity 160ms var(--ease), translate var(--away) var(--ease-move), display var(--away) allow-discrete, overlay var(--away) allow-discrete; }
 dialog:not([open]) { pointer-events: none; }
 dialog::backdrop, .settings { opacity: 0; }
 dialog[open]::backdrop, .settings[open] { opacity: 1; }

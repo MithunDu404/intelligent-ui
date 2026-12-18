@@ -1,6 +1,6 @@
 /** Talks to /api/settings and /api/models, plus the pure helpers the settings page uses. */
 import { ONLINE } from "./session.ts";
-import { keepKey } from "./space.ts";
+import { keepKey, mine } from "./space.ts";
 
 export type Role = "visuals" | "exact" | "interactive" | "drawing" | "complex" | "voice";
 export type ChartsBy = "visuals" | "voice";
@@ -135,6 +135,24 @@ export async function json<T>(r: Response): Promise<T> {
 export const getSettings = (f: typeof fetch = fetch) => f("/api/settings").then((r) => json<SettingsState>(r));
 export const getModels = (refresh = false, f: typeof fetch = fetch) =>
   f(`/api/models${refresh ? "?refresh=1" : ""}`).then((r) => json<ModelList>(r));
+const settings = new Map<string, SettingsState>();   // by account
+export const knownSettings = () => settings.get(mine("iui-settings")) ?? null;
+/** Asks for the settings, and keeps them so that the page opens with them at once. */
+export async function loadSettings(): Promise<SettingsState> {
+  const whose = mine("iui-settings"), s = await getSettings();
+  settings.set(whose, s);
+  return s;
+}
+let list: ModelList | null = null;
+let listing: Promise<ModelList> | null = null;
+export const knownModels = () => list;
+/** The list of models, asked for once. The short list for when OpenRouter can't be reached isn't kept. */
+export function loadModels(refresh = false): Promise<ModelList> {
+  if (list && !refresh) return Promise.resolve(list);
+  if (listing && !refresh) return listing;
+  const now = getModels(refresh).then((l) => { if (l.source === "openrouter") list = l; return l; }).finally(() => { if (listing === now) listing = null; });
+  return listing = now;
+}
 export const saveSettings = (body: Partial<Record<Role, { model: string; thinking: Thinking } | null> & { charts: ChartsBy; hearing: Hearing; talking: Talking; live: LiveChoice; decide: Decide }>, f: typeof fetch = fetch) =>
   f("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => json<SettingsState>(r));

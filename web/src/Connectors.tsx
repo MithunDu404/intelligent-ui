@@ -90,6 +90,7 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorList) => void; open: boolean; onOpen: (on: boolean) => void }) {
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
+  const [change, setChange] = useState<{ on?: boolean; tools?: Record<string, Mode> }>({});   // shown while it is being saved
   const [asking, setAsking] = useState<"key" | "name" | "remove" | null>(null);
   const [name, setName] = useState(c.name);
   const [find, setFind] = useState("");
@@ -117,8 +118,13 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
       }
     }
     catch (e) { setProblem((e as Error).message); }
-    finally { setBusy(""); }
+    finally { setBusy(""); setChange({}); }
   }
+  function save(to: typeof change) {
+    setChange(to);
+    void run("change", () => changeConnector(c.id, to));
+  }
+  const modeOf = (t: Connector["tools"][number]) => change.tools?.[t.name] ?? t.mode;
   async function enter() {
     const tab = window.open("about:blank", "_blank");   // a browser opens a tab only right at the click
     if (tab) {
@@ -141,7 +147,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
   }
   const wanted = find.trim().toLowerCase();
   const listed = c.tools.filter((t) => !wanted || `${t.name} ${t.title} ${t.about}`.toLowerCase().includes(wanted));
-  const same = listed.length && listed.every((t) => t.mode === listed[0].mode) ? listed[0].mode : "";
+  const same = listed.length && listed.every((t) => modeOf(t) === modeOf(listed[0])) ? modeOf(listed[0]) : "";
   const used = c.tools.filter((t) => t.mode !== "off").length;
   const tokens = tokensOf(c);
   const told = (asking ? "" : problem) || (c.signing_in ? "" : c.problem);
@@ -156,7 +162,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
         </div>
         <div className="key-acts">
           {c.must_sign_in && !c.has_key && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => void enter()}>{c.signing_in ? "Open it again" : "Sign in"}</button>}
-          <label className="toggle"><input type="checkbox" role="switch" checked={c.on} disabled={!!busy} aria-label={`Use ${c.name}`} onChange={(e) => { const on = e.target.checked; void run("on", () => changeConnector(c.id, { on })); }} /></label>
+          <label className="toggle"><input type="checkbox" role="switch" checked={change.on ?? c.on} disabled={!!busy} aria-label={`Use ${c.name}`} onChange={(e) => save({ on: e.target.checked })} /></label>
           <IconButton icon="right" className="chevron" label={`${open ? "Close" : "Manage"} ${c.name}`} aria-expanded={open} aria-controls={`${id}-more`} onClick={() => onOpen(!open)} />
         </div>
       </div>
@@ -177,7 +183,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
                   <input type="search" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} /></label>
               )}
               <span className="select"><select aria-label={wanted ? "All that were found" : "All tools"} value={same} disabled={!!busy || !listed.length}
-                onChange={(e) => { const mode = e.target.value as Mode; void run("tool", () => changeConnector(c.id, { tools: Object.fromEntries(listed.map((t) => [t.name, mode])) })); }}>
+                onChange={(e) => { const mode = e.target.value as Mode; save({ tools: Object.fromEntries(listed.map((t) => [t.name, mode])) }); }}>
                 {!same && <option value="" disabled>{wanted ? "Set these" : "Set all"}</option>}
                 {MODE_OPTIONS}
               </select></span>
@@ -189,7 +195,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
               {listed.map((t) => (
                 <li key={t.name}>
                   <div><span className="tool-head"><span>{t.title}</span><span className={`tool-kind${t.reads ? "" : " tool-kind-write"}`}>{t.reads ? "Reads" : "Changes"}</span></span>{t.about && <p className="small muted" title={t.about}>{t.about}</p>}</div>
-                  <span className="select"><select aria-label={t.title} value={t.mode} disabled={!!busy} onChange={(e) => { const mode = e.target.value as Mode; void run("tool", () => changeConnector(c.id, { tools: { [t.name]: mode } })); }}>
+                  <span className="select"><select aria-label={t.title} value={modeOf(t)} disabled={!!busy} onChange={(e) => save({ tools: { [t.name]: e.target.value as Mode } })}>
                     {MODE_OPTIONS}
                   </select></span>
                 </li>

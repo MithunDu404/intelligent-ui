@@ -25,6 +25,8 @@ import { checkDrawing, checksDrawings } from "./decide.ts";
 import { pictureOf } from "./save-image.ts";
 import { getMemory, memoryTools, relevantNotes, rememberedIn, type Memory } from "./memory.ts";
 import { glide, leave, notice, travel, type Places } from "./motion.ts";
+import { noteHeights, turnPage } from "./near.ts";
+import { loadSettings } from "./settings-client.ts";
 import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
@@ -73,6 +75,7 @@ const BEFORE = "before";
 const SAVE_MS = 250;     // after the last change
 const NONE: never[] = [];
 const QUIET_MS = 1500;
+const REST_MS = 60;
 const WARM_MS = 150_000;   // half of KEEP_OPEN in server/app/spec_writer.py
 const sameChats = alikeIn<Entry>("order", "talk", "name", "question", "at", "channel", "pending");
 const sameVisuals = alikeIn<Item>("id", "component", "removed", "order", "touched", "at", "streaming", "failed");
@@ -215,7 +218,10 @@ export function App() {
   const turnOn = (c: Connector) => void changeConnector(c.id, { on: true }).then(setApps).catch((e) => wrong("apps", `${c.name} couldn't be switched on (${(e as Error).message}).`));
   const refreshMemory = useCallback(() => { getMemory().then((m) => { setMemory(m); wrong("memory"); }).catch((e) => wrong("memory", `What is remembered couldn't be loaded (${(e as Error).message}).`)); }, [wrong]);
   useEffect(() => {   // what is likely to be wanted next comes while the page is quiet
-    const t = setTimeout(() => { void getReady(); void SettingsDialog.get(); }, QUIET_MS);
+    const t = setTimeout(() => {
+      void getReady(); void SettingsDialog.get();
+      loadSettings().catch((e) => console.warn("The settings couldn't be loaded ahead of time:", e));
+    }, QUIET_MS);
     return () => clearTimeout(t);
   }, []);
   useEffect(() => { if (health && online) { void refreshApps(true); refreshMemory(); } }, [!!health, online]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -516,7 +522,7 @@ export function App() {
       at: Date.now(), run: () => { setGone((prev) => new Set([...prev, by].filter((o) => !swap.hide.includes(o)))); back(); } });
   }, [newest?.order, newest?.pending, swap]);   // eslint-disable-line react-hooks/exhaustive-deps
   const putBack = ({ items: was }: Swap) => setItems((prev) => prev.map((it) => was.get(it.id) ?? it));
-  useEffect(() => { setBeside(null); setPicked(null); setChoosing(null); }, [open]);
+  useEffect(() => { turnPage(); setBeside(null); setPicked(null); setChoosing(null); }, [open]);
   // A chat that was already there opens at its end, or where this tab left it.
   const loading = useRef(true);
   useLayoutEffect(() => {
@@ -735,6 +741,12 @@ export function App() {
       else enter(to);
     }
     if (order !== undefined) requestAnimationFrame(() => scroll.holdAt(order));
+  }
+  const soon = useRef(0);
+  /** The code of what a chat shows is fetched once the pointer rests on it, so that it is there by the click. */
+  function soonOpen(to: number) {
+    clearTimeout(soon.current);
+    soon.current = window.setTimeout(() => void getReady(standing.flatMap((it) => (homeOf(it)!.talk === to && it.component ? [it.component] : []))), REST_MS);
   }
   function startNew(into = channel) {
     stop();
@@ -984,7 +996,7 @@ export function App() {
       <button type="button" className="btn btn-sm" onClick={() => setLeaving(null)}>Stay</button></p>
   );
   const ofSide = useSettled({
-    owner: homeOf, channelOf, onChannel: pickChannel, onNew: () => newChat(), onOpen: openChat, onRename: rename, onDelete: forget, onSettings: () => settings(),
+    owner: homeOf, channelOf, onChannel: pickChannel, onNew: () => newChat(), onOpen: openChat, onSoon: soonOpen, onRename: rename, onDelete: forget, onSettings: () => settings(),
     onHide: () => (narrow ? setPanel(null) : showSide(false)),
   });
   const listed = useSame(alive, sameChats);
@@ -1001,7 +1013,7 @@ export function App() {
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}>
         <a className="skip" href="#prompt">Skip to the text box</a>
-        <Before when={when} run={() => { placed.current ??= notice(newest?.question); }} />
+        <Before when={when} run={() => { noteHeights(); placed.current ??= notice(newest?.question); }} />
         {!narrow && <aside className={side ? "side" : "side side-off"} inert={!side || !!big}>{chats}</aside>}
         {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{chats}</dialog>}
         <div className="page">

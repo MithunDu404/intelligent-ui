@@ -1,7 +1,9 @@
-import { Component, memo, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Component, memo, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { CannotDraw } from "./kinds.ts";
 import { finishedSoFar, validateSpec } from "./validate.ts";
 import { Notice } from "./Notice.tsx";
+import { heightOf, useNear } from "./near.ts";
+import { usePicking } from "./pick.ts";
 import { Skeleton } from "./Skeleton.tsx";
 import type { VisualSpec } from "./visual-spec.gen.ts";
 
@@ -59,6 +61,9 @@ const registry: Record<Kind, Loader> = {
   math: (() => import("./components/MathView.tsx")) as Loader,     // KaTeX
 };
 
+/** Kinds that take long to draw. The charts wait for their turn by themselves (`use-chart.ts`). */
+const SLOW = new Set<Kind>(["diagram", "map", "plot", "network", "scene3d", "globe", "molecule", "score"]);
+
 class ErrorBoundary extends Component<{ spec: unknown; streaming: boolean; onFail?: OnFail; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -79,8 +84,13 @@ const Failed = () => <Notice compact>This visual can't be shown.</Notice>;
 function Drawn({ kind, spec, streaming, onFail }: { kind: Kind; spec: unknown; streaming: boolean; onFail?: OnFail }) {
   const [, arrived] = useState<Kind>();
   const [missed, setMissed] = useState<Error>();
+  const { id, live } = usePicking();
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNear(box, id, streaming || !!live || !SLOW.has(kind));
   useEffect(() => { if (!ready.has(registry[kind])) fetched(kind).then(() => arrived(kind), setMissed); }, [kind]);
   if (missed) throw missed;
+  const height = heightOf(id);
+  if (!near) return <div ref={box} style={{ minHeight: height }}>{!height && <Skeleton component={kind} />}</div>;
   const View = ready.get(registry[kind]);
   return View ? <View spec={spec} streaming={streaming} onFail={onFail} /> : <Skeleton component={kind} />;
 }

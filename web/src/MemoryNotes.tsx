@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { langOf } from "./entries.ts";
 import { IconButton } from "./icons.tsx";
 import { Notice } from "./Notice.tsx";
@@ -16,13 +16,18 @@ export function MemoryNotes({ memory, onMemory, channels }: {
   const [gone, setGone] = useState<Note | null>(null);     // the one just forgotten
   const [changing, setChanging] = useState<{ id: number; text: string } | null>(null);
 
+  const changed = useRef(false);
   async function run(job: () => Promise<Memory>) {
+    changed.current = true;
     setBusy(true); setProblem("");
     try { onMemory(await job()); return true; }
     catch (e) { setProblem((e as Error).message); return false; }
     finally { setBusy(false); }
   }
-  useEffect(() => { void run(getMemory); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {   // what is known already can be used while it is looked up again
+    if (!memory) void run(getMemory);
+    else getMemory().then((m) => { if (!changed.current) onMemory(m); }, (e) => setProblem((e as Error).message));
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (where && !channels.some((c) => c.id === where)) setWhere(""); }, [channels, where]);
 

@@ -30,10 +30,10 @@ export function dayOf(time: number, now = new Date()): string {
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : "Earlier";
 }
 
-interface Doings { onOpen: (talk: number, order?: number) => void; onRename: (talk: number, name: string) => void; onDelete: (talk: number) => void }
+interface Doings { onOpen: (talk: number, order?: number) => void; onSoon: (talk: number) => void; onRename: (talk: number, name: string) => void; onDelete: (talk: number) => void }
 
 /** One chat. `hit` is the question a search found in it, and `where` the channel it is in. */
-const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, order, where, onOpen, onRename, onDelete }: Doings & {
+const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, order, where, onOpen, onSoon, onRename, onDelete }: Doings & {
   talk: number; name: string; kind?: string; here: boolean; answering: boolean; hit?: string; order?: number; where?: string;
 }) {
   const [naming, setNaming] = useState(false);
@@ -50,7 +50,7 @@ const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, 
             onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.currentTarget.value = e.currentTarget.defaultValue; setNaming(false); } }} />
         </form>
       ) : <>
-      <button type="button" className="chat-pick" aria-current={here ? "page" : undefined} title={name.slice(0, 200)} onClick={() => onOpen(talk, order)}>
+      <button type="button" className="chat-pick" aria-current={here ? "page" : undefined} title={name.slice(0, 200)} onPointerEnter={() => onSoon(talk)} onFocus={() => onSoon(talk)} onClick={() => onOpen(talk, order)}>
         <Kind of={kind} />
         <span className="chat-name" lang={langOf(name)}>{name}</span>
         {hit && <span className="chat-more" lang={langOf(hit)}>{hit}</span>}
@@ -68,7 +68,7 @@ const ChatRow = memo(function ChatRow({ talk, name, kind, here, answering, hit, 
 });
 
 /** The sidebar: every chat kept in this browser, and the ways into the app. */
-export const Chats = memo(function Chats({ entries, items, owner, open, answering, channels, channel, channelOf, onChannel, onNew, onOpen, onRename, onDelete, onSettings, onHide, hideLabel, children }: Doings & {
+export const Chats = memo(function Chats({ entries, items, owner, open, answering, channels, channel, channelOf, onChannel, onNew, onOpen, onSoon, onRename, onDelete, onSettings, onHide, hideLabel, children }: Doings & {
   entries: Entry[]; items: Item[]; owner: (item: Item) => Entry | undefined;
   /** The chat on the page, and the one being answered. */
   open: number; answering: number;
@@ -119,7 +119,7 @@ export const Chats = memo(function Chats({ entries, items, owner, open, answerin
               {found.filter((_, i) => daysUsed[i] === day).map(({ talk, entries: [first], hit }) => (
                 <ChatRow key={talk} talk={talk} name={nameOf(first)} kind={drew.get(talk)} here={talk === open} answering={talk === answering}
                   hit={hit && hit !== first ? hit.question : undefined} order={hit?.order} where={matches && channels.length > 1 ? channels.find((c) => c.id === channelOf(first))!.name : undefined}
-                  onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
+                  onOpen={onOpen} onSoon={onSoon} onRename={onRename} onDelete={onDelete} />
               ))}
             </ul>
           </section>

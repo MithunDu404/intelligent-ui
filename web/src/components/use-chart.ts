@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { init, type ECharts, type EChartsCoreOption } from "echarts/core";
 import { fadeLine, foldBars } from "./fold.ts";
-import { MS, isKept, keep, recall, still } from "../motion.ts";
-import { whenNear } from "../near.ts";
+import { MS, keep, recall, still } from "../motion.ts";
+import { useNear, whenNear } from "../near.ts";
+import { useTheme, type Theme } from "../theme.ts";
 import { usePicking } from "../pick.ts";
 import type { Chart } from "../kinds.ts";
 import type { Shape } from "./charts/drawing.ts";
 
 interface Hit { seriesName: string; dataIndex: number }
-interface Drawn { spec: Chart; option: EChartsCoreOption; width: number; height: number }
+interface Drawn { spec: Chart; option: EChartsCoreOption; width: number; height: number; theme: Theme }
 
 /** The parts of an option that ECharts would keep from an earlier one if the two were merged. */
 const frameOf = ({ xAxis, yAxis, legend, radar, visualMap, title, dataZoom }: EChartsCoreOption) =>
@@ -44,9 +45,10 @@ export function useChart(spec: Chart, option: (width: number, height: number) =>
   const shape = useRef(onShape);
   shape.current = onShape;
   const { id, live } = usePicking();
+  const theme = useTheme();
   const last = useRef<Drawn | null>(null);
-  const [near, setNear] = useState(() => !!live || isKept(`chart-${id}`));   // one that grows or moves is drawn at once
-  useEffect(() => (near ? undefined : whenNear(el.current!, () => setNear(true))), [near]);
+  const near = useNear(el, id, !!live);   // one that grows or moves is drawn at once
+  const { current: movedHere } = useRef(near);
   useLayoutEffect(() => {
     if (!near) return;
     const box = el.current!;
@@ -67,27 +69,31 @@ export function useChart(spec: Chart, option: (width: number, height: number) =>
   }, [near]);   // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (!width) return;
-    const full = option(width, height);
-    // A tap picks the part and the bar below names its value, so on a touch screen the bubble would only cover things.
-    const touch = matchMedia("(pointer: coarse)").matches && { tooltip: { show: false } };
-    const kept = last.current || live ? undefined : recall<Drawn>(`chart-${id}`);
-    const moved = kept && familyOf(kept.spec) === familyOf(spec) ? kept : undefined;
-    if (moved) { chart.current!.setOption({ ...moved.option, animation: false }); chart.current!.getZr().flush(); }
-    const was = last.current ?? moved;
-    const turned = !!was && formOf(was.spec) !== formOf(spec);
-    const time = !was ? (live ? MS.data : 0) : turned ? MS.morph : was.spec !== spec || moved ? MS.data : was.width !== width || was.height !== height ? 0 : MS.quick;
-    // ECharts would turn one into the other by itself, but it tilts the bars on the way.
-    const unfold = turned && was.spec.component === "bar_chart" && formOf(spec) === "lines" ? foldBars(chart.current!, el.current!, was.spec, was.option) : null;
-    if (turned && formOf(was.spec) === "lines") fadeLine(el.current!, was.option);
-    if (was && was.spec !== spec) chart.current!.dispatchAction({ type: "hideTip" });   // what it names may be gone
-    const series = (full.series as object[]).map((s) => ({ ...s, universalTransition: !turned }));
-    const easing = turned ? "cubicInOut" : "cubicOut";
-    chart.current!.setOption({ ...full, ...touch, series, animation: time > 0 && !unfold && !still(), animationDuration: time, animationDurationUpdate: time, animationEasing: easing, animationEasingUpdate: easing },
-      was && frameOf(was.option) === frameOf(full) ? { replaceMerge: ["series"] } : { notMerge: true });
-    if (turned || (!was && live)) chart.current!.getZr().flush();   // the old form leaves from the same frame
-    unfold?.();
-    last.current = { spec, option: { ...full, ...touch }, width, height };
+    const draw = () => {
+      const full = option(width, height);
+      // A tap picks the part and the bar below names its value, so on a touch screen the bubble would only cover things.
+      const touch = matchMedia("(pointer: coarse)").matches && { tooltip: { show: false } };
+      const kept = last.current || live || !movedHere ? undefined : recall<Drawn>(`chart-${id}`);
+      const moved = kept && familyOf(kept.spec) === familyOf(spec) ? kept : undefined;
+      if (moved) { chart.current!.setOption({ ...moved.option, animation: false }); chart.current!.getZr().flush(); }
+      const was = last.current ?? moved;
+      const turned = !!was && formOf(was.spec) !== formOf(spec);
+      const time = !was ? (live ? MS.data : 0) : turned ? MS.morph : was.spec !== spec || moved ? MS.data : was.width !== width || was.height !== height ? 0 : MS.quick;
+      // ECharts would turn one into the other by itself, but it tilts the bars on the way.
+      const unfold = turned && was.spec.component === "bar_chart" && formOf(spec) === "lines" ? foldBars(chart.current!, el.current!, was.spec, was.option) : null;
+      if (turned && formOf(was.spec) === "lines") fadeLine(el.current!, was.option);
+      if (was && was.spec !== spec) chart.current!.dispatchAction({ type: "hideTip" });   // what it names may be gone
+      const series = (full.series as object[]).map((s) => ({ ...s, universalTransition: !turned }));
+      const easing = turned ? "cubicInOut" : "cubicOut";
+      chart.current!.setOption({ ...full, ...touch, series, animation: time > 0 && !unfold && !still(), animationDuration: time, animationDurationUpdate: time, animationEasing: easing, animationEasingUpdate: easing },
+        was && frameOf(was.option) === frameOf(full) ? { replaceMerge: ["series"] } : { notMerge: true });
+      if (turned || (!was && live)) chart.current!.getZr().flush();   // the old form leaves from the same frame
+      unfold?.();
+      last.current = { spec, option: { ...full, ...touch }, width, height, theme };
+    };
+    if (last.current && last.current.theme !== theme) return whenNear(el.current!, draw);
+    draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, spec, ...deps]);
+  }, [width, height, spec, theme, ...deps]);
   return { el, width };
 }

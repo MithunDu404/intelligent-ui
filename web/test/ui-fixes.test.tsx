@@ -24,7 +24,7 @@ test("Chats renders a Channels heading when multiple channels exist", async () =
   const html = await renderHtml(
     <Chats entries={[]} items={[]} owner={() => undefined} open={0} answering={0}
       channels={[{ id: "", name: "Main" }, { id: "c1", name: "Work" }]} channel="" channelOf={() => ""}
-      onChannel={() => {}} onNew={() => {}} onOpen={() => {}} onRename={() => {}} onDelete={() => {}} onSettings={() => {}} onHide={() => {}} hideLabel="Hide" />,
+      onChannel={() => {}} onNew={() => {}} onOpen={() => {}} onSoon={() => {}} onRename={() => {}} onDelete={() => {}} onSettings={() => {}} onHide={() => {}} hideLabel="Hide" />,
   );
   assert.match(html, /<nav class="channels" aria-label="Channels"><h2>Channels<\/h2>/);
 });
@@ -51,7 +51,7 @@ test("SettingsDialog Quick choices wraps switches in label.toggle", async () => 
         youtube: { source: null, ends: null },
       },
       roles: {} as never, recommended: [], charts: "voice", problems: [],
-    }} onState={() => {}} onKeys={() => {}} />,
+    }} keep={() => {}} onKeys={() => {}} />,
   );
   assert.match(html, /<label class="toggle"><input type="checkbox" role="switch"/);
 });
@@ -99,7 +99,7 @@ test("Chats uses problem styling for Needs attention and Sign in", async () => {
         { id: "b", name: "Auth", on: true, must_sign_in: true, has_key: false },
       ]}
       channel="" channelOf={() => ""}
-      onChannel={() => {}} onNew={() => {}} onOpen={() => {}} onRename={() => {}} onDelete={() => {}} onSettings={() => {}} onHide={() => {}} hideLabel="Hide" />,
+      onChannel={() => {}} onNew={() => {}} onOpen={() => {}} onSoon={() => {}} onRename={() => {}} onDelete={() => {}} onSettings={() => {}} onHide={() => {}} hideLabel="Hide" />,
   );
   assert.match(html, /class="chat-more problem">Needs attention<\/span>/);
   assert.match(html, /class="chat-more problem">Sign in<\/span>/);

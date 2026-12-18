@@ -253,7 +253,7 @@ export function Figure({ item, picked = NONE, said, scale, onRemove, onRedraw, o
         </span>}
       </header>
       <PickContext value={picking}>
-        <div ref={body} className="figure-body">
+        <div ref={body} className="figure-body" data-visual={item.id}>
           {editing && editable ? <DataEditor id={item.id} spec={spec} onCancel={() => { setEditing(false); keepFocus(titleId); }} onSave={(next) => { setEditing(false); onEdited(next); keepFocus(titleId); }} />
             : item.spec !== undefined && (complete || item.streaming)
               ? <VisualCard spec={shown} component={item.component} streaming={item.streaming} onFail={onFail} />
