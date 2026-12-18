@@ -9,7 +9,7 @@ Set on 14 December 2026, and given the Stardust theme on 16 December 2026 and th
 The app and the landing page (`web/public/welcome/`) are one world in one light: a deep teal sky, cream words and a low sun.
 Both themes share one scene, drawn by `Sky.tsx` behind the whole app: two layers of dust that drift up and twinkle, faint
 haze, film grain and a vignette, moving a little with the pointer. Dark is the sky before sunrise; light is a cream, sunlit room, with soft
-beams and motes. The start page stands on the rim of a planet lit from behind (`.horizon`). The text box is glass with a
+beams and motes. The start page and the sign-in page (`.gate`) stand on the rim of a planet lit from behind (`.horizon`). The text box is glass with a
 comet of light running round its edge: slow at rest, faster while typing, two while answering. In a live conversation the
 voice shows as bars and dots in the box (`VoiceLine.tsx`), and its level (`--lv`) brightens the box and the horizon.
 The sidebar, top bar, menus and Settings are glass over the sky. A visual keeps its solid sheet. With reduced motion,

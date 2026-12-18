@@ -1,6 +1,10 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AuthError, authRequest, checkUser, onUser, signedIn, storedUser, UNREACHABLE, type User } from "./session.ts";
+import { Dust } from "./Dust.tsx";
+import { Wordmark } from "./Logo.tsx";
 import { Notice } from "./Notice.tsx";
+import { keepFocus } from "./keep-focus.ts";
+import { Sky } from "./Sky.tsx";
 import { setSpace } from "./space.ts";
 
 const WORDS: Record<string, string> = {
@@ -49,8 +53,19 @@ export function SignedIn({ children }: { children: (user: User) => ReactNode }) 
     return off;
   }, []);
 
-  if (user === undefined) return <main className="sign-in" aria-busy="true"><p className="muted">Checking your sign-in…</p></main>;
-  if (!user) return <SignInPage problem={problem} />;
+  if (!user) return (
+    <>
+      <Sky />
+      <div className="gate">
+        <Dust />
+        <header><a href="/welcome/" aria-label="Intelligent UI: what it does"><Wordmark /></a></header>
+        <main className="sign-in" aria-busy={user === undefined}>
+          {user === undefined ? <p className="muted">Checking your sign-in…</p> : <SignInPage problem={problem} />}
+          <div className="horizon" aria-hidden="true" />
+        </main>
+      </div>
+    </>
+  );
   setSpace(user.id);
   return <>{children(user)}</>;
 }
@@ -68,6 +83,8 @@ function SignInPage({ problem }: { problem: string }) {
   const copy = COPY[mode];
   const byCode = mode === "new-password" || mode === "confirm";
   const address = email.trim();
+
+  useEffect(() => () => { if (matchMedia("(pointer: fine)").matches) keepFocus("prompt"); }, []);   // signed in: on to the text box
 
   const switchTo = (next: Mode) => {
     setMode(next);
@@ -133,19 +150,19 @@ function SignInPage({ problem }: { problem: string }) {
   };
 
   return (
-    <main className="sign-in">
-      <p className="sign-in-name">Intelligent UI</p>
+    <>
       <h1>{copy.title}</h1>
       <p className="muted">{copy.hint}</p>
-      {(mode === "login" || mode === "signup") && (
-        <div className="sign-in-tabs" role="group" aria-label="Sign in or create an account">
-          <button type="button" className="btn btn-sm" aria-pressed={mode === "login"} onClick={() => switchTo("login")}>Sign in</button>
-          <button type="button" className="btn btn-sm" aria-pressed={mode === "signup"} onClick={() => switchTo("signup")}>New account</button>
-        </div>
-      )}
-      {error && <Notice compact>{error}</Notice>}
-      {told && <p className="ok-text" role="status">{told}</p>}
-      <form className="connector-form" onSubmit={onSubmit}>
+      <form className={`connector-form${busy ? " sign-in-busy" : ""}`} onSubmit={onSubmit}>
+        <span className="comet" aria-hidden="true" />
+        {(mode === "login" || mode === "signup") && (
+          <div className="switch" role="group" aria-label="Sign in or create an account">
+            <button type="button" aria-pressed={mode === "login"} onClick={() => switchTo("login")}>Sign in</button>
+            <button type="button" aria-pressed={mode === "signup"} onClick={() => switchTo("signup")}>New account</button>
+          </div>
+        )}
+        {error && <Notice compact>{error}</Notice>}
+        {told && <p className="ok-text" role="status">{told}</p>}
         <label htmlFor={`${id}-email`}>Email</label>
         <input id={`${id}-email`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required readOnly={byCode}
           autoComplete="username" autoCapitalize="none" spellCheck={false} />
@@ -161,15 +178,15 @@ function SignInPage({ problem }: { problem: string }) {
           <label className="sign-in-show"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show password</label>
         </>}
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? copy.busy : copy.action}</button>
+        {mode !== "signup" && (
+          <div className="sign-in-more">
+            <button type="button" className="link" onClick={() => switchTo(mode === "login" ? "reset" : "login")}>
+              {mode === "login" ? "Forgot your password?" : "Back to sign in"}
+            </button>
+            {byCode && <button type="button" className="link" disabled={busy} onClick={() => void during(sendCode)}>Send a new code</button>}
+          </div>
+        )}
       </form>
-      {mode !== "signup" && (
-        <div className="sign-in-more">
-          <button type="button" className="link" onClick={() => switchTo(mode === "login" ? "reset" : "login")}>
-            {mode === "login" ? "Forgot your password?" : "Back to sign in"}
-          </button>
-          {byCode && <button type="button" className="link" disabled={busy} onClick={() => void during(sendCode)}>Send a new code</button>}
-        </div>
-      )}
-    </main>
+    </>
   );
 }

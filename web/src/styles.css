@@ -744,7 +744,7 @@ button.photo { cursor: zoom-in; }
   animation: comet 7s linear infinite; }
 .box:has(textarea:focus-visible) { box-shadow: inset 0 1px 0 var(--lit), inset 0 -14px 24px -20px rgb(0 0 0 / 0.5), var(--drop), 0 0 46px rgb(var(--glow) / 0.22); }
 .box:has(textarea:focus-visible) > .comet::before { animation-duration: 3.6s; }
-.composer-busy .comet::before { background: conic-gradient(transparent 0 120deg, var(--comet-ink) 172deg, transparent 180deg 300deg, var(--comet-ink) 352deg, transparent 360deg); animation-duration: 1.5s; }
+:is(.composer-busy, .sign-in-busy) .comet::before { background: conic-gradient(transparent 0 120deg, var(--comet-ink) 172deg, transparent 180deg 300deg, var(--comet-ink) 352deg, transparent 360deg); animation-duration: 1.5s; }
 .composer-voice .comet { background: linear-gradient(rgb(var(--glow) / 0.55), rgb(var(--glow) / 0.16)); }
 .composer-voice .comet::before { display: none; }
 @keyframes comet { to { rotate: 360deg; } }
@@ -1183,15 +1183,24 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
 }
 
 .whole-page { display: grid; justify-items: start; gap: 12px; max-width: 480px; margin: 20vh auto 0; padding: 0 20px; }
-.sign-in { display: grid; gap: 12px; max-width: 400px; margin: 12vh auto 40px; padding: 0 20px; }
-.sign-in h1 { margin: 0; font-size: 26px; }
-.sign-in > p { margin: 0; }
-.sign-in-name { font-weight: 600; margin-bottom: 20px !important; }
-.sign-in-tabs { display: flex; gap: 8px; }
-.sign-in-tabs .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--page); }
-.sign-in .connector-form .btn-primary { margin-top: 6px; }
+/* Signing in stands on the planet's rim, like the start page. */
+.gate { position: relative; z-index: 1; display: grid; grid-template-rows: auto 1fr; min-height: 100vh; min-height: 100svh; overflow: clip; }
+.gate > header { padding: 14px var(--gutter); }
+.gate > header a { display: inline-grid; align-items: center; min-height: var(--tap); color: inherit; text-decoration: none; }
+.gate .wordmark { font-size: 20px; }
+.sign-in { position: relative; display: grid; align-content: start; gap: 8px; width: min(400px, 100% - 32px); min-height: 480px; margin: clamp(16px, 11vh, 130px) auto auto; }
+.sign-in h1 { font-size: 26px; font-weight: 500; line-height: 1.2; }
+.sign-in .connector-form { position: relative; gap: 8px; margin-top: 14px; padding: 18px; border-color: transparent; border-radius: 18px; background: var(--noise), linear-gradient(180deg, var(--sheen), transparent 70%), var(--glass);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: inset 0 1px 0 var(--lit), var(--drop), 0 0 36px rgb(var(--glow) / 0.12); }
+.sign-in .connector-form > input { min-height: 44px; background: color-mix(in oklab, var(--surface) 72%, transparent); }
+.sign-in .connector-form > :is(.notice, .ok-text) { margin-bottom: 8px; }
+.sign-in .switch { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
+.sign-in .switch button { min-height: 36px; font-size: 14px; }
+.sign-in .btn-primary { min-height: 44px; margin-top: 6px; }
 .sign-in-show { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.sign-in-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.sign-in-show input { accent-color: var(--mark); }
+.sign-in-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.sign-in .horizon { top: calc(100% + 34px); width: max(1600px, 130vw); height: auto; aspect-ratio: 1; margin-left: 0; translate: -50%; }
 .whole-page h1 { font-size: 20px; margin: 0; }
 .whole-page > p { margin: 0; }
 .whole-page-mark { --tone: var(--error); width: 36px; height: 36px; font-weight: 600; font-size: 17px; }

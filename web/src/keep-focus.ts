@@ -12,7 +12,7 @@ export function guardFocus(doc: Document = document): () => void {
     if (!lost()) return;
     const [last, ...around] = path;
     if (open(last)) { if (!(last as HTMLButtonElement).disabled) last.focus({ preventScroll: true }); return; }
-    const left = around.find((el) => el !== doc.body && open(el) && el.querySelector(CAN_FOCUS));
+    const left = around.find((el) => !el.matches("html, body, #root") && open(el) && el.querySelector(CAN_FOCUS));
     const next = left && [...left.querySelectorAll<HTMLElement>(CAN_FOCUS)].find(open);
     if (next && !(next.matches("textarea, input") && matchMedia("(pointer: coarse)").matches)) next.focus({ preventScroll: true });   // not the phone's keyboard
   }
