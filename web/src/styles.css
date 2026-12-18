@@ -1,46 +1,46 @@
-/* Intelligent UI. Grey, small and quiet, so that the visuals carry the colour. See docs/look.md.
+/* Intelligent UI. Calm, small and quiet, so that the visuals carry the colour. See docs/look.md.
    Inside a visual, --page is the colour of its sheet. */
 
 :root, [data-theme="light"] {
   color-scheme: light;
-  --page: #f3f5f9;
-  --side-bg: #f7f8fb;
-  --sheet: #ffffff;
-  --surface: #ffffff;
-  --ink: #16181d;
-  --quiet: #5a6070;
-  --rule: #e1e5ed;
-  --border: #868c9c;
-  --hover: #e8ebf2;
-  --bubble: #e9ecf3;
-  --chosen: #ffffff;
-  --side-active: #ffffff;
+  --page: #f5efe4;
+  --side-bg: #f8f4eb;
+  --sheet: #fffdf8;
+  --surface: #fffdf8;
+  --ink: #14191c;
+  --quiet: #58605f;
+  --rule: #e8dfd0;
+  --border: #88877e;
+  --hover: #ece4d6;
+  --bubble: #ebe4d7;
+  --chosen: #fffdf8;
+  --side-active: #fffdf8;
   --side-active-ring: color-mix(in oklab, var(--border) 22%, var(--rule));
-  --side-active-shadow: 0 1px 2px rgb(20 24 40 / 0.06);
+  --side-active-shadow: 0 1px 2px rgb(58 40 20 / 0.06);
   --glass: rgb(255 255 255 / 0.66);
-  --glow: 105 118 150;
-  --speck: 48 54 68; --speck-glow: 0; --speck-bokeh: 0.1;
-  --well: rgb(255 255 255 / 0.5); --well-hover: rgb(255 255 255 / 0.85); --sunk: rgb(20 24 40 / 0.035); --lamp: rgb(255 255 255 / 0.5);
-  --hairline: rgb(20 24 40 / 0.09); --lit: rgb(255 255 255 / 0.95); --sheen: rgb(255 255 255 / 0.55); --chip: #ffffff;
-  --rest: 0 1px 1px rgb(20 24 40 / 0.05), 0 4px 12px -6px rgb(20 24 40 / 0.16);
+  --glow: 226 138 72;
+  --speck: 96 62 38; --speck-glow: 0; --speck-bokeh: 0.1;
+  --well: rgb(255 255 255 / 0.5); --well-hover: rgb(255 255 255 / 0.85); --sunk: rgb(58 40 20 / 0.035); --lamp: rgb(255 255 255 / 0.5);
+  --hairline: rgb(58 40 20 / 0.09); --lit: rgb(255 255 255 / 0.95); --sheen: rgb(255 255 255 / 0.55); --chip: #fffdf8;
+  --rest: 0 1px 1px rgb(58 40 20 / 0.05), 0 4px 12px -6px rgb(58 40 20 / 0.16);
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.08 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E");
-  --dust: rgb(70 82 110 / 0.5);
+  --dust: rgb(122 78 46 / 0.5);
   --mote: #ffffff;
-  --mote-edge: rgb(80 95 130 / 0.35);
+  --mote-edge: rgb(150 100 60 / 0.35);
   --mote-glow: #ffffff;
-  --haze-1: #d3d9e4; --haze-2: #e2dfe5; --haze-a: 0.6;
+  --haze-1: #cfe0df; --haze-2: #f5e0c4; --haze-a: 0.6;
   --beam: 1;
-  --vignette: rgb(185 198 225 / 0.45);
+  --vignette: rgb(226 196 156 / 0.45);
   --grain-blend: multiply; --grain: 0.05;
-  --planet: linear-gradient(180deg, #e8ecf5, #f3f5f9 30%);
+  --planet: linear-gradient(180deg, #fbe9d0, #f5efe4 30%);
   --rim: #ffffff;
-  --comet-ink: #2a2f3a;
-  --drop: 0 18px 50px rgb(40 50 90 / 0.14);
-  --edge: rgb(25 35 70 / 0.12);
+  --comet-ink: #e2602a;
+  --drop: 0 18px 50px rgb(90 60 30 / 0.14);
+  --edge: rgb(70 48 24 / 0.12);
   --live: #b5390a;
   --error: #b3261e;
-  --mark: #005ed4;
-  --accent: #4a72b8;
+  --mark: #17656f;
+  --accent: #dd5a1e;
   --on-mark: #ffffff;
   --danger: #c62828;
   --danger-hover: #a61d1d;
@@ -49,56 +49,56 @@
   --danger-soft: color-mix(in oklab, var(--danger) 10%, transparent);
   --danger-border: color-mix(in oklab, var(--danger) 32%, var(--rule));
   --ok: #137333;
-  --lift: 0 1px 2px rgb(20 22 20 / 0.04), 0 4px 16px rgb(20 22 20 / 0.05);
-  --shadow: 0 8px 28px rgb(20 22 20 / 0.14);
-  --scrim: rgb(20 22 20 / 0.32);
-  --sea: #dce8f0;
-  --land: #fafaf7;
-  --coast: #c2c9c3;
+  --lift: 0 1px 2px rgb(44 32 18 / 0.04), 0 4px 16px rgb(44 32 18 / 0.05);
+  --shadow: 0 8px 28px rgb(44 32 18 / 0.14);
+  --scrim: rgb(44 32 18 / 0.32);
+  --sea: #d3e4e4;
+  --land: #fbf6ea;
+  --coast: #c9c3b2;
   --tiles: saturate(0.7) contrast(0.94) brightness(1.03);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --page: #06070b;
-  --side-bg: #0b0d13;
-  --sheet: #0e1017;
-  --surface: #12141c;
-  --ink: #eef0f5;
-  --quiet: #a4aaba;
-  --rule: #1f2231;
-  --border: #6e7487;
-  --hover: #1b1e2b;
-  --bubble: #151826;
-  --chosen: #2b2f3e;
-  --side-active: #1c1f2c;
+  --page: #060d12;
+  --side-bg: #0a1318;
+  --sheet: #0e171d;
+  --surface: #121d24;
+  --ink: #fff8ec;
+  --quiet: #abb0ad;
+  --rule: #1f2c33;
+  --border: #727c80;
+  --hover: #1a272e;
+  --bubble: #14212a;
+  --chosen: #2a3a42;
+  --side-active: #1a282f;
   --side-active-ring: color-mix(in oklab, var(--ink) 12%, transparent);
   --side-active-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
-  --glass: rgb(10 12 18 / 0.62);
-  --glow: 196 206 228;
-  --speck: 255 255 255; --speck-glow: 0.05; --speck-bokeh: 0.35;
+  --glass: rgb(9 17 22 / 0.62);
+  --glow: 255 146 84;
+  --speck: 255 238 218; --speck-glow: 0.05; --speck-bokeh: 0.35;
   --well: rgb(255 255 255 / 0.022); --well-hover: rgb(255 255 255 / 0.045); --sunk: rgb(0 0 0 / 0.28); --lamp: rgb(255 255 255 / 0.045);
   --hairline: rgb(255 255 255 / 0.075); --lit: rgb(255 255 255 / 0.1); --sheen: rgb(255 255 255 / 0.035); --chip: rgb(255 255 255 / 0.06);
   --rest: 0 1px 1px rgb(0 0 0 / 0.4), 0 8px 22px -10px rgb(0 0 0 / 0.7);
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.085 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E");
-  --dust: #ffffff;
-  --mote: #ffffff;
+  --dust: #ffeeda;
+  --mote: #fff4e4;
   --mote-edge: transparent;
-  --mote-glow: rgb(200 220 255 / 0.85);
-  --haze-1: #171c2c; --haze-2: #1f1c27; --haze-a: 0.4;
+  --mote-glow: rgb(255 196 140 / 0.85);
+  --haze-1: #12333d; --haze-2: #3a2118; --haze-a: 0.4;
   --beam: 0;
   --vignette: rgb(0 0 0 / 0.6);
   --grain-blend: overlay; --grain: 0.08;
-  --planet: #04050a;
-  --rim: rgb(232 236 244 / 0.7);
-  --comet-ink: #ffffff;
+  --planet: #04090d;
+  --rim: rgb(255 214 170 / 0.8);
+  --comet-ink: #ffc894;
   --drop: 0 20px 60px rgb(0 0 0 / 0.6);
   --edge: rgb(255 255 255 / 0.1);
   --live: #ff9a62;
   --error: #ff9d92;
-  --mark: #6aabf2;
-  --accent: #8fb0e0;
-  --on-mark: #0d1a28;
+  --mark: #7cc4c6;
+  --accent: #ff9a5e;
+  --on-mark: #08181c;
   --danger: #dc3e42;
   --danger-hover: #c53236;
   --danger-ink: #ff8a80;
@@ -109,9 +109,9 @@
   --lift: 0 1px 2px rgb(0 0 0 / 0.2), 0 4px 16px rgb(0 0 0 / 0.16);
   --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
   --scrim: rgb(2 3 8 / 0.6);
-  --sea: #1b262d;
-  --land: #353936;
-  --coast: #525853;
+  --sea: #12303a;
+  --land: #34393a;
+  --coast: #525c5c;
   --tiles: invert(1) hue-rotate(180deg) saturate(0.45) contrast(0.8) brightness(0.95);
 }
 
@@ -1039,7 +1039,7 @@ dialog[open] { translate: 0 0; }
   .ripple svg { display: none; }
 }
 @media print {
-  :root[data-theme="dark"] { color-scheme: light; --page: #f3f5f9; --side-bg: #f7f8fb; --sheet: #ffffff; --surface: #ffffff; --ink: #16181d; --quiet: #5a6070; --rule: #e1e5ed; --border: #868c9c; --hover: #e8ebf2; --bubble: #e9ecf3; --chosen: #ffffff; --live: #b5390a; --error: #b3261e; --mark: #005ed4; --accent: #4a72b8; --on-mark: #ffffff; --lift: 0 1px 2px rgb(20 22 20 / 0.04), 0 4px 16px rgb(20 22 20 / 0.05); --shadow: 0 8px 28px rgb(20 22 20 / 0.14); --scrim: rgb(20 22 20 / 0.32); --sea: #dce8f0; --land: #fafaf7; --coast: #c2c9c3; --tiles: saturate(0.7) contrast(0.94) brightness(1.03); }
+  :root[data-theme="dark"] { color-scheme: light; --page: #f5efe4; --side-bg: #f8f4eb; --sheet: #fffdf8; --surface: #fffdf8; --ink: #14191c; --quiet: #58605f; --rule: #e8dfd0; --border: #88877e; --hover: #ece4d6; --bubble: #ebe4d7; --chosen: #fffdf8; --live: #b5390a; --error: #b3261e; --mark: #17656f; --accent: #dd5a1e; --on-mark: #ffffff; --lift: 0 1px 2px rgb(44 32 18 / 0.04), 0 4px 16px rgb(44 32 18 / 0.05); --shadow: 0 8px 28px rgb(44 32 18 / 0.14); --scrim: rgb(44 32 18 / 0.32); --sea: #d3e4e4; --land: #fbf6ea; --coast: #c9c3b2; --tiles: saturate(0.7) contrast(0.94) brightness(1.03); }
   .bar, .side, .dock, .banners, .examples, .turn-acts, .figure-tools, .switch, .choices, .plane-zoom, .scene-bar, .plot-sliders, .pick-bar, .toast, .did-ask, .leaflet-control-zoom { display: none !important; }
   .app { display: block; }
   .page, .turn-fresh { min-height: 0; }

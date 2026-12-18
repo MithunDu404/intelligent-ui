@@ -1,13 +1,14 @@
 # The look
 
-Set on 14 December 2026, and given the Stardust theme on 16 December 2026. It replaces the colours, type and start page in [ui-plan.md](ui-plan.md).
+Set on 14 December 2026, and given the Stardust theme on 16 December 2026 and the landing page's light (dawn) on 18 December 2026. It replaces the colours, type and start page in [ui-plan.md](ui-plan.md).
 
 **Quiet words over a living sky, so that the visuals carry the colour.**
 
 ## Stardust
 
+The app and the landing page (`web/public/welcome/`) are one world in one light: a deep teal sky, cream words and a low sun.
 Both themes share one scene, drawn by `Sky.tsx` behind the whole app: two layers of dust that drift up and twinkle, faint
-haze, film grain and a vignette, moving a little with the pointer. Dark is deep space; light is a sunlit room, with soft
+haze, film grain and a vignette, moving a little with the pointer. Dark is the sky before sunrise; light is a cream, sunlit room, with soft
 beams and motes. The start page stands on the rim of a planet lit from behind (`.horizon`). The text box is glass with a
 comet of light running round its edge: slow at rest, faster while typing, two while answering. In a live conversation the
 voice shows as bars and dots in the box (`VoiceLine.tsx`), and its level (`--lv`) brightens the box and the horizon.
@@ -23,15 +24,16 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 | Sidebar | 288px | about 258px | 288px, rows 32px | 264px, rows 34px |
 | Column | 768px | about 770px | 660px text box | 780px, 640px at the start |
 | Controls | about 14px | about 14px | 14px, weight 500 | 14px, weight 500 |
-| Dark page, raised | `#141413`, `#30302E` | `#070708`, `#131317` | `#131314`, `#1E1F20` | `#06070B`, `#0E1017` |
-| Accents | one | one | one or two | one, the first chart colour |
+| Dark page, raised | `#141413`, `#30302E` | `#070708`, `#131317` | `#131314`, `#1E1F20` | `#060D12`, `#0E171D` |
+| Accents | one | one | one or two | two: teal to point, sun for what matters |
 | Question | quiet bubble | quiet bubble, right | quiet bubble, right | quiet bubble, right |
 | Start | one line and the text box | one line, rows of ideas | one line and the text box | one line, text box, rows of ideas |
 
 ## Rules
 
-1. **The page is grey.** Blue is for data, for what you point at and for the focus ring. The main button is ink. Nothing
-   else on the page has a colour, except a live microphone and an error.
+1. **The page is quiet: teal-black or cream.** Teal (`--mark`) is for what you point at and for the focus ring. The sun's
+   orange is for what matters in a visual and for what is alive (the horizon, the comet, the voice). The main button is
+   ink. Nothing else on the page has a colour, except an error.
 2. **Sizes:** 16px for answers, 15px for questions and tables, 14px for controls, 13px for what is secondary. The only
    bigger text is the 26px line on the start page. Weights 400, 500 and 600, at normal width.
 3. **A hairline, not a shadow, holds a visual** (`--rule`, 12px corners). Words have no box. Only the text box has a faint lift.
@@ -49,7 +51,7 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
    pointer's light falls, swirls in its wake and stirs with the voice. With no pointer the light drifts on its own; with
    reduced motion it stands still. The planet hides it below the horizon.
 10. **No blue-violet.** No blue-to-purple gradients, coloured halos or gradient text: they read as machine-made. Light
-   is silver (`--glow`), the haze is grey with a hint of cool and warm.
+   is the low sun (`--glow`), the haze is teal on one side and warm on the other.
 
 7. **An icon for an action everyone knows, words for the rest.** Every icon button is an `IconButton` with a name, which is also
    its tooltip. One set, drawn in `icons.tsx`; never an emoji.
@@ -74,11 +76,11 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 
 A visual speaks the sky's language. What matters is lit, the rest is dust.
 
-- **One thing lit.** The largest bar, the leading slice, the first line, a picked part: `palette[0]`, the lit ink (near
-  white in dark, near black in light). Everything else is `soft`, the dust. A lit bar is brightest at its value and fades
+- **One thing lit.** The largest bar, the leading slice, the first line, a picked part: `palette[0]`, the
+  sunlight (orange). Everything else is `soft`, the dust. A lit bar is brightest at its value and fades
   towards zero (`lit()` in `chart-theme.ts`).
-- **Other hues are soft** (`palette[1..]`) and only tell things apart: a second line, groups, a loss (`palette[2]`, warm).
-  `accent` is the one highlight of a drawing, a widget, a diagram or a 3D scene, where the ink is the outline
+- **Other hues** (`palette[1..]`) only tell things apart: a second line, groups, a loss (`palette[2]`, the cold side of zero).
+  `accent`, the same sun, is the one highlight of a drawing, a widget, a diagram or a 3D scene, where the ink is the outline
   (`var(--mark)` to the model).
 - **Grids are dust:** dotted, never solid lines. The line a chart stands on is a hairline.
 - **A tooltip is glass**, like the menus.
@@ -86,7 +88,7 @@ A visual speaks the sky's language. What matters is lit, the rest is dust.
   stops them. Never a curve or shape the data does not contain.
 - **The card** has the panels' material: hairline, top light, the lamp under the pointer.
 - **A table** puts a quiet bar under each amount, lit under the largest. Dates read as the chart writes them.
-- **Inside a visual `--mark` is `--accent`**, the soft blue of `theme.ts`, so sliders, pins, points and picks match the charts.
+- **Inside a visual `--mark` is `--accent`**, the sun of `theme.ts`, so sliders, pins, points and picks match the charts.
 - **Boards, maps, video and widgets** sit in a hairline frame with 12px corners, in the card's own colour; labels on a map are glass.
 - **A network** without sizes draws the ones with most links larger, where the screen is wide enough.
 - **A bubble never covers what it explains**: a pie's stays beside the ring.

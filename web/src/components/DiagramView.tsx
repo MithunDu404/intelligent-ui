@@ -9,7 +9,7 @@ import { CHART_COLORS, FONT, useTheme, type ChartColors } from "../theme.ts";
 import { mix, readableOn } from "./charts/drawing.ts";
 
 export const look = (c: ChartColors) => {
-  const hues = [...c.palette.slice(1), c.muted];   // palette[0] is the lit ink, too close to the words on a slice
+  const hues = [...c.palette.slice(1), c.muted];   // palette[0] is for the one thing that is lit
   const pie = [...hues.map((hue) => mix(hue, c.page, 0.55)), ...hues.map((hue) => mix(hue, c.page, 0.78))];
   return {
   fontFamily: FONT, fontSize: "16px",
@@ -33,7 +33,7 @@ export const look = (c: ChartColors) => {
   commitLabelColor: c.text, commitLabelBackground: c.page, commitLabelFontSize: "14px",
   ...Object.fromEntries([...c.palette, c.muted, c.border, c.text].slice(0, 6).map((hue, i) => [`actor${i}`, hue])),
   faceColor: c.surface, sectionBkgColor: c.grid, sectionBkgColor2: c.grid, altSectionBkgColor: c.page, gridColor: c.border, taskBkgColor: c.soft, taskBorderColor: c.soft, taskTextColor: c.text, taskTextDarkColor: c.text,
-  taskTextOutsideColor: c.text, activeTaskBkgColor: mix(c.accent, c.page, 0.5), activeTaskBorderColor: c.accent, doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: mix(c.palette[1], c.page, 0.5), critBorderColor: c.palette[1], todayLineColor: c.palette[1],
+  taskTextOutsideColor: c.text, activeTaskBkgColor: mix(c.palette[1], c.page, 0.5), activeTaskBorderColor: c.palette[1], doneTaskBkgColor: c.grid, doneTaskBorderColor: c.border, critBkgColor: mix(c.accent, c.page, 0.5), critBorderColor: c.accent, todayLineColor: c.palette[1],
   packet: { startByteColor: c.muted, endByteColor: c.muted, labelColor: c.text, blockStrokeColor: c.border, blockFillColor: c.surface, startByteFontSize: "13px", endByteFontSize: "13px", labelFontSize: "15px", titleColor: c.text },
   };
 };
