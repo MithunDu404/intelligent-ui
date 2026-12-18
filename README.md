@@ -275,6 +275,8 @@ Online, everyone signs in (Neon Auth, email and password with a code by email) a
 
 Apps with a "Sign in" button (OAuth) work online too: what finishing the sign-in needs is kept with the app in your row, since the other site may send you back to another machine, and the way back is known by your sign-in cookie. Online, an app's address must be `https://` and on the internet.
 
+The landing page is at `/welcome/`: plain files in `web/public/welcome/`, copied as they are by the build. Its buttons open the app at its Vercel address, written in its `index.html`.
+
 To try online mode on this computer: `npm run build` with `VITE_ONLINE=1` (from `web/`), then start the server with `NEON_DATA_URL` set and open it at its own port (`.claude/launch.json`, "online").
 
 ## Speed

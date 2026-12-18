@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intelligent UI: get the picture</title>
+<meta name="description" content="Ask in words, typed or spoken. Intelligent UI answers you and draws what it means: a chart, a globe, a molecule, a tune.">
+<meta name="theme-color" content="#060d12">
+<link rel="icon" href="https://intelligent-ui.vercel.app/icon.svg" type="image/svg+xml">
+<meta name="claude:search" content="Landing page for Intelligent UI, an AI chat that answers in words and pictures. A type-and-watch demo turns questions into a globe, Saturn, DNA, a molecule, a graph or sheet music made of dust, under a sky that goes from before dawn to night as you scroll. Product website, marketing site, WebGL particle scroll story.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..600&family=Anek+Devanagari:wght@400..600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<a class="skip" href="#ask">Skip to the question box</a>
+<header class="bar">
+  <a class="logo" href="#top" aria-label="Intelligent UI, back to the top"><span aria-hidden="true">intelligent u<svg viewBox="0 0 36 100"><rect x="11" y="40" width="14" height="60" rx="7"/><path transform="translate(18 20) scale(1.6)" d="M0,-10C1.3,-1.3 1.3,-1.3 10,0C1.3,1.3 1.3,1.3 0,10C-1.3,1.3 -1.3,1.3 -10,0C-1.3,-1.3 -1.3,-1.3 0,-10Z"/></svg></span></a>
+  <nav aria-label="Sections"><a href="#change">Change it</a><a href="#kinds">What it draws</a><a href="#trust">What it knows</a><a href="#voice">Voice</a><a href="#apps">Your apps</a></nav>
+  <a class="button open" href="https://intelligent-ui.vercel.app/">Open the app <i aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></i></a>
+</header>
+
+<main>
+<section class="hero" id="top">
+  <div class="turn" id="turn" aria-hidden="true"></div>
+  <div class="tags" id="tags" aria-hidden="true"></div>
+  <p class="answer off" id="answer" aria-live="polite"><span class="asked"></span><span class="said"></span></p>
+  <h1 id="title">Get the picture.</h1>
+  <div class="foot">
+    <p class="lead">Ask in words, typed or spoken. Intelligent UI answers you and draws what it means: a chart, a globe, a molecule, a tune.</p>
+    <div class="try">
+      <form id="form" class="ask">
+        <span class="comet" aria-hidden="true"><i></i></span>
+        <label class="sr" for="ask">Ask something</label>
+        <input id="ask" autocomplete="off" maxlength="60" placeholder="Ask something">
+        <a class="talk-btn" href="#voice" aria-label="See how talking works" title="See how talking works"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg></a>
+        <button type="submit" aria-label="Ask" title="Ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </form>
+      <div class="chips" id="chips" role="group" aria-label="Questions to try"></div>
+    </div>
+  </div>
+</section>
+
+<section class="dawn" id="dawn">
+  <div class="pin"><p class="say">Some things take a paragraph to say and a second to see.</p></div>
+</section>
+
+<section class="change" id="change">
+  <div class="pin">
+    <h2>Then change it by asking.</h2>
+    <p class="told off" id="told" aria-hidden="true"></p>
+    <p class="typed" aria-hidden="true"><span id="typed"></span><i></i><span id="rest"></span></p>
+    <ol class="sr" id="asks"></ol>
+    <svg id="chart" role="img" aria-label="Signups by month: bars, then a line, then the line without July, a ring of shares, and a ranking with March first"></svg>
+  </div>
+</section>
+
+<section class="kinds" id="kinds">
+  <div class="intro"><h2>It picks the picture that fits.</h2><p>Bars, lines and tables when that is all you need. These when it isn’t.</p></div>
+  <ul id="rows"></ul>
+</section>
+
+<section class="trust" id="trust">
+  <div class="pin">
+    <div class="intro"><h2>It marks the numbers it filled in.</h2><p>Say you gave three heights and asked for three more. The solid mountains are yours. The ones made of dust came from the AI’s memory, so you know what to check.</p></div>
+    <svg id="range" role="img" aria-label="Six mountains by height. Given: Everest 8,849 m, Kilimanjaro 5,895 m, Mont Blanc 4,806 m. Filled in by the AI: Aconcagua 6,961 m, Denali 6,190 m, Fuji 3,776 m."></svg>
+  </div>
+</section>
+
+<section class="voice" id="voice">
+  <div class="pin">
+    <div class="intro"><h2>Or say it out loud.</h2><p>In English or Hindi. Cut in whenever you like, and it stops to listen.</p></div>
+    <div class="talk" id="talk"></div>
+  </div>
+</section>
+
+<section class="apps" id="apps">
+  <div class="pin">
+    <svg class="wire" id="wire" aria-hidden="true"><path/><circle r="5"/></svg>
+    <div class="intro"><h2>Connect the apps you use.</h2><p>Any app with an MCP server works, even one you built. Each gets its own channel, and you decide what it may do.</p></div>
+    <div class="names" id="names" role="group" aria-label="Examples of connected apps"></div>
+    <div class="panels" id="panels">
+      <div class="panel" data-at="add"><p class="asked">Address of its MCP server</p><p class="address"><span id="address"></span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></p><p class="small" id="joined">Add a key, or sign in, if it needs one.</p></div>
+      <div class="panel off" data-at="read"><p class="asked">What did I spend this week?</p><p class="said">₹2,340 so far. Food is the biggest part.</p><p class="small">It only had to read, so it answered at once.</p></div>
+      <div class="panel off" data-at="change"><p class="asked">Add 20 for tea</p><div class="card" id="card"><p class="head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Add an expense</p><p class="small">Amount: 20<br>For: tea</p><p class="acts"><button type="button" data-yes="1">Yes, do it</button><button type="button">No</button></p></div><p class="said" id="done" aria-live="polite" hidden></p><p class="small" id="why">Anything that changes something asks you first. Try it.</p></div>
+      <div class="panel off" data-at="look"><p class="asked"></p><p class="said"></p><p class="small"></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="mine" id="mine">
+  <div class="intro"><h2>Set it up your way.</h2><p>Tap the coloured words. In the app each one is a setting, and you can pick the model for every kind of work.</p></div>
+  <ul id="wishes"></ul>
+</section>
+
+<section class="end" id="end">
+  <p class="name"><span class="sr">Intelligent UI</span></p>
+  <div class="last">
+    <h2>What do you want to see?</h2>
+    <a class="ask open" href="https://intelligent-ui.vercel.app/"><span class="comet" aria-hidden="true"><i></i></span>Open Intelligent UI<span class="go" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></span></a>
+  </div>
+  <footer><p>Runs on your own OpenRouter key. Your chats stay in your browser.</p><p>The signups and connected apps on this page are examples. The heights, distances and atoms are real.</p></footer>
+</section>
+</main>
+
+<script src="data.js"></script>
+<script src="stage.js"></script>
+<script src="shapes.js"></script>
+<script src="chart.js"></script>
+<script src="kinds.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

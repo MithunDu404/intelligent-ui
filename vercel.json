@@ -11,6 +11,7 @@
       "excludeFiles": "{web/**,research/**,docs/**,db/**,server/tests/**,server/.venv/**,server/*.json,motion-preview.html}"
     }
   },
+  "redirects": [{ "source": "/welcome", "destination": "/welcome/", "permanent": false }],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
