@@ -150,7 +150,7 @@ test("TurnView renders did-ask-danger and btn-danger for destructive confirmatio
 
   const dangerHtml = await renderHtml(
     <TurnView entry={entry} visuals={[]} moved={[]} movedTo={[]} removed={[]} said={new Set()} act={act}
-      asks={[{ channel: "expense", order: 1, step: 2, what: "Expense: Delete entry", title: "Expense: Delete", details: ["Id: 123"] }]} />,
+      asks={[{ channel: "expense", order: 1, actions: [{ step: 2, title: "Expense: Delete", details: ["Id: 123"] }] }]} />,
   );
   assert.match(dangerHtml, /did-ask did-ask-danger/);
   assert.match(dangerHtml, /btn btn-danger btn-sm/);
@@ -158,7 +158,7 @@ test("TurnView renders did-ask-danger and btn-danger for destructive confirmatio
 
   const normalHtml = await renderHtml(
     <TurnView entry={entry} visuals={[]} moved={[]} movedTo={[]} removed={[]} said={new Set()} act={act}
-      asks={[{ channel: "expense", order: 1, step: 2, what: "Expense: Add spending", title: "Expense: Add spending", details: ["Amount: 50"] }]} />,
+      asks={[{ channel: "expense", order: 1, actions: [{ step: 2, title: "Expense: Add spending", details: ["Amount: 50"] }] }]} />,
   );
   assert.doesNotMatch(normalHtml, /did-ask-danger/);
   assert.match(normalHtml, /btn btn-primary btn-sm/);

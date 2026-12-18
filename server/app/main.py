@@ -56,6 +56,11 @@ async def unreadable(request: Request, e: model_settings.Unreadable) -> JSONResp
     return JSONResponse({"detail": str(e)}, 500)
 
 
+@app.exception_handler(hosted.Refused)
+async def refused(request: Request, e: hosted.Refused) -> JSONResponse:
+    return JSONResponse({"detail": str(e)}, e.status)
+
+
 app.add_middleware(hosted.SignedIn)
 app.include_router(auth_router)
 app.include_router(router)

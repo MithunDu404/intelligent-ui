@@ -47,6 +47,7 @@ class Visit:
     keys: dict[str, str] = field(default_factory=dict)
     rows: dict[str, bytes] = field(default_factory=dict)
     changed: dict[str, bytes | None] = field(default_factory=dict)
+    written: dict[str, str] = field(default_factory=dict)   # when each row was last changed, as the database says it
 
 
 _visit: contextvars.ContextVar[Visit | None] = contextvars.ContextVar("visit", default=None)
@@ -113,9 +114,10 @@ def _browser_keys(raw: str | None) -> dict[str, str]:
     return {n: k for n, k in sent.items() if isinstance(n, str) and isinstance(k, str) and k}
 
 
-async def _load(token: str) -> dict[str, bytes]:
+async def _load(v: Visit, token: str, name: str | None = None) -> None:
     try:
-        r = await http().get(f"{data_url()}/user_state", params={"select": "name,body"}, headers={"Authorization": f"Bearer {token}"})
+        r = await http().get(f"{data_url()}/user_state", params={"select": "name,body,updated_at", **({"name": f"eq.{name}"} if name else {})},
+                             headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError as e:
         raise Refused(502, "The database can't be reached, so your settings can't be read.") from e
     if r.status_code == 401:
@@ -123,7 +125,44 @@ async def _load(token: str) -> dict[str, bytes]:
     if r.status_code != 200:
         logger.error(f"Neon's Data API answered {r.status_code}: {r.text[:300]}")
         raise Refused(502, f"The database answered {r.status_code}, so your settings can't be read.")
-    return {row["name"]: json.dumps(row["body"]).encode() for row in r.json() if row.get("name") in NAMES}
+    for n in (name,) if name else NAMES:
+        v.rows.pop(n, None)
+        v.written.pop(n, None)
+    for row in r.json():
+        if row.get("name") in NAMES:
+            v.rows[row["name"]], v.written[row["name"]] = json.dumps(row["body"]).encode(), row["updated_at"]
+
+
+async def fresh(name: str) -> None:
+    """Reads one row again: another request may have changed it since this one began."""
+    v = visit()
+    assert v.token
+    await _load(v, v.token, name)
+
+
+async def keep(name: str) -> bool:
+    """Saves one changed row now. False when another request changed it after it was read: read it again and redo the change."""
+    v = visit()
+    body = v.changed.pop(name)
+    assert body is not None
+    now = datetime.now(UTC).isoformat()
+    head = {"Authorization": f"Bearer {v.token}", "Prefer": "return=representation"}
+    try:
+        if was := v.written.get(name):
+            r = await http().patch(f"{data_url()}/user_state", params={"name": f"eq.{name}", "updated_at": f"eq.{was}", "select": "updated_at"},
+                                   json={"body": json.loads(body), "updated_at": now}, headers=head)
+        else:
+            r = await http().post(f"{data_url()}/user_state", params={"select": "updated_at"},
+                                  json=[{"user_id": v.user, "name": name, "body": json.loads(body), "updated_at": now}], headers=head)
+    except httpx.HTTPError as e:
+        raise Refused(502, "The database can't be reached, so your change was not saved.") from e
+    if r.status_code == 409 or (r.status_code < 300 and not r.json()):
+        return False
+    if r.status_code >= 300:
+        logger.error(f"Neon's Data API answered {r.status_code}: {r.text[:300]}")
+        raise Refused(401 if r.status_code == 401 else 502, f"The database answered {r.status_code}, so your change was not saved.")
+    v.written[name] = r.json()[0]["updated_at"]
+    return True
 
 
 async def save(v: Visit) -> None:
@@ -220,7 +259,7 @@ class SignedIn:
                 if not await has_session(headers.get("cookie")):
                     raise Refused(401, "You are signed out. Sign in again.")
             elif token:
-                v.rows = await _load(token)
+                await _load(v, token)
                 v.token, v.user = token, _subject(token)
             elif path not in OPEN:
                 raise Refused(401, "Sign in first.")

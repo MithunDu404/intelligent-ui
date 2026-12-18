@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { prerenderToNodeStream } from "react-dom/static";
-import { aboutChannels, channelTools, Desk, type Handed } from "../src/channels.ts";
+import { aboutChannels, channelTools, Desk, now, type Handed, type Task } from "../src/channels.ts";
 import { Chats } from "../src/Chats.tsx";
 import { aboutApp, appTools, type Connector } from "../src/connectors.ts";
 import type { Entry, Work } from "../src/entries.ts";
@@ -12,33 +12,39 @@ const shop: Connector = { id: "shop", name: "Shop", url: "", has_key: false, on:
   tools: [tool("find", "free"), tool("sell", "ask")] };
 
 const real = globalThis.fetch;
-type Say = { text: string } | { call: [string, object] };
-let says: Say[]; let chats: { messages: { role: string; content: string }[]; tools?: unknown[] }[]; let calls: unknown[];
+type Say = { text: string } | { call: [string, object] } | { calls: [string, object][] } | { down: string };
+let says: Say[]; let answers: object[]; let chats: { messages: { role: string; content: string }[]; tools?: unknown[] }[]; let calls: unknown[];
 beforeEach(() => {
-  says = []; chats = []; calls = [];
+  says = []; answers = []; chats = []; calls = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (String(url).endsWith("/status")) return Response.json({ chat: true, stt: false, tts: false });
     const body = JSON.parse(init!.body as string);
-    if (String(url).endsWith("/call")) { calls.push(body.args); return Response.json({ text: `${body.tool} ok` }); }
+    if (String(url).endsWith("/call")) { calls.push(body.args); return Response.json(answers.shift() ?? { text: `${body.tool} ok` }); }
     chats.push(body);
     const next = says.shift()!;
-    const delta = "text" in next ? { content: next.text } : { tool_calls: [{ index: 0, id: `c${chats.length}`, type: "function", function: { name: next.call[0], arguments: JSON.stringify(next.call[1]) } }] };
+    if ("down" in next) return Response.json({ error: { message: next.down } }, { status: 400 });
+    const delta = "text" in next ? { content: next.text }
+      : { tool_calls: ("calls" in next ? next.calls : [next.call]).map(([name, args], index) => ({ index, id: `c${chats.length}-${index}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) };
     return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   }) as typeof fetch;
 });
 afterEach(() => { globalThis.fetch = real; });
 
-function aDesk(connectors = [shop]) {
+function aDesk(connectors = [shop], words = "THE USER'S WORDS") {
   const works = new Map<number, Work>(); const handed: Handed[] = [];
-  const desk = new Desk({ connectors: () => connectors, remembered: () => "REMEMBERED", work: (order, w) => { works.set(order, w); }, changed: () => {}, handed: (h) => { handed.push(h); }, failed: () => {} });
-  return { desk, works, handed };
+  const desk = new Desk({ connectors: () => connectors, remembered: () => "REMEMBERED", work: (order, w) => { works.set(order, w); }, changed: () => {}, handed: (h) => { handed.push(h); }, failed: () => {},
+    words: () => words, settled: (call, result) => { settled.push([call, result]); } });
+  const settled: [string, string][] = [];
+  return { desk, works, handed, settled };
 }
 const on = () => new AbortController().signal;
+const give = (desk: Desk, task: string, order: number, more: Partial<Task> = {}) => desk.hand({ channel: "shop", task, order, signal: on(), call: `call${order}`, ...more });
 
 test("a channel does a task with its own tools and reports back", async () => {
   const { desk, works, handed } = aDesk();
   says = [{ call: ["shop__find", { what: "pens" }] }, { text: "Pens: 12." }];
-  assert.equal(await desk.hand("shop", "How many pens are left?", 1, on()), "Pens: 12.");
+  assert.deepEqual(await give(desk, "How many pens are left?", 1), { report: "Pens: 12." });
+  assert.ok(JSON.stringify(chats[0]).includes("THE USER'S WORDS"));
   assert.deepEqual(calls, [{ what: "pens" }]);
   assert.match(chats[0].messages[0].content, /the Shop channel[^]*Prices are in rupees[^]*REMEMBERED/);
   assert.deepEqual(works.get(1)!.did.map((d) => [d.what, d.state]), [["Shop: find (what: pens)", "done"]]);
@@ -48,27 +54,44 @@ test("a channel does a task with its own tools and reports back", async () => {
 test("a yes from a button does it, and the channel's answer follows", async () => {
   const { desk, works, handed } = aDesk();
   says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "May I?" }];
-  assert.match(await desk.hand("shop", "Sell a pen", 1, on()), /Not done yet: it needs the user's yes/);
+  const waits = await give(desk, "Sell a pen", 1);
+  assert.deepEqual([waits.waiting, /needs the user's yes/.test(waits.report), chats.length], [true, true, 1]);   // the page asks, so the model need not
   assert.deepEqual(calls, []); assert.equal(handed.length, 0);
-  assert.deepEqual(desk.asks().map((a) => [a.channel, a.order, a.what, a.details]), [["shop", 1, "Shop: sell (what: pen)", ["What: pen"]]]);
+  assert.deepEqual(desk.asks().map((a) => [a.channel, a.order, a.actions.map((x) => [x.title, x.details])]), [["shop", 1, [["Shop: sell", ["What: pen"]]]]]);
   says = [{ text: "Sold one pen." }];
   await desk.answer("shop", true);
   assert.deepEqual(calls, [{ what: "pen" }]);
   assert.deepEqual([desk.asks(), works.get(1)!.said, works.get(1)!.did.map((d) => [d.what, d.state])], [[], "Sold one pen.", [["Shop: sell (what: pen)", "done"]]]);
 });
 
+test("asking whether it was done never does it twice", async () => {
+  const atOnce = { ...shop, tools: [tool("sell", "free")].map((t) => ({ ...t, reads: false })) };
+  const { desk } = aDesk([atOnce], "Did you sell it?");
+  says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "Sold one pen. It has been marked as sold." }];
+  await give(desk, "Sell a pen", 1);
+  says = [{ text: "I've sold the pen." }];
+  assert.deepEqual(await give(desk, "Was the pen sold?", 2), { report: "I've sold the pen." });
+  assert.deepEqual([says.length, calls.length], [0, 1]);
+  const other = aDesk([atOnce]);   // not a question: asked once more, with what was done already
+  says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "Sold." }];
+  await give(other.desk, "Sell a pen", 1);
+  says = [{ text: "I've sold the cup." }, { text: "It was not sold." }];
+  await give(other.desk, "Sell a cup", 2);
+  assert.match(JSON.stringify(chats.at(-1)!.messages), /never do these a second time:.*Shop: sell \(what: pen\)/);
+});
+
 test("the model can never say yes for the user", async () => {
   const { desk, works } = aDesk();
   says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "May I?" }];
-  await desk.hand("shop", "Sell a pen", 1, on());
+  await give(desk, "Sell a pen", 1);
   await assert.rejects(desk.answer("shop", true, 1), /has not answered yet/);          // in the same reply
-  assert.match(await desk.hand("shop", "Yes, sell it", 1, on()), /waits for the user's yes first/);
+  await assert.rejects(give(desk, "Yes, sell it", 1), /waits for the user's yes first/);
   says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "May I?" }];
-  assert.match(await desk.hand("shop", "Yes, sell it", 2, on()), /Not done yet/);       // a later task asks afresh
+  assert.ok((await give(desk, "Yes, sell it", 2)).waiting);       // a later task asks afresh
   assert.equal(works.get(1)!.did[0].state, "dropped");
   assert.deepEqual(calls, []);
   says = [{ text: "Sold." }];
-  assert.equal(await desk.answer("shop", true, 3), "Sold.");                             // the user's next message
+  assert.deepEqual(await desk.answer("shop", true, 3), { report: "Sold.", happened: ["Done: Shop: sell (what: pen). The app answered: sell ok"] });                             // the user's next message
   assert.equal(calls.length, 1);
 });
 
@@ -76,8 +99,8 @@ test("a no, or going on to something else, does nothing", async () => {
   const { desk, works } = aDesk();
   for (const order of [1, 5]) {
     says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "May I?" }];
-    await desk.hand("shop", "Sell a pen", order, on());
-    if (order === 1) assert.match(await desk.answer("shop", false), /said no/);
+    await give(desk, "Sell a pen", order);
+    if (order === 1) assert.match((await desk.answer("shop", false)).report, /said no/);
     else { await desk.drop(5); assert.equal(desk.asks().length, 1); await desk.drop(6); }
     assert.equal(desk.asks().length, 0);
     assert.equal(works.get(order)!.did[0].state, "dropped");
@@ -88,19 +111,19 @@ test("a no, or going on to something else, does nothing", async () => {
 test("two tasks at once in one channel wait for each other, and another chat starts afresh", async () => {
   const { desk } = aDesk();
   says = [{ text: "One." }, { text: "Two." }];
-  assert.deepEqual(await Promise.all([desk.hand("shop", "count zebras", 1, on()), desk.hand("shop", "second", 1, on())]), ["One.", "Two."]);
+  assert.deepEqual((await Promise.all([give(desk, "count zebras", 1), give(desk, "second", 1)])).map((r) => r.report), ["One.", "Two."]);
   assert.ok(JSON.stringify(chats[1]).includes("zebras"));   // it remembers the task before
   desk.reset();
   says = [{ text: "Three." }];
-  await desk.hand("shop", "third", 2, on());
+  await give(desk, "third", 2);
   assert.ok(!JSON.stringify(chats[2]).includes("zebras"));
 });
 
 test("what can't be done says why", async () => {
-  await assert.rejects(aDesk([{ ...shop, on: false }]).desk.hand("shop", "x", 1, on()), /no channel shop/);
-  await assert.rejects(aDesk([{ ...shop, must_sign_in: true }]).desk.hand("shop", "x", 1, on()), /sign in/);
+  await assert.rejects(give(aDesk([{ ...shop, on: false }]).desk, "x", 1), /no channel shop/);
+  await assert.rejects(give(aDesk([{ ...shop, must_sign_in: true }]).desk, "x", 1), /sign in/);
   const stopped = new AbortController(); stopped.abort();
-  await assert.rejects(aDesk().desk.hand("shop", "x", 1, stopped.signal), /stopped/);
+  await assert.rejects(give(aDesk().desk, "x", 1, { signal: stopped.signal }), /stopped/);
 });
 
 test("Main pays a little for each app, not for all its tools", () => {
@@ -110,6 +133,72 @@ test("Main pays a little for each app, not for all its tools", () => {
   assert.ok(main < all / 8, `${main} of ${all}`);
   assert.equal(aboutChannels([{ ...shop, on: false }]), "");
   assert.deepEqual(channelTools([], aDesk().desk, () => 1, () => undefined), []);
+});
+
+test("a message that is only a yes does what waits, whatever the model would say", async () => {
+  const { desk, works, settled } = aDesk();
+  says = [{ call: ["shop__sell", { what: "pen" }] }];
+  await give(desk, "Sell a pen", 1);
+  assert.equal(await desk.hear("yes", 1), "");                 // not in the same reply
+  assert.equal(await desk.hear("yes, but two of them", 2), "");
+  assert.deepEqual(calls, []);
+  says = [{ text: "Sold one pen." }];
+  assert.match(await desk.hear("haan kar do", 2), /passed on already[^]*Sold one pen/);
+  assert.deepEqual([calls.length, desk.asks().length, desk.changed(2), works.get(2)!.did[0].got], [1, 0, true, "sell ok"]);
+  assert.match(settled.at(-1)!.join(), /^call1,[^]*Sold one pen/);
+  says = [{ call: ["shop__sell", { what: "cap" }] }];
+  await give(desk, "Sell a cap", 3);
+  assert.match(await desk.hear("no", 4), /said no/);
+  assert.equal(calls.length, 1);
+});
+
+test("several things at once wait for one yes, and what failed is said", async () => {
+  const { desk } = aDesk();
+  says = [{ calls: [["shop__sell", { what: "pen" }], ["shop__sell", { what: "cap" }], ["shop__sell", { what: "ink" }]] }];
+  await give(desk, "Sell three things", 1);
+  assert.equal(desk.asks()[0].actions.length, 3);
+  says = [{ text: "All three are sold." }];
+  answers = [{ text: "sold pen" }, { error: "No caps left." }, { text: "Already sold.", undone: true }];
+  const { happened } = await desk.answer("shop", true);
+  assert.deepEqual(happened!.map((h) => h.split(":")[0]), ["Done", "Failed", "Failed"]);
+  assert.match(happened!.join("\n"), /No caps left[^]*did not do it. It says: Already sold/);
+});
+
+test("a channel that says it did something without doing it has to do it", async () => {
+  const { desk } = aDesk();
+  says = [{ text: "I've sold the pen." }, { text: "The sale has been saved." }];
+  await give(desk, "Sell a pen", 1);
+  assert.equal(chats.length, 2);
+  assert.ok(JSON.stringify(chats[1]).includes("no tool did it"));
+  assert.ok(!desk.changed(1));
+});
+
+test("an answer that breaks off still says what was done before", async () => {
+  const { desk } = aDesk([{ ...shop, tools: [tool("find", "free"), { ...tool("sell", "ask"), mode: "free" }] }]);
+  says = [{ call: ["shop__sell", { what: "pen" }] }, { down: "No credit." }];
+  await assert.rejects(give(desk, "Sell a pen", 1), /No credit[^]*before that:\nDone: Shop: sell/);
+  says = [{ call: ["shop__sell", { what: "pen" }] }, { text: "" }];
+  assert.match((await give(desk, "Sell a pen", 2)).report, /^Done: Shop: sell/);
+  says = [{ text: "" }];
+  await assert.rejects(give(desk, "Sell a pen", 3), /gave no answer/);
+});
+
+test("Main ends where a channel waits, shows a direct answer as it is, and can go on after a yes", async () => {
+  const [hand] = channelTools([shop], aDesk().desk, () => 1, () => undefined);
+  const typed = { spoken: false, signal: on() };
+  const [waiting, plain] = [{ report: "r", waiting: true as const }, { report: "Pens: 12." }];
+  assert.deepEqual([hand.last!({}, waiting, typed), hand.last!({}, waiting, { ...typed, spoken: true }), hand.last!({}, plain, typed), hand.last!({ direct: true }, plain, typed), hand.last!({ direct: true, more: true }, plain, typed)],
+    [true, false, false, true, false]);
+  assert.deepEqual([hand.reply!({ direct: true }, plain, "en"), hand.reply!({ direct: true }, waiting, "en"), hand.reply!({}, plain, "en")], ["Pens: 12.", undefined, undefined]);
+  const { desk } = aDesk();
+  says = [{ call: ["shop__sell", { what: "pen" }] }];
+  await give(desk, "Sell a pen", 1, { more: true });
+  says = [{ text: "Sold." }];
+  assert.ok((await desk.answer("shop", true)).more);
+});
+
+test("the time is given in words and as tools want it", () => {
+  assert.match(now(new Date(2026, 0, 5, 9, 3)), /January 5, 2026.*\(2026-01-05, time zone \S+\)/);
 });
 
 const notes: Note[] = [{ id: 1, channel: "", text: "Short answers", at: 1 }, { id: 2, channel: "shop", text: "Closed on Sunday", at: 1 }];

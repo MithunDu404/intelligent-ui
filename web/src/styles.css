@@ -1139,6 +1139,7 @@ kbd { padding: 3px 7px 0; border: 1px solid var(--border); border-radius: 4px; f
   :is(.chats .search, .chat-rename, .search, .select, .custom-row, .memory-form, .connector-form) :is(input, select) { font-size: 16px; }
   .app-tools p { -webkit-line-clamp: none; }
 }
+.did-got { display: block; opacity: 0.8; }
 .did-done > svg { color: var(--ok); }
 .did-failed { color: var(--error); }
 .did-ask { display: grid; gap: 10px; width: min(100%, 560px); padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--lift); color: var(--ink); font-size: 14px; animation: ask-in 180ms var(--ease); }

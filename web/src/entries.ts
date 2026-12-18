@@ -33,7 +33,13 @@ export interface Entry {
 /** `said`: what the channel answered after a yes from a button; `failed` when that was a failure. */
 export interface Work { id: number; channel: string; did: Did[]; said?: string; failed?: boolean }
 /** `waiting` for the user's yes. Once that can't be given any more, it was not done. `dropped`: the user said no, or went on. */
-export interface Did { step: number; tool: string; what: string; state: "running" | "waiting" | "done" | "failed" | "dropped" }
+export interface Did {
+  step: number; tool: string; what: string; state: "running" | "waiting" | "done" | "failed" | "dropped";
+  /** It changed something in the app, and what the app answered. */
+  changes?: boolean; got?: string;
+}
+/** What an answer really changed in apps. */
+export const changesIn = ({ did, work }: Pick<Entry, "did" | "work">): Did[] => [...(did ?? []), ...(work ?? []).flatMap((w) => w.did)].filter((d) => d.changes && d.state === "done");
 
 /** One state of a visual. `by` is the question that made it; a change made by hand has none. */
 export interface Version {
@@ -80,14 +86,14 @@ export function unanswered(e: Entry): Entry {
 }
 
 function didIn({ steps }: Turn, titles?: ReadonlyMap<string, string>): Did[] {
-  return (steps ?? []).filter((s) => isListed(s.tool) && s.label).map(({ id, tool, label, status }) => {
+  return (steps ?? []).filter((s) => isListed(s.tool) && s.label).map(({ id, tool, label, status, changes, detail }) => {
     const cut = tool.indexOf("__");
     const [app, name] = cut < 0 ? [tool, ""] : [tool.slice(0, cut), tool.slice(cut + 2)];
     const plain = tool.replace(/_/g, " ");   // how the kit names a tool that failed
     const dropped = status === "failed" && /^(Cancelled|Not done): /.test(label);
     const named = titles?.get(tool) ?? (name ? `${app.replace(/_/g, " ")}: ${name.replace(/_/g, " ")}` : plain);
     const what = (status === "failed" && label.startsWith(plain) ? named + label.slice(plain.length) : label).replace(/\?$/, "");
-    return { step: id, tool, what: what.charAt(0).toUpperCase() + what.slice(1), state: dropped ? "dropped" : status as Did["state"] };
+    return { step: id, tool, what: what.charAt(0).toUpperCase() + what.slice(1), state: dropped ? "dropped" : status as Did["state"], ...(changes && { changes }), ...(detail && { got: detail }) };
   });
 }
 

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { flushSync } from "react-dom";
-import { probeServer, routes } from "voice-agent";
+import { probeServer, routes, type AgentStep } from "voice-agent";
 import { useVoiceAgent, type UseVoiceAgent } from "voice-agent/react";
-import { AGENT_MAX_CHARS, SPEC_CHARS, askUserTool, changeVisualTool, screenContext, showVisualTool, systemFor, type DrawRequest, type Made, type OnScreen, type Picked } from "./agent.ts";
+import { AGENT_MAX_CHARS, APP_FILE_CHARS, APPS_MAX_CHARS, LIMITS, SPEC_CHARS, askUserTool, changeVisualTool, screenContext, showVisualTool, systemFor, type DrawRequest, type Made, type OnScreen, type Picked } from "./agent.ts";
 import { attach, readFile, type Attached } from "./attach.ts";
 import { Before } from "./Before.tsx";
-import { channelTools, Desk, now as timeNow, aboutChannels, type Ask, type Handed } from "./channels.ts";
+import { channelTools, Desk, now as timeNow, aboutChannels, actionsOf, STEADY, type Ask, type Handed } from "./channels.ts";
+import { asksBack, changedSomething, claimsDone, nothingRan } from "./claims.ts";
 import { Chats, chatsOf, dayOf } from "./Chats.tsx";
 import { Sky } from "./Sky.tsx";
 import { Wordmark } from "./Logo.tsx";
@@ -17,7 +18,7 @@ import { Draft } from "./draft.ts";
 import { late } from "./late.tsx";
 import { aboutApp, appTools, changeConnector, checkConnector, getConnectors, type Asking as AskingApp, type Connector, type ConnectorList } from "./connectors.ts";
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
-import { entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, unanswered, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
+import { changesIn, entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, unanswered, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
 import { Icon, IconButton, Kind } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
@@ -210,8 +211,8 @@ export function App() {
       setApps(now); wrong("apps");
       const on = ask ? now.connectors.filter((c) => c.on) : [];
       if (!on.length) return;
-      // One app that can't be reached says so in its own row; the others still show what they are.
-      await Promise.allSettled(on.map((c) => checkConnector(c.id)));
+      // One app that can't be reached says so in its own row; the others show what they are as soon as they answer.
+      await Promise.allSettled(on.map((c) => checkConnector(c.id).then(setApps)));
       setApps(await getConnectors());
     } catch (e) { wrong("apps", `Your connectors couldn't be loaded (${(e as Error).message}).`); }
   }, [wrong]);
@@ -398,7 +399,7 @@ export function App() {
   const titles = useMemo(() => new Map(connectors.flatMap((c) => c.tools.map((t) => [t.agent_name, `${c.name}: ${t.title}`] as const))), [connectors]);
   const deskPage = useRef({ connectors, memory });
   deskPage.current = { connectors, memory };
-  const [desk] = useState(() => new Desk({
+  const [desk] = useState((): Desk => new Desk({
     connectors: () => deskPage.current.connectors,
     remembered: (id) => rememberedIn(id, deskPage.current.memory?.notes ?? []),
     work: (order, w: Work) => setExtras((prev) => {
@@ -408,6 +409,8 @@ export function App() {
     changed: () => setWaits({ asks: desk.asks(), busy: desk.busy() }),
     handed: (h) => setHanded((prev) => [...prev, h].slice(-KEEP_HANDED)),
     failed: () => void refreshApps(),
+    words: () => lastWords(),
+    settled: (call, result) => agentNow.current!.agent.settle(call, result),
   }));
   useEffect(() => {
     try { localStorage.setItem(mine(HANDED), JSON.stringify(handed)); wrong("handed"); } catch (e) { wrong("handed", `What the channels did isn't being kept: ${(e as Error).message}`); }
@@ -417,24 +420,41 @@ export function App() {
   if (apps && talkIn.current !== known(talkIn.current)) talkIn.current = "";
   const app = connectors.find((c) => c.id === talkIn.current);
   const own = useMemo(() => (app ? appTools([app], (question, a) => { asking.current.set(question, a); }, () => void refreshApps()) : []), [app, refreshApps]);
+  const hasApps = !!app || connectors.some((c) => c.on);
+  const doneHere = () => entriesNow.current.filter((e) => e.talk === talk.current && !e.gone).flatMap(changesIn).map((d) => d.what).slice(-KEEP_HANDED);
+  const lastWords = () => agentNow.current!.agent.state().turns.filter((t) => t.role === "user").at(-1)?.text ?? "";
+  /** The answer says that something was done, and nothing was. */
+  const onlyWords = (text: string, steps: AgentStep[] = []) => hasApps && claimsDone(text) && !changedSomething(steps) && !desk.changed(askedNow())
+    && !(asksBack(lastWords()) && doneHere().length);
   const agent = useVoiceAgent({
     system: () => systemFor(before.current, app ? `You are in the ${app.name} channel. For another app, the user asks in Main or in its own channel. For a visual of this app's figures, copy them exactly and set origin to apps.\n${app.on ? aboutApp(app) : `The user switched ${app.name} off under Connectors, so you can't use it.`}` : aboutChannels(connectors),
       memory?.chosen ? "" : rememberedIn(talkIn.current, memory?.notes ?? [])),
     maxHistory: HISTORY_TURNS,
     maxToolRounds: TOOL_ROUNDS,
     maxTokens: { tools: TOOL_TOKENS },
+    limits: LIMITS,
+    ...(app && { temperature: STEADY }),
+    confirmInWords: false,
+    plainYes: true,
+    check: (text, steps) => (onlyWords(text, steps) ? nothingRan(doneHere()) : undefined),
+    onAnswer: (turn) => {
+      if (turn.error || turn.stopped || !onlyWords(turn.text, turn.steps)) return;
+      const order = askedNow();
+      setExtras((prev) => ({ ...prev, [order]: { ...prev[order], note: "This reply changed nothing in your apps, whatever it says." } }));
+    },
     onToolDraft: (draft) => sketches.hear(draft),
     context: async () => {
-      const question = agentNow.current!.agent.state().turns.filter((t) => t.role === "user").at(-1)?.text ?? "";
+      const question = lastWords();
       // Read before waiting for the notes: the page forgets what was picked once the question shows.
       const inView = about.current?.inView ?? visualsInView();
       const parts = about.current ? about.current.picked : lastPicked.current;
       const shown = onScreen.current().filter((it) => it.talk === talk.current || it.id === beside?.with);
       const file = fileAt(Infinity);
       const lately = app ? handed.filter((h) => h.channel === app.id).slice(-SHOW_HANDED).map((h) => `- ${h.task.slice(0, HANDED_CHARS)} → ${h.result.slice(0, HANDED_CHARS)}`) : [];
-      const told = [`It is now ${timeNow()}.`, ...news.current.splice(0), ...(lately.length ? ["Done here for Main lately:", ...lately] : [])].join("\n");
+      const heard = agentNow.current!.agent.session.isLive() ? "" : await desk.hear(question, askedNow());
+      const told = [`It is now ${timeNow()}.`, ...(heard ? [heard] : []), ...news.current.splice(0), ...(lately.length ? ["Done here for Main lately:", ...lately] : [])].join("\n");
       const notes = memory?.chosen ? rememberedIn(talkIn.current, await relevantNotes(question, talkIn.current)) : "";
-      return `${told}\n${notes && `${notes}\n`}` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), file);
+      return `${told}\n${notes && `${notes}\n`}` + screenContext(shown.map((it) => ({ ...it, viewing: inView.includes(it.id), ...(parts?.item === it.id && { picked: parts.names }) })), file, app ? APP_FILE_CHARS : undefined);
     },
     tools: [
       showVisualTool((req, replaces, made) => (replaces ? redrawAs(req, askedNow(), replaces, made) : place(req, askedNow(), made)), health?.charts !== "visuals"),
@@ -628,7 +648,7 @@ export function App() {
   async function ask(raw: string, { kind = "auto", parts = picked, file, words }: Asking = {}) {
     let question = raw.trim();
     if (!question) return;
-    if (question.length > AGENT_MAX_CHARS) {   // the kit would cut it, so the whole text goes along as a file
+    if (question.length > (hasApps ? APPS_MAX_CHARS : AGENT_MAX_CHARS)) {   // the kit would cut it, so the whole text goes along as a file
       file = attach("Your text", file ? `${question}\n\n${file.text}` : question);
       question = question.split("\n")[0].slice(0, SHORT_QUESTION);
     }
@@ -663,6 +683,8 @@ export function App() {
     const hide = shown.filter((e) => e.order >= from.order);
     const orders = new Set(hide.map((e) => e.order));
     flushSync(() => enter(open));   // so the agent forgets them too
+    const did = hide.flatMap(changesIn);
+    if (did.length) news.current.push(`The user's next message takes the place of an earlier one, which already did this in the apps:\n${did.map((d) => `- ${d.what}${d.got ? ` → ${d.got}` : ""}`).join("\n")}\nIt is still done. Do not do it a second time. If the new message wants it otherwise, change what is there.`);
     const left = without(itemsNow.current, orders, entries);
     const changed = new Map(itemsNow.current.filter((it, i) => it !== left[i]).map((it) => [it.id, it]));
     setItems(() => left);
@@ -909,8 +931,11 @@ export function App() {
       if (!ask) return;   // pressed twice
       const here = talk.current;
       try {
-        const what = await desk.answer(id, yes);
-        if (talk.current === here) agentNow.current!.agent.tell(`Since your last reply the user pressed ${yes ? "Yes" : "No"} for the ${id} channel. It reported: ${what.slice(0, 600)}`);
+        const { more, ...came } = await desk.answer(id, yes);
+        if (talk.current !== here) return;
+        const note = `The user pressed ${yes ? "Yes" : "No"} for the ${id} channel. It reported: ${JSON.stringify(came)}`;
+        if (more && yes && !came.waiting) void agentNow.current!.agent.carryOn(`${note}\nThe user sees that. Now do what is left of their request, and do nothing twice.`);
+        else agentNow.current!.agent.tell(note);
       } catch (e) {
         if (ask.order !== undefined) setExtras((prev) => ({ ...prev, [ask.order!]: { ...prev[ask.order!], note: `Your ${yes ? "yes" : "no"} couldn't be passed on: ${plain((e as Error).message)}` } }));
       }
@@ -927,10 +952,7 @@ export function App() {
     const pickHere = picked && (here.some((it) => it.id === picked.item) || pairHere?.item.id === picked.item) ? picked : undefined;
     const isLast = e === shown.at(-1);
     const asks: Ask[] = waits.asks.filter((a) => a.order === e.order);
-    if (agent.confirm && agent.turns.some((t) => t.id === e.order) && e.did?.some((d) => d.step === agent.confirm!.stepId)) {
-      const a = asking.current.get(agent.confirm.question);
-      asks.push({ step: agent.confirm.stepId, what: agent.confirm.question.replace(/\?$/, ""), title: a?.title, details: a?.details ?? [] });
-    }
+    if (agent.confirm && agent.turns.some((t) => t.id === e.order) && e.did?.some((d) => d.step === agent.confirm!.stepId)) asks.push({ actions: actionsOf(agent.confirm, asking.current) });
     return (
       <ReplyNet key={e.order}><TurnView entry={e} act={act} visuals={here} moved={away} movedTo={away.map((it) => (it === pair?.item ? homeOf(left!) : homeOf(it))!.order)}
         removed={mine.filter((it) => it.removed && homeOf(it) === e)} old={here.length > 0 && outdated(here.at(-1)!, e, entries)}

@@ -25,6 +25,12 @@ class Neon:
         self.valid = {token("ann"): "ann", token("bob"): "bob"}
         self.fail_writes = False
         self.auth_asked: list[httpx.Request] = []
+        self.times: dict[tuple[str, str], str] = {}
+        self.meanwhile: list = []   # what another machine does just before the next write
+
+    def put(self, who: str, name: str, body: object) -> None:
+        self.rows[(who, name)] = body
+        self.times[(who, name)] = f"2026-12-18T10:00:00.{len(self.times):03}{sum(map(ord, self.times.get((who, name), ''))):06}+00:00"
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -41,15 +47,25 @@ class Neon:
         who = self.valid.get(request.headers.get("authorization", "").removeprefix("Bearer "))
         if who is None:
             return httpx.Response(401, json={"message": "JWT invalid"})
+        asked = request.url.params.get("name", "").removeprefix("eq.")
         if request.method == "GET":
-            return httpx.Response(200, json=[{"name": n, "body": b} for (u, n), b in self.rows.items() if u == who])
+            return httpx.Response(200, json=[{"name": n, "body": b, "updated_at": self.times[(u, n)]} for (u, n), b in self.rows.items() if u == who and asked in ("", n)])
         if self.fail_writes:
             return httpx.Response(500, json={"message": "down"})
+        if self.meanwhile:
+            self.meanwhile.pop()()
         if request.method == "POST":
             for row in json.loads(request.content):
                 assert row["user_id"] == who   # the row rule's check
-                self.rows[(who, row["name"])] = row["body"]
-            return httpx.Response(201)
+                if "on_conflict" not in request.url.params and (who, row["name"]) in self.rows:
+                    return httpx.Response(409, json={"message": "duplicate key"})
+                self.put(who, row["name"], row["body"])
+            return httpx.Response(201, json=[{"updated_at": self.times[(who, row["name"])]}])
+        if request.method == "PATCH":
+            if request.url.params["updated_at"] != f"eq.{self.times.get((who, asked))}":
+                return httpx.Response(200, json=[])
+            self.put(who, asked, json.loads(request.content)["body"])
+            return httpx.Response(200, json=[{"updated_at": self.times[(who, asked)]}])
         name = request.url.params["name"].removeprefix("eq.")
         self.rows.pop((who, name), None)
         return httpx.Response(204)
@@ -106,6 +122,22 @@ def test_a_save_the_database_refused_is_the_answer(neon, web):
     r = web.put("/api/settings", json={"charts": "voice"}, headers=signed("ann"))
     assert r.status_code == 502 and "not saved" in r.json()["detail"]
     assert ("ann", "settings") not in neon.rows
+
+
+def test_two_machines_changing_the_apps_at_once_lose_nothing(neon, web):
+    def app(id: str, **more):
+        return {"id": id, "name": id, "url": f"https://{id}.example/mcp", **more}
+    neon.put("ann", "connectors", [app("one"), app("two")])
+    neon.meanwhile = [lambda: neon.put("ann", "connectors", [app("one", problem="new here"), app("two")])]
+    r = web.patch("/api/connectors/two", json={"on": False}, headers=signed("ann"))
+    assert r.status_code == 200 and [(c["problem"], c["on"]) for c in r.json()["connectors"]] == [("new here", True), (None, False)]
+    assert [(c["id"], c.get("problem"), c["on"]) for c in neon.rows[("ann", "connectors")]] == [("one", "new here", True), ("two", None, False)]
+    before = dict(neon.times)
+    web.patch("/api/connectors/two", json={"on": False}, headers=signed("ann"))
+    assert neon.times == before   # nothing changed, so nothing is written
+    neon.fail_writes = True
+    r = web.patch("/api/connectors/two", json={"on": True}, headers=signed("ann"))
+    assert r.status_code == 502 and "not saved" in r.json()["detail"]
 
 
 def test_only_the_browsers_keys_are_used(neon, web, monkeypatch):

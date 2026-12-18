@@ -15,7 +15,6 @@ from html import escape
 import re
 from typing import Any
 
-import jsonschema
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -96,47 +95,51 @@ async def add(body: New, request: Request):
         if not e.must_sign_in:
             raise HTTPException(400, f"{e} It wasn't added.") from e
         c = c.model_copy(update={"must_sign_in": True, "problem": str(e)})
-    async with cn.saving:
+
+    def with_it(now: list[cn.Connector]) -> list[cn.Connector]:
+        nonlocal c
         clean_name(name)
         c = c.model_copy(update={"id": cn.new_id(name)})
-        cn.save([*cn.load(), c])
+        return [*now, c]
+    await cn.update(with_it)
     return {**everything(request), "id": c.id}
 
 
 @router.patch("/{id}", dependencies=[Depends(own_page)])
 async def edit(id: str, body: Changes, request: Request):
     c = one(id)
-    to: dict[str, Any] = {}
+    found: dict[str, Any] = {}
     if body.key is not None:
         key = clean_key(body.key)
         if wrong := cn.address_problem(c.url, key):
             raise HTTPException(400, wrong)
         try:
-            to = {**await cn.look(c.model_copy(update={"key": key, "sign_in": None})), "key": key, "sign_in": None}
+            found = {**await cn.look(c.model_copy(update={"key": key, "sign_in": None})), "key": key, "sign_in": None, "pending": None}
         except cn.CannotConnect as e:
             raise HTTPException(400, f"{e} The key wasn't changed.") from e
-    async with cn.saving:
-        cur = one(id)
-        if "key" in to:
-            cn.cancel_sign_in(id)
-            to["pending"] = None
+    if found or body.sign_out:
+        cn.cancel_sign_in(id)
+
+    def to(now: cn.Connector) -> dict[str, Any]:
+        new = cn.kept(found)(now) if found else {}
         if body.sign_out:
-            cn.cancel_sign_in(id)
-            to.update({"sign_in": None, "pending": None, "must_sign_in": True})
+            new.update({"sign_in": None, "pending": None, "must_sign_in": True})
         if body.name is not None:
-            to["name"] = clean_name(body.name, but=id)
+            new["name"] = clean_name(body.name, but=id)
         if body.on is not None:
-            to["on"] = body.on
+            new["on"] = body.on
         if body.tools:
-            to["tools"] = [t.model_copy(update={"mode": body.tools.get(t.name, t.mode)}) for t in to.get("tools", cur.tools)]
-        cn.change(id, **to)
+            new["tools"] = [t.model_copy(update={"mode": body.tools.get(t.name, t.mode)}) for t in new.get("tools", now.tools)]
+        return new
+    await cn.change(id, to)
+    one(id)
     return everything(request)
 
 
 @router.delete("/{id}", dependencies=[Depends(own_page)])
 async def remove(id: str, request: Request):
     one(id)
-    await cn.aforget(id)
+    await cn.forget(id)
     return everything(request)
 
 
@@ -150,26 +153,20 @@ async def check(id: str, request: Request):
 async def call(id: str, body: Call):
     c = one(id)
     tool = next((t for t in c.tools if t.name == body.tool), None)
-    if tool is None or tool.mode == "off" or not c.on:
+    if not c.on or (tool and tool.mode == "off"):
         raise HTTPException(403, "This tool is switched off in Settings.")
-    if tool.takes:
-        try:
-            jsonschema.validate(body.args, tool.takes)
-        except jsonschema.ValidationError as e:
-            raise HTTPException(400, f"Invalid arguments for {tool.name}: {e.message}") from e
-        except jsonschema.SchemaError as e:
-            raise HTTPException(400, f"Tool {tool.name} has an invalid input schema.") from e
+    if tool is None:
+        return {"error": f"{c.name} has no tool called {body.tool}, so nothing was done."}
+    if wrong := cn.wrong_args(tool, body.args):
+        return {"error": f"Not done: {tool.name} does not take these arguments. {wrong}"}
     try:
         result = await cn.call(c, tool.name, body.args)
     except cn.CannotConnect as e:
-        fix: dict[str, Any] = {"problem": str(e), "must_sign_in": e.must_sign_in}
-        if e.must_sign_in and not c.key:
-            fix["sign_in"] = None
-        await cn.achange(id, **fix)
+        if e.kind not in ("refused", "lost", "slow"):   # those are about this one call, not about the app
+            await cn.change(id, problem=str(e), must_sign_in=e.must_sign_in)
         raise HTTPException(502, str(e)) from e
-    async with cn.saving:
-        if (fresh := cn.find(id)) and (fresh.problem or fresh.must_sign_in):
-            cn.change(id, problem=None, must_sign_in=False)
+    if c.problem or c.must_sign_in:
+        await cn.change(id, problem=None, must_sign_in=False)
     return result
 
 

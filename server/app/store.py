@@ -41,3 +41,14 @@ def remove(path: pathlib.Path) -> None:
     name = _name(path)
     v.rows.pop(name, None)
     v.changed[name] = None
+
+
+async def fresh(path: pathlib.Path) -> None:
+    """Online, reads it again before a change. A file is always read as it is now."""
+    if online():
+        await hosted.fresh(_name(path))
+
+
+async def keep(path: pathlib.Path) -> bool:
+    """Online, saves what was just written. False when someone else was faster, and the change has to be made again."""
+    return await hosted.keep(_name(path)) if online() else True

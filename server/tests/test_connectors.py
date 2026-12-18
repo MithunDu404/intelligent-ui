@@ -62,7 +62,7 @@ def expenses(**more) -> MCPServer:
 
     @s.tool(name="export.all entries", annotations=ToolAnnotations(read_only_hint=True))
     def export_all() -> str:
-        return "x" * 10_000
+        return "x" * 30_000
 
     return s
 
@@ -109,8 +109,8 @@ def test_an_app_is_added_and_its_tools_run(page, server):
     assert call("search_entries", word="bus").json() == {"text": "bus 15.0"}
     assert "above zero" in call("add_entry", what="bus", amount=0).json()["error"]
     long = call("export.all entries").json()["text"]
-    assert len(long) < 4000 and "10,000 characters" in long
-    assert call("drop_everything").status_code == 403
+    assert len(long) < cn.RESULT_CHARS + 200 and "30,000 characters" in long
+    assert "no tool called drop_everything" in call("drop_everything").json()["error"]
 
 
 def test_names_the_model_sees_are_valid_and_differ():
@@ -278,7 +278,7 @@ def test_signing_in_works_is_kept_and_renews_itself(page):
         assert search().json() == {"text": "chai 20"} and door.renewed == 0
 
         kept = cn.find("expenses")
-        cn.change("expenses", sign_in=kept.sign_in.model_copy(update={"until": time.time() - 5}))
+        asyncio.run(cn.change("expenses", sign_in=kept.sign_in.model_copy(update={"until": time.time() - 5})))
 
         async def both():
             c = cn.find("expenses")
@@ -287,12 +287,16 @@ def test_signing_in_works_is_kept_and_renews_itself(page):
         assert asyncio.run(both()) == [{"text": "chai 20"}] * 2 and door.renewed == 1
         cn._turns.clear()
 
+        door.tokens.clear()   # taken back before its time: renewed once, and the call made again
+        assert search().json() == {"text": "chai 20"} and door.renewed == 2
+
         door.tokens.clear()
+        door.renewals.clear()
         r = search()
         assert r.status_code == 502 and "sign in again" in r.json()["detail"] and now()["must_sign_in"]
 
         # Failed refresh clears the dead sign_in object.
-        cn.change("expenses", sign_in=kept.sign_in.model_copy(update={"until": time.time() - 5}), must_sign_in=False)
+        asyncio.run(cn.change("expenses", sign_in=kept.sign_in.model_copy(update={"until": time.time() - 5}), must_sign_in=False))
         door.renewals.clear()
         cn._turns.clear()
         r = search()
@@ -313,15 +317,15 @@ def test_connector_validation_errors_text_and_locks(page, server, monkeypatch):
     from mcp import MCPError
 
     add(page, server)
-    # Bug 16: invalid args against inputSchema refused with 400 without running tool.
+    # Arguments the app would not take are refused without running the tool, and the model hears which.
     bad = page.post("/api/connectors/expenses/call", json={"tool": "add_entry", "args": {"what": "bus"}})
-    assert bad.status_code == 400 and "amount" in bad.json()["detail"]
+    assert "'amount' is a required property" in bad.json()["error"]
     bad_type = page.post("/api/connectors/expenses/call", json={"tool": "add_entry", "args": {"what": "bus", "amount": "ten"}})
-    assert bad_type.status_code == 400
+    assert "amount: 'ten' is not of type 'number'" in bad_type.json()["error"]
 
     # Bug 8: _text uses structured_content when only unsupported placeholder blocks exist.
     res = CallToolResult(content=[ImageContent(type="image", data="AA==", mimeType="image/png")], structured_content={"ok": 1})
-    assert cn._text(res) == '{"ok": 1}'
+    assert cn._text(res) == '{"ok":1}'
 
     # Bug 3: _why prefers later 5xx or MCPError over earlier 405.
     c = cn.find("expenses")
@@ -334,7 +338,7 @@ def test_connector_validation_errors_text_and_locks(page, server, monkeypatch):
 
     # Bug 2: forget removes _turns[id].
     cn._turns["remote"] = asyncio.Lock()
-    cn.forget("remote")
+    asyncio.run(cn.forget("remote"))
     assert "remote" not in cn._turns
 
 
@@ -519,11 +523,11 @@ def test_ui_only_tools_filtered_sign_out_and_shared_pool(page):
 
     # Sign out clears OAuth tokens and sets must_sign_in.
     from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
-    cn.change("expenses", sign_in=cn.SignIn(
+    asyncio.run(cn.change("expenses", sign_in=cn.SignIn(
         tokens=OAuthToken(access_token="tok", refresh_token="ref", expires_in=3600),
         until=time.time() + 3600,
         client=OAuthClientInformationFull(client_id="cid", redirect_uris=["http://localhost:8000/cb"]),
-    ))
+    )))
     assert page.get("/api/connectors").json()["connectors"][0]["signed_in"] is True
     r = page.patch("/api/connectors/expenses", json={"sign_out": True})
     assert r.status_code == 200

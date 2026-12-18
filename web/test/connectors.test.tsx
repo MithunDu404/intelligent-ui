@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { prerenderToNodeStream } from "react-dom/static";
 import { VoiceAgent, type Turn } from "voice-agent";
 import { systemFor, SYSTEM_PROMPT } from "../src/agent.ts";
-import { aboutApp, appTools, detailsOf, type Connector } from "../src/connectors.ts";
+import { aboutApp, appTools, detailsOf, plainSchema, type Connector } from "../src/connectors.ts";
+import { asksBack, claimsDone, nothingRan } from "../src/claims.ts";
 import { entriesFrom } from "../src/entries.ts";
 import { TurnView, unchanged, type Doing, type TurnProps } from "../src/Turn.tsx";
 
@@ -52,7 +53,43 @@ test("a tool's answer reaches the agent, and its refusal is an error", async () 
     reply = Response.json({ detail: "Expenses can't be reached." }, { status: 502 });
     await assert.rejects(async () => find.run({}, ctx), /can't be reached/);
     assert.equal(failed, 1);   // only an app that can't be reached is looked at again
+    const [, add] = appTools([expenses], none, none);
+    assert.deepEqual([find.changes, add.changes, find.recall, add.recall], [undefined, true, true, true]);
+    reply = Response.json({ text: "Saved a moment ago, so not saved again.", undone: true });
+    await assert.rejects(async () => add.run({}, ctx), /Expenses did not do it. It says: Saved a moment ago/);
+    assert.equal(add.detail!({}, '{"saved":[{"what":"chai","amount":20}],"note":null}'), "saved: what: chai, amount: 20");
+    assert.ok(add.detail!({}, "x".repeat(900))!.length < 300);
   } finally { globalThis.fetch = real; }
+});
+
+test("a tool's arguments are described as every model takes them", () => {
+  assert.deepEqual(plainSchema({}), { type: "object", properties: {} });
+  const own = { type: "object", properties: { a: { type: "string" } }, required: ["a"], additionalProperties: false };
+  assert.deepEqual(plainSchema(own), own);
+  const [byId, byName] = [{ properties: { id: { type: "string" } }, required: ["id"] }, { properties: { name: { type: "string" } }, required: ["name"] }];
+  assert.deepEqual(plainSchema({ properties: { all: { type: "boolean" } }, required: ["all"], anyOf: [byId, { $ref: "#/$defs/named" }], $defs: { named: byName } }),
+    { $defs: { named: byName }, type: "object", properties: { id: { type: "string" }, name: { type: "string" }, all: { type: "boolean" } }, required: ["all"] });
+  assert.deepEqual(plainSchema({ allOf: [byId, byName] }).required, ["id", "name"]);
+});
+
+test("words that say something was just done are told from other words", () => {
+  for (const yes of ["Added tea for ₹15.", "Done! Both are in.", "I've added it.", "The entry has been saved.", "**Saved** 3 entries.", "Okay. Deleted it.", "Tea add kar diya.", "Save ho gaya!", "चाय जोड़ दी।", "हो गया।", "मैंने खर्च दर्ज कर दिया है।", "All set. Your budget is now updated.", "Successfully recorded ₹500.", "I've sold the pen.", "Both tasks have been marked as done."])
+    assert.ok(claimsDone(yes), yes);
+  for (const no of ["You spent ₹500 on food.", "It hasn't been added yet.", "Nothing has been added.", "It was not saved.", "Shall I add it?", "I can add that for you.", "Tea was added on 3 December.", "Added on Monday: tea.", "Aaj kharcha zyada ho gaya.", "मैं इसे जोड़ दूँ?", "Once it has been saved, you see it in the list.", "The total of saved entries is 12.", "Your food budget is set to ₹5,000.", "Two tasks are completed.", "It has been saved on 3 December.", "You've added 3 teas."])
+    assert.ok(!claimsDone(no), no);
+});
+
+test("a question whether something was done is told from a request", () => {
+  for (const yes of ["did you add it?", "Thanks, did you add it?", "Was it saved?", "has the lunch been added?", "Is it added now?", "add kiya kya?", "Ho gaya?", "जोड़ दिया क्या?"]) assert.ok(asksBack(yes), yes);
+  for (const no of ["can you add 50 for chai?", "add it", "yes", "I have this to add, ok?", "Did it rain? Add 50 for an umbrella", "Is the food budget high?", "haan kar do"]) assert.ok(!asksBack(no), no);
+  assert.match(nothingRan(["Expense: add lunch"]), /never do these a second time:\n- Expense: add lunch/);
+  assert.ok(!nothingRan([]).includes("Already done"));
+});
+
+test("a reopened chat says what was really done", () => {
+  const did = [{ step: 1, tool: "expenses__add_it", what: "Expenses: add it (chai)", state: "done" as const, changes: true, got: "saved as e7" }];
+  const told = systemFor([{ question: "Add chai", text: "Added.", did }, { question: "Tea", text: "", error: "down" }]);
+  assert.match(told, /only what stands in brackets was really done[^]*Done: Expenses: add it \(chai\), and the app answered: saved as e7[^]*this reply broke off/);
 });
 
 test("the agent is told about the app of its channel, and what was said", () => {
@@ -78,8 +115,10 @@ async function html(entry: TurnProps["entry"], over: Partial<TurnProps> = {}) {
 test("a reply shows what was done in apps, and asks with every detail", async () => {
   const [entry] = entriesFrom(turns);
   assert.deepEqual(entry.did?.map((d) => [d.state, d.what]), [["failed", "Expenses: find it failed: No such entry."], ["waiting", "Expenses: add it (chai)"]]);
-  const asking = await html(entry, { asks: [{ step: 5, what: "Expenses: add it (chai)", title: "Expenses: add it", details: ["what: chai", "amount: 20"] }] });
+  const asking = await html(entry, { asks: [{ actions: [{ step: 5, title: "Expenses: add it", details: ["what: chai", "amount: 20"] }] }] });
   assert.match(asking, /Expenses: add it<.*what: chai.*amount: 20.*Yes, do it.*No/);
+  const two = await html(entry, { asks: [{ actions: [5, 6].map((step) => ({ step, title: `Add ${step}`, details: [] })) }] });
+  assert.match(two, /Add 5<.*Add 6<.*Yes, do all 2.*No/);
   const later = await html(entry);
   assert.match(later, /Not done, not answered: Expenses: add it/);
   assert.doesNotMatch(later, /Yes, do it/);

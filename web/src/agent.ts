@@ -6,13 +6,17 @@ import { asText, fromRows, LOOKS, ROW_GUIDE, rowsIn } from "./rows.ts";
 import type { AnySpec } from "./spec-text.ts";
 import type { KindHint } from "./text-client.ts";
 
-/** The kit cuts questions at 1,200 characters, so longer text goes straight to the visual writer. */
+/** Longer text goes along as a file, for the visual writer. With apps connected the agent itself needs all of it. */
 export const AGENT_MAX_CHARS = 1200;
+export const APPS_MAX_CHARS = 4000;
 /** How much of each visual the agent is shown. */
 export const SPEC_CHARS = 1200;
-/** The kit cuts the page's context at 6,000 characters. */
 const CONTEXT_CHARS = 5600;
 const FILE_CHARS = 1800;
+/** How much of a file an app's channel reads: it may have to enter every row of it. */
+export const APP_FILE_CHARS = 24_000;
+/** What the kit may send: what is asked, what the page tells with it, a tool's answer, and how many tools run at once. */
+export const LIMITS = { input: APPS_MAX_CHARS, context: 40_000, result: 21_000, calls: 12 };
 
 export interface Picked { id: string; component: string }
 /** Where the facts in a visual come from. "sample" is demo mode. */
@@ -53,12 +57,12 @@ Making and changing visuals:
 
 const EARLIER_CHARS = 12_000;
 const EARLIER_ANSWER = 1500;
-interface SaidStep { what: string; state: string }
-export interface Said { question: string; text: string; did?: SaidStep[]; work?: { channel: string; did: SaidStep[]; said?: string }[] }
+interface SaidStep { what: string; state: string; got?: string }
+export interface Said { question: string; text: string; did?: SaidStep[]; work?: { channel: string; did: SaidStep[]; said?: string }[]; error?: string }
 const STEP_SAID: Record<string, string> = { done: "Done", failed: "Failed", dropped: "Not done", waiting: "Not done" };
 /** What was done in apps for an earlier question, so a reopened chat knows it too. */
 function stepsOf({ did, work }: Said): string {
-  const steps = [...(did ?? []), ...(work ?? []).flatMap((w) => w.did)].filter((d) => STEP_SAID[d.state]).map((d) => `${STEP_SAID[d.state]}: ${d.what}`);
+  const steps = [...(did ?? []), ...(work ?? []).flatMap((w) => w.did)].filter((d) => STEP_SAID[d.state]).map((d) => `${STEP_SAID[d.state]}: ${d.what}${d.got ? `, and the app answered: ${d.got}` : ""}`);
   return steps.length ? `\n(${steps.join("; ")})` : "";
 }
 /** The instructions, with what is known of apps and channels, and what was said before this page was opened. The kit only remembers what was asked since. */
@@ -67,12 +71,13 @@ export function systemFor(before: Said[], ...known: string[]): string {
   let size = 0;
   for (const said of [...before].reverse()) {
     const answer = [said.text, ...(said.work ?? []).flatMap((w) => w.said ?? [])].filter(Boolean).join("\n");
-    const line = `User: ${said.question}${stepsOf(said)}\nYou: ${answer.slice(0, EARLIER_ANSWER) || "(a visual, no words)"}`;
+    const line = `User: ${said.question}${stepsOf(said)}\nYou: ${answer.slice(0, EARLIER_ANSWER) || (said.error ? "(this reply broke off)" : said.did || said.work ? "(no words)" : "(a visual, no words)")}`;
     size += line.length;
     if (size > EARLIER_CHARS) { lines.unshift("(earlier messages left out)"); break; }
     lines.unshift(line);
   }
-  return [SYSTEM_PROMPT, ...known, lines.length && `What was said earlier in this conversation:\n${lines.join("\n\n")}`].filter(Boolean).join("\n\n");
+  const acted = before.some((b) => b.did || b.work) ? " (in the apps, only what stands in brackets was really done)" : "";
+  return [SYSTEM_PROMPT, ...known, lines.length && `What was said earlier in this conversation${acted}:\n${lines.join("\n\n")}`].filter(Boolean).join("\n\n");
 }
 
 /** Every kind of visual, with when to use it. The server has the same list for when the app chooses (CLASSIFY_SYSTEM in spec_writer.py). */
@@ -259,17 +264,18 @@ function contents(spec: unknown): string {
 }
 
 /** What the agent is told with each question. `items` is newest first. */
-export function screenContext(items: OnScreen[], file?: Attached): string {
+export function screenContext(items: OnScreen[], file?: Attached, most = FILE_CHARS): string {
   const lines: string[] = [];
   for (const it of items) if (it.picked?.length) lines.push(`The user picked these parts of visual ${it.id} and their question is about them: ${it.picked.join("; ")}`);
-  if (file) lines.push(`The user attached the file "${file.name}" (${sizeOf(file)}). It starts with:\n${file.text.slice(0, FILE_CHARS)}${file.text.length > FILE_CHARS ? "\n…(the visual writer gets the rest)" : ""}`);
+  if (file) lines.push(`The user attached the file "${file.name}" (${sizeOf(file)}). It starts with:\n${file.text.slice(0, most)}${file.text.length > most ? "\n…(you can't see the rest: say so if it matters. The visual writer gets all of it)" : ""}`);
+  const room = CONTEXT_CHARS + Math.max(0, lines.join("\n").length - FILE_CHARS);
   lines.push(items.length ? "Visuals in this conversation, the ones the user is looking at first, then newest first:" : "There are no visuals in this conversation yet.");
   let size = lines.join("\n").length;
   for (const it of [...items].sort((a, b) => Number(!!b.viewing) - Number(!!a.viewing))) {
     const state = it.failed ? `failed: ${it.failed}` : it.streaming ? "still being drawn" : "finished";
     const line = `- ${named(it.component ?? "")} ${it.id} (${state}${it.viewing ? ", the user is looking at it" : ""}), asked for as "${it.prompt.slice(0, 200)}" ${contents(it.spec)}`.trimEnd();
     size += line.length + 1;
-    if (size > CONTEXT_CHARS) { lines.push("- (older ones left out)"); break; }
+    if (size > room) { lines.push("- (older ones left out)"); break; }
     lines.push(line);
   }
   return lines.join("\n");
