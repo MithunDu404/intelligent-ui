@@ -1,4 +1,4 @@
-// The conductor: scroll moves the sun, the sun sets the colours, and each scene asks the dust for a shape.
+// The conductor: a question brings a new sky, each scene asks the dust for a shape, and a full stop turns into the next scene. Words are real text, above all of it.
 "use strict";
 {
 const $ = (id) => document.getElementById(id);
@@ -6,49 +6,51 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const tint = (h) => hex(h).map((v) => v / 255);
-const FACE = '"Mona Sans", "Anek Devanagari", "Segoe UI", sans-serif', LOGO = '"Anek Devanagari", sans-serif';
+const FACE = '"Bricolage Grotesque", "Anek Devanagari", "Segoe UI", sans-serif', LOGO = '"Anek Devanagari", sans-serif';
 
-/* ---------- the sky, from before dawn to night ---------- */
-const sky = (horizon, low, high, top, sunC, sun, look, rest) => ({ stops: [horizon, low, high, top].flatMap(tint), sunC: tint(sunC), sun, look, ...rest });
-const DARK = { dustC: tint("#ffeeda"), dustA: 0.85, solid: 0, glow: 1, night: 1, titleTop: tint("#fffaf2"), titleLow: tint("#ffd5b6") };
-const BRIGHT = { dustC: tint("#4a3a2c"), dustA: 0.34, solid: 1, glow: 0, night: 0, titleTop: tint("#fffaf2"), titleLow: tint("#ffe2c4") };
-// sun: across, up, strength, disc. look: height of the planet's edge, haze, light through a window, planet.
-const SKY_AT = {
-  before: sky("#75472f", "#2c4c57", "#0c2531", "#040a10", "#e89c66", [0.5, -0.86, 0.6, 0], [-0.6, 0.9, 0, 1], DARK),
-  first: sky("#d3894e", "#8a6a56", "#1f5563", "#0a2633", "#e8a769", [0.3, -0.56, 0.75, 1], [-0.62, 1, 0, 1], { ...DARK, glow: 0.8 }),
-  up: sky("#e8a968", "#cd986d", "#3f7f88", "#174a59", "#f0ba7c", [0.3, -0.34, 0.67, 1], [-0.86, 1, 0, 1], { ...DARK, night: 0.7, glow: 0.6 }),
-  high: sky("#f8bd87", "#fad1a3", "#f5dfba", "#a5cfca", "#fccb98", [0.28, 0.16, 0.55, 1], [-1.5, 0.9, 0, 1], { ...BRIGHT, night: 0.15, solid: 0.6, dustA: 0.5 }),
-  blaze: sky("#fff6e8", "#fff4e4", "#fbf1e2", "#f2eee4", "#fff0d8", [0.28, 0.62, 0.35, 0], [-2.3, 0.5, 0.3, 0], BRIGHT),
-  day: sky("#f9eedd", "#f5efe4", "#eef0ec", "#e2eaeb", "#ffe9c8", [0.9, 1.3, 0.1, 0], [-2.4, 0.35, 1, 0], BRIGHT),
-  gold: sky("#ecaa70", "#efc896", "#ebdbbd", "#a9c8c8", "#efb177", [0.62, 0.0, 0.38, 1], [-2.4, 0.9, 0.2, 0], { ...BRIGHT, dustC: tint("#7a3b1e") }),
-  dusk: sky("#8d4c2f", "#5f4034", "#173d48", "#06161d", "#de8650", [-0.1, -1.15, 0.55, 0], [-2.0, 1, 0, 0], DARK),
-  late: sky("#5a3d2f", "#25505a", "#0d2b36", "#050f15", "#e59c67", [-0.7, -1.1, 0.5, 0], [-2.0, 0.9, 0, 0], { ...DARK, dustA: 0.55 }),
-  night: sky("#70442e", "#23424c", "#0a1f29", "#040a10", "#e5965d", [-0.45, -0.74, 0.55, 0], [-0.5, 0.8, 0, 1], DARK),
-};
-const between = (a, b, t) => Object.fromEntries(Object.keys(a).map((k) => [k, Array.isArray(a[k]) ? a[k].map((v, i) => mix(v, b[k][i], t)) : mix(a[k], b[k], t)]));
+/* ---------- the skies: horizon, low, high, top, then the planet and the dust. By day or by night, nothing else ---------- */
+const { paper, night, sun, sea, glow } = INK;
+const sky = (day, horizon, low, high, top, ground) => ({ day, words: day ? night : paper, stops: [horizon, low, high, top].flatMap(tint), ground: tint(ground), dust: tint(day ? sun : glow) });
+const DAY = sky(true, glow, "#ffd9ac", "#ffeed4", "#fff6e6", sun), DARK = sky(false, "#17817d", "#0c4a4e", night, "#052228", sun);
+const SKIES = { saturn: DAY, globe: DARK, caffeine: DAY, dna: DARK, music: DAY, ripple: DARK, apps: sky(false, sea, "#0b4c50", night, "#052228", night), end: sky(true, glow, "#ffd3a0", "#ffeacb", "#fff3df", night) };
+// sun: across, up, size, how much of it shows. look: height of the planet's edge, streaks, unused, planet.
+const LIGHT = { solid: 1, dustA: 0.5, sunC: tint(sun) };
+const GROUND = { sun: [0, 0, 0.2, 0], look: [-0.6, 0.8, 0, 1] }, OPEN = { sun: [0, -1.5, 0.3, 0], look: [-2, 0.7, 0, 0] }, LAST = { sun: [0, -0.5, 0.42, 1], look: [-0.5, 0.8, 0, 1] };
+const lit = { from: "saturn", to: "saturn", far: 0 };
+function flood(kind) {
+  const to = kind ?? "saturn";
+  if (to === lit.to) return;
+  lit.from = lit.to; lit.to = to; lit.far = calm ? 9 : 0.001;
+}
+const late = (y) => y > scene.show.top + scene.show.height * 0.5, dusk = (y) => smooth(scene.apps.top + scene.apps.height - H, scene.end.top + scene.end.height - H, y);
+const springs = () => [wide ? aspect * 0.2 : 0, room.y];   // where a new sky comes from: behind the shape
+function skyAt(y) {
+  if (!late(y)) {
+    const a = SKIES[lit.from], b = SKIES[lit.to], t = clamp(lit.far / 2);
+    return { ...LIGHT, ...GROUND, ...a, dustC: a.dust.map((v, i) => mix(v, b.dust[i], t)), grain: 3.1, next: b, flood: [...springs(), lit.from === lit.to ? 0 : lit.far] };
+  }
+  const t = dusk(y), both = (k) => OPEN[k].map((v, i) => mix(v, LAST[k][i], t));
+  return { ...LIGHT, ...SKIES.apps, dustC: SKIES[t > 0.5 ? "end" : "apps"].dust, grain: 2.6, sun: both("sun"), look: both("look"), next: SKIES.end, flood: [0, -1, t * (aspect + 2.8)] };
+}
 
 /* ---------- the page ---------- */
-const scene = Object.fromEntries(["top", "dawn", "change", "kinds", "trust", "voice", "apps", "mine", "end"].map((id) => [id, { el: $(id) }]));
-let W, H, aspect, wide, stage, kinds, sun = [];
+const title = $("title");
+const scene = Object.fromEntries(["top", "show", "apps", "end"].map((id) => [id, { el: $(id) }]));
+let W, H, aspect, wide, stage, wall;
+const room = { y: 0.2, h: 0.46 };   // between the top and the headline: the middle and half the height, for the shapes
 const progress = (s, y) => clamp((y - s.top) / Math.max(1, s.height - H));
 const gutter = () => parseFloat(getComputedStyle(scene.top.el).paddingLeft);
-const inHero = () => scrollY < H * 0.42;
+const inHero = () => wasAt < H * 0.42;   // not scrollY: asking for it in the middle of a frame lays the page out again
 function measure() {
   W = document.documentElement.clientWidth; H = innerHeight; aspect = W / H; wide = W > 900;
   for (const s of Object.values(scene)) { const r = s.el.getBoundingClientRect(); s.top = r.top + scrollY; s.height = r.height; }
-  const { dawn, change, trust, voice, apps, end } = scene, run = (s, p) => s.top + p * (s.height - H);
-  sun = [[0, "before"], [H * 0.35, "before"], [run(dawn, 0.12), "first"], [run(dawn, 0.56), "up"], [run(dawn, 0.8), "high"], [run(dawn, 0.96), "blaze"], [run(change, 0.1), "day"],
-    [trust.top - H * 0.75, "day"], [run(trust, 0.12), "gold"], [run(trust, 0.94), "gold"], [run(voice, 0.06), "dusk"], [run(voice, 0.96), "dusk"], [run(apps, 0.04), "late"], [end.top - H * 0.6, "late"], [end.top + end.height - H, "night"]];
+  const high = wide ? 70 : 178, low = title.getBoundingClientRect().top + scrollY + stop.size * 0.1;
+  room.y = 1 - (high + low) / H; room.h = Math.max(0.2, (low - high) / H);
   // the planet's edge stays above the words that stand on it
-  const above = (el, from) => 1 - ((el.getBoundingClientRect().top + scrollY - from - 14) / H) * 2;
-  const edges = { before: Math.max(-0.6, above(document.querySelector(".lead"), 0)), night: Math.max(-0.5, above(document.querySelector(".last"), end.top + end.height - H)) };
-  for (const k in edges) SKY_AT[k].look[0] = edges[k];
-}
-function skyAt(y) {
-  const i = Math.max(0, sun.findLastIndex(([at]) => at <= y));
-  if (i >= sun.length - 1) return SKY_AT[sun.at(-1)[1]];
-  const [[a, from], [b, to]] = [sun[i], sun[i + 1]];
-  return from === to ? SKY_AT[from] : between(SKY_AT[from], SKY_AT[to], smooth(a, b, y));
+  const { end } = scene, drop = (aspect * 0.86) ** 2 / (16 + aspect * 18);   // the edge falls away towards the sides
+  const above = (el, from) => 1 - ((el.getBoundingClientRect().top + scrollY - from - 14) / H) * 2 + drop;
+  GROUND.look[0] = above(document.querySelector(".foot"), 0); LAST.look[0] = Math.max(-0.5, above(document.querySelector(".last"), end.top + end.height - H));
+  LAST.sun[1] = LAST.look[0] + 0.16; LAST.sun[2] = wide ? 0.46 : 0.36;
 }
 
 /* ---------- what the dust knows ---------- */
@@ -58,70 +60,113 @@ const ring2 = (a, r) => [Math.cos(a) * r, 0, Math.sin(a) * r];
 const atom = (i) => ATOMS[i].slice(1).map((v) => v * MOL);
 const KNOWS = {
   saturn: {
-    ask: "How wide are Saturn’s rings?", chip: "Saturn’s rings", words: /saturn|ring|planet|space/i, said: "About 273,000 km from edge to edge, yet in most places only about 10 metres thick.",
-    view: (t, c) => ({ mode: 2, scale: wide ? Math.min(0.42, aspect * 0.245) : Math.min(0.3, aspect * 0.4), front: 0.3, gain: 0.92, x: wide ? aspect * 0.25 : 0, y: (wide ? 0.25 : 0.2) + lifted(c), rx: 0.36 + spot.rx * 0.5, rz: -0.34 + spot.yaw * 0.25 }),
+    ask: "How wide are Saturn’s rings?", chip: "Saturn’s rings", words: /saturn|ring|planet|space/i, said: "273,000 km across. 10\u00a0metres\u00a0thick.",
+    view: (t, c) => ({ mode: 2, scale: Math.min(room.h * 0.98, aspect * (wide ? 0.262 : 0.42)), gain: 1, x: wide ? aspect * 0.25 : 0, y: room.y + lifted(c), rx: 0.36 + spot.rx * 0.5, rz: -0.34 + spot.yaw * 0.25 }),
     labels: [[ring2(-0.16, 1.985), "Cassini Division", ""]], fixed: true,
   },
   globe: {
-    ask: "Flights from Delhi", chip: "Flights", words: /delhi|flight|fly|globe|world|earth|map|country/i, said: "Nairobi is closest, at about 5,400 km. Sydney is the long one, nearly twice that.",
-    view: (t, c) => ({ mode: 3, scale: wide ? 0.6 : Math.min(0.46, aspect * 0.8), front: 0.55, x: wide ? aspect * 0.2 : 0, y: (wide ? 0.24 : 0.16) + lifted(c), yaw: -1.5 + Math.sin(t * 0.16) * 0.22 * moves + spot.yaw, rx: 0.28 + spot.rx, beat: 0.34, rest: 0.5 }),
+    ask: "Flights from Delhi", chip: "Flights", words: /delhi|flight|fly|globe|world|earth|map|country/i, said: "Sydney is the long one.",
+    view: (t, c) => ({ mode: 3, scale: Math.min(room.h * 0.93, aspect * 0.8), x: wide ? aspect * 0.24 : 0, y: room.y + lifted(c), yaw: -1.5 + Math.sin(t * 0.16) * 0.22 * moves + spot.yaw, rx: 0.28 + spot.rx, beat: 0.34, rest: 0.95 }),
     labels: Object.entries(PLACES).map(([n, at]) => [onEarth(...at, 1.02), n, ""]),
   },
   dna: {
-    ask: "Show me the double helix", chip: "DNA", words: /dna|helix|gene|cell|biolog/i, said: "Two strands wound around each other, about ten and a half pairs of bases to a turn.",
-    view: (t, c) => ({ mode: 1, scale: wide ? 0.62 : 0.34, front: 0.12, gain: 1.15, x: wide ? aspect * 0.14 : 0, y: (wide ? 0.2 : 0.14) + lifted(c), yaw: t * 0.35 * moves + spot.yaw * 2, rx: 0.1 + spot.rx, rz: wide ? -1.2 : -1.08, beat: 0.12, rest: 0.75 }),
+    ask: "Show me the double helix", chip: "DNA", words: /dna|helix|gene|cell|biolog/i, said: "Two strands, wound together.",
+    view: (t, c) => ({ mode: 1, scale: room.h * (wide ? 1.04 : 0.62), gain: 1.15, x: wide ? aspect * 0.42 : 0, y: room.y + lifted(c), yaw: t * 0.35 * moves + spot.yaw * 2, rx: 0.1 + spot.rx, rz: wide ? -1.42 : -1.2, beat: 0.12, rest: 0.95 }),
     labels: [],
   },
   caffeine: {
-    ask: "What does caffeine look like?", chip: "Caffeine", words: /caffeine|coffee|tea|molecule|chem|atom/i, said: "Two rings that share a side, with four nitrogen atoms between them.",
-    view: (t, c) => ({ mode: 1, scale: wide ? 0.56 : Math.min(0.42, aspect * 0.74), front: 0.42, gain: 0.95, x: wide ? aspect * 0.22 : 0, y: (wide ? 0.3 : 0.2) + lifted(c), yaw: Math.sin(t * 0.4) * 0.65 * moves + spot.yaw, rx: 0.12 + spot.rx, rz: 0.1 }),
+    ask: "What does caffeine look like?", chip: "Caffeine", words: /caffeine|coffee|tea|molecule|chem|atom/i, said: "Two rings, four nitrogens.",
+    view: (t, c) => ({ mode: 1, scale: Math.min(room.h * 0.86, aspect * 0.74), gain: 1, x: wide ? aspect * 0.24 : 0, y: room.y + lifted(c), yaw: Math.sin(t * 0.4) * 0.65 * moves + spot.yaw, rx: 0.12 + spot.rx, rz: 0.1 }),
     labels: [[atom(0), "Oxygen", ""], [atom(5), "Nitrogen", ""]],
   },
   ripple: {
-    ask: "Plot sin(r) / r", chip: "sin(r) / r", words: /sin|cos|plot|graph|math|formula|wave|surface/i, said: "One at the centre, then rings of smaller and smaller waves.",
-    view: (t, c) => ({ mode: 1, scale: wide ? 0.82 : Math.min(0.46, aspect * 0.72), front: 0.6, gain: 1.25, x: wide ? aspect * 0.2 : 0, y: (wide ? 0.26 : 0.16) + lifted(c), yaw: 0.5 + t * 0.12 * moves + spot.yaw, rx: 0.52 + spot.rx }),
+    ask: "Plot sin(r) / r", chip: "sin(r) / r", words: /sin|cos|plot|graph|math|formula|wave|surface/i, said: "One peak, then ripples.",
+    view: (t, c) => ({ mode: 1, scale: Math.min(room.h * 1.02, aspect * 0.62), gain: 1.2, x: wide ? aspect * 0.28 : 0, y: room.y + room.h * 0.04 + lifted(c), yaw: 0.5 + t * 0.12 * moves + spot.yaw, rx: 0.52 + spot.rx }),
     labels: [[[0, 0.68, 0], "1 at the centre", ""]],
   },
   music: {
-    ask: "Twinkle, twinkle as sheet music", chip: "Sheet music", words: /twinkle|music|song|note|tune|sing|piano/i, said: "It jumps up a fifth between the first two words, then one step more.",
-    view: (t, c) => ({ mode: 1, scale: wide ? aspect * 0.375 : aspect * 0.64, front: 9, gain: 0.95, x: wide ? aspect * 0.28 : 0, y: (wide ? 0.34 : 0.26) + lifted(c), yaw: Math.sin(t * 0.3) * 0.16 * moves + spot.yaw * 0.5, rx: spot.rx * 0.6, rz: 0.02, beat: 0.22, rest: 0.72 }),
+    ask: "Twinkle, twinkle as sheet music", chip: "Sheet music", words: /twinkle|music|song|note|tune|sing|piano/i, said: "Up a fifth, then one more.",
+    view: (t, c) => ({ mode: 1, scale: Math.min(room.h * 1.5, aspect * (wide ? 0.37 : 0.62)), gain: 1, x: wide ? aspect * 0.36 : 0, y: room.y + lifted(c), yaw: Math.sin(t * 0.3) * 0.16 * moves + spot.yaw * 0.5, rx: spot.rx * 0.6, rz: 0.02, beat: 0.22, rest: 0.9 }),
     labels: TUNE.map(([, , word], k) => { const [x, y] = onStaff(noteAt(k)[0], 490); return [[x, y, staffBend(x)], word, "bare"]; }),
   },
 };
-const ORDER = Object.keys(KNOWS);
+const ORDER = ["saturn", "globe", "caffeine", "dna", "music", "ripple"];   // day and night in turn
 
-/* ---------- the headline, set to fill the width, as light between the dust ---------- */
-const title = $("title"), TIGHT = -0.05;
-const set = (g, weight, size, tight = TIGHT, face = FACE) => { g.font = `${weight} ${size}px ${face}`; g.letterSpacing = `${size * tight}px`; };
-let showTitle = 0;
-function setTitle() {
-  const lines = W > 640 ? ["Get the picture."] : ["Get the", "picture."], room = W - 2 * gutter(), x = document.createElement("canvas").getContext("2d");
-  set(x, 460, 100);
-  const widest = Math.max(...lines.map((l) => x.measureText(l).width)) / 100 + TIGHT * -0.4;
-  const size = Math.min(H * (W > 640 ? 0.36 : 0.19), room / widest), line = size * 0.9;
-  title.textContent = lines.join("\n");
-  title.style.cssText = `font-size:${size}px;line-height:${line}px;height:${line * lines.length}px`;
-  const r = title.getBoundingClientRect(), pad = size * 0.3, d = stage.dpr;
-  const rect = { x: r.left - pad, y: r.top + scrollY - pad, w: room + pad * 2, h: r.height + pad * 2 };
-  const paint = (g, k, shade) => {
-    g.setTransform(k, 0, 0, k, 0, 0); g.translate(pad - size * 0.045, pad); set(g, 460, size);
-    const put = () => lines.forEach((l, i) => g.fillText(l, 0, line * (i + 0.86)));
-    if (shade) { g.fillStyle = "#000"; g.shadowColor = "rgba(0,0,0,.95)"; g.shadowBlur = size * 0.16 * k; put(); g.shadowBlur = 0; }
-    g.fillStyle = "#fff"; put();
-  };
-  const c = Object.assign(document.createElement("canvas"), { width: Math.round(rect.w * d), height: Math.round(rect.h * d) });
-  paint(c.getContext("2d"), d, true);
-  stage.setTitle(c, rect);
-  const pic = fromPicture(Math.round(rect.w), Math.round(rect.h), (g) => paint(g, 1, false)), warm = [hex("#fffaf2"), hex("#ffc79c")];
-  stage.add("title", { ...inPlace(stage, pic, rect, 1, (p) => ({ color: ramp(warm, p.y / rect.h), light: 0.75, size: 0.62 })), view: (t, c) => ({ mode: 0, y: lifted(c) }) });
+/* ---------- shapes, made by a worker one after the other ---------- */
+const maker = new Worker("maker.js"), line = [];
+let making = null, broken = null;
+function next() { making = line.shift() ?? null; if (making) maker.postMessage(making.job, making.job.picture ? [making.job.picture] : []); }
+maker.onmessage = ({ data }) => { const { done, fail } = making; next(); if (data.error) fail(new Error(data.error)); else done(data); };
+maker.onerror = (e) => { broken = new Error(e.message || "maker.js could not be loaded"); for (const it of [making, ...line]) it?.fail(broken); line.length = 0; making = null; };
+async function shape(job, view, labels, soon) {
+  if (broken) throw broken;
+  const made = await new Promise((done, fail) => { const it = { job: { count: stage.most, ...job }, done, fail }; if (soon) line.unshift(it); else line.push(it); if (!making) next(); });
+  stage.add(job.name, { ...made, view, labels });
 }
+async function picture(name, w, h, paint, view, job, soon) {
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(w), height: Math.round(h) });
+  paint(c.getContext("2d", { willReadFrequently: true }));
+  await shape({ name, picture: await createImageBitmap(c), page: { W, H, aspect }, ...job }, view, [], soon);
+}
+
+/* ---------- the headline: real letters that fill the width, rise one by one, hop when a new sky passes and lean to the pointer ---------- */
+const TIGHT = -0.04, WORDS = title.textContent;
+const set = (g, weight, size, tight = TIGHT, face = FACE) => { g.font = `${weight} ${size}px ${face}`; g.letterSpacing = `${size * tight}px`; };
+const stop = { x: 0, y: 0, r: 8, size: 100, hop: -9, drop: -9 };   // the full stop, where it rests on the page
+let letters = [], rows = 0, titled = false;
+function fitTitle() {
+  const lines = W > 640 ? [WORDS] : ["Get the", "picture."];
+  if (rows !== lines.length) {
+    rows = lines.length; let n = 0;
+    title.setAttribute("aria-label", WORDS);
+    title.innerHTML = lines.map((l) => `<span class="line" aria-hidden="true">${[...l].map((c) => (c === " " ? " " : `<span${c === "." ? ' class="stop"' : ""}><b style="--n:${n++}">${c}</b></span>`)).join("")}</span>`).join("");
+    letters = [...title.querySelectorAll(".line > span")].map((el, i) => ({ el, own: (i * 0.618) % 1, at: -9, passed: false, was: "", words: "" }));
+  }
+  for (const { el } of letters) el.style.transform = "";
+  title.style.fontSize = "100px";
+  const widest = Math.max(...[...title.children].map((l) => l.getBoundingClientRect().width)) / 100, size = Math.min(H * (W > 640 ? 0.3 : 0.19), (W - 2 * gutter()) / widest);
+  title.style.fontSize = `${size}px`;
+  const g = document.createElement("canvas").getContext("2d");
+  set(g, 800, size);
+  for (const l of letters) { const r = l.el.getBoundingClientRect(); l.x = r.left + r.width / 2; l.y = r.top + scrollY + r.height / 2; l.was = ""; }
+  const last = letters.at(-1).el.getBoundingClientRect(), { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText(".");
+  Object.assign(stop, { size, r: size * 0.088 });
+  stop.x = last.left + size * 0.02 + stop.r; stop.y = last.top + scrollY + (last.height + up - down) / 2 - stop.r;
+}
+function moveTitle(y) {
+  if (y > H) return;
+  title.style.opacity = clamp(2.3 - (y / H) * 3.2);
+  const far = lit.from === lit.to ? 0 : lit.far, [sx, sy] = springs(), u = clamp(y / H), px = ((pointer.x + 1) / 2) * W, py = ((1 - pointer.y) / 2) * H + y, reach = stop.size * 0.62;
+  for (const l of letters) {
+    const passed = far > Math.hypot((l.x / W * 2 - 1) * aspect - sx, 1 - (l.y / H) * 2 - sy) + 0.06;
+    if (passed !== l.passed) { l.passed = passed; if (passed) l.at = clock; }
+    const words = SKIES[passed || !far ? lit.to : lit.from].words;
+    if (words !== l.words) l.el.style.color = l.words = words;
+    const t = clamp((clock - l.at) / 0.75), near = Math.exp(-(((l.x - px) / reach) ** 2) - ((l.y - py) / (reach * 1.3)) ** 2);
+    const up = calm ? 0 : Math.sin(Math.PI * t) * (1 - t) * 0.34 + near * 0.085 + u * u * (0.5 + l.own * 2.2), lean = calm ? 0 : (near * (l.x - px)) / reach * 9 + (l.own - 0.5) * u * u * 70;
+    const now = `translateY(${(-up * stop.size).toFixed(1)}px) rotate(${lean.toFixed(2)}deg)`;
+    if (now !== l.was) l.el.style.transform = l.was = now;
+  }
+}
+
+/* ---------- words that rise into place one after the other ---------- */
+const split = (text) => text.split(" ").map((w, i) => `<span class="w"><b style="--n:${i}">${w}</b></span>`).join(" ");
+/** As far as the page is scrolled: `come` 0 to 1 brings them up from below, `leave` takes them on upwards. */
+function scrub(el, come, leave) {
+  const words = (el.rising ??= [...el.querySelectorAll("b")]), each = (t, k) => 1 - (1 - clamp(t * (1 + (words.length - 1) * 0.22) - k * 0.22)) ** 3;
+  words.forEach((b, k) => { const y = `translateY(${((1 - each(come, k) - each(leave, k)) * 160).toFixed(1)}%)`; if (b.was !== y) b.style.transform = b.was = y; });
+}
+const heads = [document.querySelector(".apps h2"), document.querySelector(".last h2")];
+for (const el of heads) { el.innerHTML = split(el.textContent); el.classList.add("words"); }
+const seeing = new IntersectionObserver((all) => all.forEach((e) => e.target.classList.toggle("up", e.isIntersecting)), { rootMargin: "0px 0px -12% 0px" });
+heads.forEach((el) => seeing.observe(el));
 
 /* ---------- asking ---------- */
 const form = $("form"), box = $("ask"), answer = $("answer"), chips = $("chips"), tags = $("tags");
 const hero = { want: "dust", shown: null, at: 0, wait: 0, auto: !calm, busy: false };
 chips.innerHTML = ORDER.map((k) => `<button type="button" data-k="${k}" aria-pressed="false">${KNOWS[k].chip}</button>`).join("");
 const pause = (ms) => new Promise((r) => setTimeout(r, calm ? 0 : ms));
-const settled = async (name) => { while (!(stage.settled && stage.to.name === name) && inHero()) await new Promise(requestAnimationFrame); };
+const settled = async (name, turn = turnNo) => { while (!(stage.settled && stage.to.name === name) && inHero() && turn === turnNo) await new Promise(requestAnimationFrame); };
 const busy = (on) => { hero.busy = on; form.classList.toggle("busy", on); };
 
 function say(asked, said) {
@@ -132,22 +177,21 @@ function say(asked, said) {
   answer.classList.remove("off");
 }
 function wordsAsDust(text) {
-  const r = box.getBoundingClientRect(), st = getComputedStyle(box), k = 2, color = hex("#fff4e2");
-  const pic = fromPicture(Math.round(r.width * k), Math.round(r.height * k), (g) => {
+  const r = box.getBoundingClientRect(), st = getComputedStyle(box), k = 2;
+  return picture("words", r.width * k, r.height * k, (g) => {
     set(g, st.fontWeight, parseFloat(st.fontSize) * k, -0.012); g.fillStyle = "#fff"; g.textBaseline = "middle";
     g.fillText(text, 0, (r.height / 2 + 1) * k);
-  });
-  stage.add("words", { ...inPlace(stage, pic, { x: r.left, y: r.top }, k, () => ({ color, light: 0.9, size: 0.6 }), 5), view: () => ({ mode: 0 }) });
+  }, (t, c) => ({ mode: 0, y: lifted(c) }), { at: { x: r.left, y: r.top + scrollY }, scale: k, every: 5 }, true);
 }
 function spelled(text) {
   const g = document.createElement("canvas").getContext("2d");
-  set(g, 500, 100, -0.04);
-  const room = W * (wide ? 0.56 : 0.86), across = g.measureText(text).width / 100, size = Math.min(H * 0.2, room / across), w = Math.ceil(across * size) + 10, h = Math.ceil(size * 1.6);
-  const pic = fromPicture(w, h, (x) => { set(x, 500, size, -0.04); x.fillStyle = "#fff"; x.fillText(text, 4, size * 1.05); });
-  const left = wide ? W - gutter() - w : (W - w) / 2, warm = [hex("#fff6e6"), hex("#ffb37a")];
-  stage.add("spelled", { ...inPlace(stage, pic, { x: left, y: H * (wide ? 0.34 : 0.38) - h / 2 }, 1, (p) => ({ color: ramp(warm, p.y / h), light: 0.8, size: 0.75 })), view: (t, c) => ({ mode: 0, y: lifted(c) }) });
+  set(g, 800, 100, -0.04);
+  const space = W * (wide ? 0.56 : 0.86), across = g.measureText(text).width / 100, size = Math.min(H * room.h * 0.4, space / across), w = Math.ceil(across * size) + 10, h = Math.ceil(size * 1.6);
+  const left = wide ? W - gutter() - w : (W - w) / 2;
+  return picture("spelled", w, h, (x) => { set(x, 800, size, -0.04); x.fillStyle = "#fff"; x.fillText(text, 4, size * 1.05); }, (t, c) => ({ mode: 0, y: lifted(c) }), { at: { x: left, y: ((1 - room.y) / 2) * H - h / 2 } }, true);
 }
 
+const asked = {}, known = (k, soon = true) => (asked[k] ??= shape({ name: k }, KNOWS[k].view, KNOWS[k].labels, soon));
 let turnNo = 0;
 async function ask(text, kind, typed) {
   const me = ++turnNo, stale = () => me !== turnNo, to = kind ?? "spelled";
@@ -156,20 +200,20 @@ async function ask(text, kind, typed) {
   for (const b of chips.children) b.setAttribute("aria-pressed", b.dataset.k === kind);
   hero.want = "dust"; stage.go("dust", 1.3);
   form.classList.remove("gone");
+  const ready = Promise.all([wordsAsDust(text), kind ? known(kind) : spelled(text)]);
   if (!typed) {
     box.value = "";
     for (let i = 1; i <= text.length; i++) { box.value = text.slice(0, i); await pause(26 + Math.random() * 34); if (stale()) return; }
   }
   await settled("dust"); if (stale()) return;
-  await pause(220); if (stale()) return;
+  await Promise.all([ready, pause(220)]); if (stale()) return;
   if (!inHero()) { busy(false); hero.wait = 0; return; }
-  if (!kind) spelled(text);
-  wordsAsDust(text);
   form.classList.add("gone");
   hero.want = to; hero.shown = kind;
   stage.burst("words", to, calm ? 0.001 : 2.5);
+  flood(kind); stop.hop = clock;
   await pause(1500); if (stale()) return;
-  say(text, kind ? KNOWS[kind].said : "This page only has six answers ready, so the dust wrote yours instead. The app would draw it.");
+  say(text, kind ? KNOWS[kind].said : "The app would draw this one.");
   await settled(to); if (stale()) return;
   if (kind) showTags(kind);
   box.value = ""; form.classList.remove("gone");
@@ -228,276 +272,296 @@ turn.addEventListener("pointermove", (e) => {
 });
 for (const end of ["pointerup", "pointercancel"]) turn.addEventListener(end, () => { held = null; });
 
-/* ---------- sunrise words ---------- */
-const sayEl = document.querySelector(".say"), sayText = sayEl.textContent;
-sayEl.innerHTML = `<span class="sr">${sayText}</span>` + sayText.split(" ").map((w) => `<span class="w" aria-hidden="true">${w} </span>`).join("");
-const sayWords = [...sayEl.querySelectorAll(".w")];
-function drawDawn(p) {
-  sayWords.forEach((w, i) => {
-    const k = i / sayWords.length, t = calm ? 1 : smooth(k * 0.3, k * 0.3 + 0.14, p), out = smooth(0.66 + k * 0.06, 0.76 + k * 0.06, p);
-    w.style.opacity = t * (1 - out);
-    w.style.transform = calm ? "" : `translateY(${((1 - t) * 0.5 - out * 0.35).toFixed(3)}em)`;
-  });
+/* ---------- the full stop: it falls out of the headline and fills the next scene ---------- */
+const dotEl = $("dot"), DOT = 0.13;   // how big it is when it has fallen, of the shorter side
+let dotWas = "";
+const bounce = (t) => (t < 0.45 ? (t / 0.45) ** 2 : t < 0.78 ? 1 - 0.2 * (1 - ((t - 0.615) / 0.165) ** 2) : t < 1 ? 1 - 0.05 * (1 - ((t - 0.89) / 0.11) ** 2) : 1);
+function moveDot(y, p) {
+  const out = !titled || p > 0 || !stage;
+  const u = clamp(y / scene.show.top), go = smooth(0.06, 0.8, u), swell = smooth(0.45, 1, u);
+  const hop = clamp((clock - stop.hop) / 0.62), drop = calm ? 1 : bounce(clamp((clock - stop.drop) / 1.05)), up = Math.sin(hop * Math.PI) * stop.r * 5 * (1 - go);
+  const x = mix(stop.x, W / 2, go), at = mix(mix(-60, stop.y, drop) - up - y, H * 0.5, smooth(0.1, 0.9, u)), r = mix(stop.r, Math.min(W, H) * DOT, swell);
+  const squash = calm ? 0 : hop > 0.86 && hop < 1 ? 0.28 * Math.sin(((hop - 0.86) / 0.14) * Math.PI) : -0.16 * Math.sin(Math.PI * clamp((u - 0.1) / 0.7));
+  const now = out ? "" : `translate(${x.toFixed(1)}px, ${(at + r * squash).toFixed(1)}px) scale(${(r * (1 + squash) / 100).toFixed(4)}, ${(r * (1 - squash) / 100).toFixed(4)})`;
+  if (now === dotWas) return;
+  dotWas = now; dotEl.style.opacity = out ? 0 : 1; dotEl.style.transform = now;
 }
 
-/* ---------- the chart ---------- */
+/* ---------- one chart, then all the others ---------- */
 $("asks").innerHTML = ASKS.map((a) => `<li>${a.say}: ${a.answer}</li>`).join("");
-const chartEl = $("chart"), chart = makeChart(chartEl), typedEl = $("typed"), restEl = $("rest"), told = $("told");
-let toldFor = -1;
-function drawChange(p) {
-  const n = ASKS.length, x = Math.min(n - 0.001, p * n), k = Math.floor(x), u = x - k, text = ASKS[k].say;
-  const shown = calm ? text : text.slice(0, Math.round(text.length * clamp(u / 0.34)));
-  if (typedEl.textContent !== shown || restEl.textContent.length !== text.length - shown.length) { typedEl.textContent = shown; restEl.textContent = text.slice(shown.length); }
-  const fold = calm ? (u > 0.36 ? 1 : 0) : clamp((u - 0.38) / 0.4);
-  if (k === 0) chart.draw(0, fold); else chart.draw(k - 1 + fold, 1);
-  const now = u > 0.62 ? k : -1;
-  if (now !== toldFor) { toldFor = now; told.classList.toggle("off", now < 0); if (now >= 0) told.textContent = ASKS[now].answer; }
-}
-chartEl.addEventListener("pointerover", (e) => {
-  const g = e.target.closest(".mark");
-  chartEl.classList.toggle("pointing", !!g);
-  for (const m of chartEl.querySelectorAll(".mark")) m.classList.toggle("hit", m === g);
-});
-chartEl.addEventListener("pointerleave", () => chartEl.classList.remove("pointing"));
-
-/* ---------- mountains ---------- */
-const PEAKS = [
-  { name: "Fuji", m: 3776, at: 0.08, wide: 0.15, bow: 1.35, rough: 0.12 }, { name: "Everest", m: 8849, at: 0.27, wide: 0.25, bow: 1, rough: 1, mine: true },
-  { name: "Denali", m: 6190, at: 0.455, wide: 0.19, bow: 0.95, rough: 1 }, { name: "Kilimanjaro", m: 5895, at: 0.62, wide: 0.2, bow: 1.25, rough: 0.3, mine: true },
-  { name: "Aconcagua", m: 6961, at: 0.785, wide: 0.2, bow: 0.98, rough: 1 }, { name: "Mont Blanc", m: 4806, at: 0.93, wide: 0.15, bow: 1, rough: 0.9, mine: true },
-];
-const range = $("range");
-function ridge(p, i) {
-  const NARROW = [0.1, 0.48, 0.66, 0.28, 0.8, 0.94], at = wide ? p.at : NARROW[i], r = rng(40 + i * 7), high = (p.m / 8849) * H * (wide ? 0.53 : 0.46), half = p.wide * W * (wide ? 0.78 : 0.95), n = 34, out = [];
-  for (let k = -n; k <= n; k++) {
-    const u = Math.abs(k) / n, jag = (r() - 0.5) * 0.11 * p.rough * Math.min(1, u * 7) * (1 - u);
-    out.push([at * W + (k / n) * half, H - high * Math.max(0, (1 - u) ** p.bow + jag)]);
-  }
-  const top = out[n], cut = [top];
-  for (let k = 1; k <= 15; k++) { const u = k / 15; cut.push([top[0] + (u * 0.1 + (r() - 0.42) * 0.17 * p.rough * (0.35 + u)) * half, top[1] + (H - top[1]) * u]); }
-  return { all: out, lit: [...cut, ...out.slice(n).reverse()], top };
-}
-function setRange() {
-  range.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const shapes = PEAKS.map(ridge), line = (pts) => "M" + pts.map((q) => q.map((v) => v.toFixed(1)).join(" ")).join("L") + "Z";
-  const tallFirst = PEAKS.map((_, i) => i).sort((a, b) => PEAKS[b].m - PEAKS[a].m);
-  const shade = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
-  range.innerHTML = `<defs>${shade("shade", [[0, "#14333c"], [0.7, "#3d5a5c"], [1, "#b98560"]])}${shade("glow", [[0, "#ffd9a6"], [0.35, "#df8650"], [1, "#c48d60"]])}</defs>`
-    + tallFirst.filter((i) => PEAKS[i].mine).map((i) => `<g class="solid"><path d="${line(shapes[i].all)}" fill="url(#shade)"/><path d="${line(shapes[i].lit)}" fill="url(#glow)"/></g>`).join("")
-    + PEAKS.map((p, i) => { const [x, y] = shapes[i].top, at = clamp(x, 44, W - 44); return `<g class="${p.mine ? "" : "dusty"}"><text x="${at}" y="${y - 34}">${p.name}</text><text class="m" x="${at}" y="${y - 13}">${num(p.m)} m</text></g>`; }).join("");
-  const pic = fromPicture(Math.round(W), Math.round(H), (g) => tallFirst.filter((i) => !PEAKS[i].mine).forEach((i) => {
-    g.fillStyle = "rgb(0,0,0)"; g.fill(new Path2D(line(shapes[i].all)));
-    g.fillStyle = "rgb(255,0,0)"; g.fill(new Path2D(line(shapes[i].lit)));
-  }));
-  const dark = [hex("#17343c"), hex("#4a5f5e"), hex("#a0745a")], warm = [hex("#c8602f"), hex("#b96539"), hex("#a36d4a")];
-  stage.add("peaks", { ...inPlace(stage, pic, { x: 0, y: 0 }, 1, (p, rand) => ({ color: ramp(p.r > 100 ? warm : dark, (p.y / H - 0.5) * 1.6 + rand() * 0.15), light: 1, size: 0.6 + rand() * 0.45 })), view: (t, c) => ({ mode: 0, y: c.trust }) });
-}
-function drawTrust(enter) {
-  const rise = smooth(0.25, 1, enter);
-  for (const g of range.querySelectorAll(".solid")) g.style.transform = calm ? "" : `translateY(${((1 - rise) * 0.34 * H).toFixed(1)}px)`;
-}
-
-/* ---------- voice ---------- */
-const TALK = [
-  { you: true, from: 0.05, to: 0.2, text: "इस साल के signups दिखाओ", note: "You, in Hindi: show this year’s signups", lang: "hi" },
-  { you: false, from: 0.25, to: 0.45, text: "March leads with 1,840. After that it slowly" },
-  { you: true, from: 0.46, to: 0.62, text: "Wait, what happened in July?", note: "You, cutting in" },
-  { you: false, from: 0.67, to: 0.9, text: "July fell to 240, the lowest month of the year." },
-];
-const talk = $("talk");
-talk.innerHTML = TALK.map((l) => `<p class="${l.you ? "you" : "it"}"${l.lang ? ` lang="${l.lang}"` : ""}>${l.note ? `<small lang="en">${l.note}</small>` : ""}${l.text.split(" ").map((w) => `<span class="no">${w} </span>`).join("")}</p>`).join("");
-const spoken = [...talk.children].map((el, i) => ({ ...TALK[i], el, words: [...el.querySelectorAll("span")] }));
-const level = { you: 0, it: 0, toYou: 0, toIt: 0 };
-function drawVoice(p) {
-  level.toYou = level.toIt = 0;
-  const now = spoken.findLastIndex((l) => p >= l.from);
-  spoken.forEach((l, i) => {
-    const u = clamp((p - l.from) / (l.to - l.from));
-    l.words.forEach((w, k) => w.classList.toggle("no", !(i === now && (calm || k / l.words.length <= u))));
-    l.el.classList.toggle("past", i !== now);
-    if (i === now && u < 1) level[l.you ? "toYou" : "toIt"] = 1;
+const chartEl = $("chart"), chart = makeChart(chartEl), shout = $("shout"), typedEl = $("typed"), showEl = scene.show.el, press = $("press"), ink = press.getContext("2d");
+shout.innerHTML = `<span>${split(shout.textContent)}</span>`;
+typedEl.innerHTML = [...ASKS.map((a) => a.say), "Not just charts."].map((t, i) => `<p>${split(i === 2 ? `${t}.` : t)}${i < 2 ? `<i${t.endsWith("?") ? ' class="under"' : ""}></i>` : ""}</p>`).join("");
+const LINES = [...typedEl.children], STOPS = LINES.slice(0, 2).map((l) => l.lastElementChild);
+// The chart stands on the sun, then the night, then paper. Each colour grows out of the full stop before it.
+const COATS = [sun, night, paper];
+// How far through the scene each thing happens.
+const AT = {
+  coat: [[0, 0.05], [0.365, 0.43], [0.56, 0.625]], shout: [[0.035, 0.075], [0.12, 0.15]],
+  ask: [[[0.15, 0.185], [0.368, 0.395]], [[0.42, 0.455], [0.563, 0.59]], [[0.615, 0.65], [0.71, 0.735]], [[0.735, 0.77], [0.81, 0.84]]],
+  rain: [0.155, 0.3], fold: [[0.43, 0.515], [0.62, 0.7]], pull: [0.79, 0.885], dive: [0.91, 0.995],
+};
+const through = ([a, b], p) => (calm ? +(p >= (a + b) / 2) : clamp((p - a) / (b - a)));
+let drawnAt = -1, part = "", covered = false, at = { x: 0, y: 0, stops: [] }, hub = [0, 0], circles = [], barDay = true;
+/** Which colour is behind a place in the scene. */
+const tone = (x, y) => Math.max(0, circles.findLastIndex((c) => Math.hypot(x - c.x, y - c.y) < c.r));
+// A faint tooth on the flat colours. It is painted here, under the words.
+const GRAIN = (() => {
+  const c = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }), x = c.getContext("2d"), px = x.createImageData(256, 256), rand = rng(5), [dark, light] = inks("night", "paper");
+  for (let i = 0; i < 256 * 256; i++) px.data.set([...(rand() < 0.5 ? dark : light), rand() ** 2 * 34], i * 4);
+  x.putImageData(px, 0, 0);
+  return ink.createPattern(c, "repeat");
+})();
+function drawPress(coats, q, gone) {
+  const from = [{ x: W / 2, y: H / 2, r: Math.min(W, H) * DOT }, ...at.stops];
+  circles = coats.map((t, i) => { const { x, y, r } = from[i], far = Math.hypot(Math.max(x, W - x), Math.max(y, H - y)); return { x, y, r: t <= 0 ? 0 : t >= 1 ? Infinity : r + (far - r) * t ** 1.7 }; });
+  ink.clearRect(0, 0, W, H);
+  if (gone) return;
+  const base = circles.findLastIndex((c) => c.r === Infinity);
+  circles.forEach(({ x, y, r }, i) => {
+    if (i < base || !r) return;
+    ink.fillStyle = COATS[i];
+    if (r === Infinity) { ink.fillRect(0, 0, W, H); return; }
+    ink.beginPath(); ink.arc(x, y, r, 0, 7);
+    // rings of dots run ahead of the edge
+    for (let k = 1; k < 5; k++) {
+      const far = r * (1 + k * 0.05) + k * 5, size = Math.min(13, r * 0.035) * (1 - k * 0.19), n = Math.floor((far * 6.283) / (Math.min(13, r * 0.035) * 2.5 + 1));
+      for (let j = 0; j < n; j++) { const a = ((j + (k % 2) / 2) / n) * 6.283, px = x + Math.cos(a) * far, py = y + Math.sin(a) * far; if (px > -14 && px < W + 14 && py > -14 && py < H + 14) { ink.moveTo(px + size, py); ink.arc(px, py, size, 0, 7); } }
+    }
+    ink.fill();
   });
+  if (base >= 0) { ink.fillStyle = GRAIN; ink.fillRect(0, 0, W, H); }
+  if (q > 0 && q < 1) { ink.save(); ink.beginPath(); ink.rect(0, at.y, W, H); ink.clip(); ink.translate(at.x, at.y); chart.rain(ink, q);   /* out of the question, not across it */ ink.restore(); }
 }
+function drawShow(p) {
+  if (p > AT.pull[0] - 0.05) wall.draw(clock);
+  if (p === drawnAt) return;
+  drawnAt = p;
+  const coats = AT.coat.map((c) => through(c, p)), rain = through(AT.rain, p), q = smooth(...AT.pull, p), e = smooth(...AT.dive, p);
+  drawPress(coats, rain, e > 0.74);
+  scrub(shout, through(AT.shout[0], p), through(AT.shout[1], p));
+  LINES.forEach((l, i) => scrub(l, ...AT.ask[i].map((a) => through(a, p))));
+  STOPS.forEach((s, i) => { const come = through([AT.ask[i][0][1] - 0.01, AT.ask[i][0][1] + 0.012], p), seen = coats[i + 1] > 0 || s.className ? 0 : come; s.style.transform = `scale(${(seen * (1 + Math.sin(come * Math.PI) * 0.6)).toFixed(3)})`; });
+  chart.draw(through(AT.fold[0], p) + through(AT.fold[1], p), rain, (x, y) => tone(x + at.x, y + at.y), coats.join());
+  const away = smooth(0.74, 1, e);
+  const now = [p < AT.ask[0][0][0] && "early", p > AT.pull[0] - 0.02 && "leaving", q > 0 && "pulling", e > 0 && "diving", e >= 1 && "gone"].filter(Boolean).join(" ");
+  bar.classList.toggle("dived", e > 0.02 && e < 0.8);
+  if (now !== part) { part = now; showEl.className = `show ${now}`; }
+  barDay = tone(W * 0.8, 40) !== 1;
+  covered = coats[0] >= 1 && e <= 0.74;
+  const whole = calm ? +(q > 0.5) : q;
+  if (e > 0) wall.dive(calm ? 0 : Math.min(1, e / 0.76), [hub[0] - at.frame[0], hub[1] - at.frame[1]], [W, H]); else wall.pull(whole);
+  frameEl.style.opacity = calm ? +(e < 0.5) : 1 - away;
+}
+const frameEl = $("wall").parentNode;
 
 /* ---------- connected apps ---------- */
-const APPS = [["Expenses", "What did I spend this week?", false], ["Calendar", "Am I free on Friday?", false], ["Notes", "Add this to my trip notes", true], ["Shop orders", "Which orders haven’t shipped?", false], ["Smart home", "Turn the heater off", true], ["Your own app", "Anything your code can do"]];
-const ADDRESS = "https://my-app.com/mcp", names = $("names"), wire = $("wire"), panels = [...$("panels").children], lookAt = panels.at(-1).children;
+const APPS = [["Expenses", "What did I spend this week?"], ["Calendar", "Am I free on Friday?"], ["Notes", "Save this to my trip notes"], ["Shop", "Which orders are late?"], ["Home", "Turn the heater off"], ["Your own app", "Anything your code can do"]];
+const ADDRESS = "my-app.com/mcp", names = $("names"), wire = $("wire"), panels = [...$("panels").children], lookAt = $("look");
+const css = (c) => `rgb(${c.join(" ")})`;
 names.innerHTML = APPS.map(([n], i) => `<button type="button" data-i="${i}">${n}</button>`).join("");
-const peek = { i: -1, from: 0 }, card = $("card"), done = $("done"), why = $("why"), WHY = why.textContent;
-let onApp = 5, outFor = 0;
+const WEEK = [180, 240, 310, 260, 620, 480, 250], DAYS = "MTWTFSS", MOST = 4;
+$("week").innerHTML = WEEK.map((v, i) => `<i${i === MOST ? ' class="most"' : ""} style="--tall:${v / 620};--n:${i}"><b></b>${DAYS[i]}</i>`).join("");
+const MODES = [["Runs at once", "free"], ["Asks first", "ask"], ["Off", "off"]], TOOLS = [["Read spending", 0], ["Add an expense", 1], ["Delete", 2]];
+const tools = $("tools"), mode = (b, i) => { b.dataset.at = i; b.className = `m-${MODES[i][1]}`; b.textContent = MODES[i][0]; };
+tools.innerHTML = TOOLS.map(([t], i) => `<li style="--n:${i}">${t}<button type="button" aria-label="${t}: change what it may do"></button></li>`).join("");
+[...tools.querySelectorAll("button")].forEach((b, i) => { mode(b, TOOLS[i][1]); b.addEventListener("click", () => { mode(b, (+b.dataset.at + 1) % 3); b.setAttribute("aria-label", `${TOOLS[i][0]}: ${b.textContent}`); }); b.setAttribute("aria-label", `${TOOLS[i][0]}: ${b.textContent}`); });
+const peek = { i: -1, from: 0 };
+let onApp = 5, spent = "";
 const pickApp = (e) => { const b = e.target.closest("button"); if (!b) return; peek.i = +b.dataset.i; peek.from = scrollY; };
 for (const on of ["pointerover", "focusin", "click"]) names.addEventListener(on, pickApp);
 names.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse") peek.i = -1; });
 names.addEventListener("focusout", () => { peek.i = -1; });
-function answerCard(text) {
-  card.hidden = !!text; done.hidden = !text; done.textContent = text;
-  why.textContent = text ? "In the app you can also let a tool run at once, or switch it off." : WHY;
-}
-card.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { answerCard(b.dataset.yes ? "Added 20 for tea." : "Nothing was changed."); outFor = b.dataset.yes ? clock : 0; } });
 function drawApps(p) {
-  if (peek.i >= 0 && Math.abs(scrollY - peek.from) > H * 0.12) peek.i = -1;
-  const at = peek.i >= 0 ? "look" : p < 0.36 ? "add" : p < 0.64 ? "read" : "change";
-  if (p < 0.6 && card.hidden) answerCard("");
+  if (peek.i >= 0 && Math.abs(wasAt - peek.from) > H * 0.12) peek.i = -1;
+  const at = peek.i >= 0 ? "look" : p < 0.34 ? "add" : p < 0.67 ? "read" : "manage";
   for (const el of panels) el.classList.toggle("off", el.dataset.at !== at);
-  const typed = calm ? ADDRESS : ADDRESS.slice(0, Math.round(ADDRESS.length * clamp((p - 0.02) / 0.18)));
+  const typed = calm ? ADDRESS : ADDRESS.slice(0, Math.round(ADDRESS.length * clamp((p - 0.01) / 0.17)));
   if ($("address").textContent !== typed) $("address").textContent = typed;
-  panels[0].classList.toggle("joined", p > 0.23 || calm);
-  if (peek.i >= 0) {
-    const [, ask, changes] = APPS[peek.i], words = [peek.i === 5 ? "You could ask for" : "You could ask", ask, changes === undefined ? "Give it an MCP server, and it joins the others." : changes ? "That changes something, so it asks you first." : "That only reads, so it runs at once."];
-    words.forEach((w, i) => { if (lookAt[i].textContent !== w) lookAt[i].textContent = w; });
-  }
-  onApp = peek.i >= 0 ? peek.i : at === "add" ? (p > 0.23 || calm ? 5 : -1) : 0;
+  panels[0].classList.toggle("joined", p > 0.2 || calm);
+  if (peek.i >= 0 && lookAt.textContent !== APPS[peek.i][1]) lookAt.textContent = APPS[peek.i][1];
+  const sum = `₹${Math.round(2340 * (calm ? 1 : smooth(0.33, 0.46, p))).toLocaleString("en-IN")}`;
+  if (sum !== spent) { spent = sum; $("sum").textContent = sum; }
+  onApp = peek.i >= 0 ? peek.i : at === "add" ? (p > 0.2 || calm ? 5 : -1) : 0;
 }
+const appsView = (t, c) => ({ mode: 1, scale: wide ? Math.min(0.56, aspect * 0.33) : Math.min(0.35, aspect * 0.5), gain: 0.95, x: wide ? aspect * 0.36 : 0, y: (W > 1100 ? 0.04 : 0.11) + c.apps, yaw: Math.sin(t * 0.2) * 0.16 * moves + spot.yaw * 0.5, rx: 0.72 + spot.rx * 0.6, beat: 0.3, rest: 0.95 });
 function moveNames() {
-  const here = stage.to.name === "apps" && stage.p > 0.85, box = scene.apps.el.firstElementChild.getBoundingClientRect(), v = stage.seen;
+  const box = scene.apps.el.firstElementChild.getBoundingClientRect(), here = stage.to.name === "apps" && stage.p > 0.85 && box.top < 2, v = stage.seen;
+  const wides = here ? [...names.children].map((b) => b.offsetWidth) : [];
   [...names.children].forEach((b, i) => {
-    const o = ORBIT[i], p = here ? stage.project(o.at, v) : null;
+    const o = ORBIT[i], p = here ? stage.project(o.at, v) : null, half = wides[i] / 2;
     b.style.opacity = here ? 1 : 0; b.style.pointerEvents = here ? "" : "none";
     b.classList.toggle("on", i === onApp);
-    if (here) b.style.transform = `translate(${clamp(p.x - b.offsetWidth / 2, 6, W - b.offsetWidth - 6).toFixed(1)}px, ${(p.y - box.top + o.size * v.scale * H * 0.5 * 1.1 + 4).toFixed(1)}px)`;
+    if (here) b.style.transform = `translate(${clamp(p.x - half, 6, W - half * 2 - 6).toFixed(1)}px, ${(p.y - box.top + o.size * v.scale * H * 0.5 * 1.1 + 4).toFixed(1)}px)`;
   });
   wire.style.opacity = here && onApp >= 0 ? 1 : 0;
   if (!here || onApp < 0) return;
+  wire.style.color = css(ORBIT[onApp].pale);
   const path = Array.from({ length: 25 }, (_, k) => stage.project(link(onApp, 0.16 + (k / 24) * (0.84 - ORBIT[onApp].size / ORBIT[onApp].r)), v)).map((p) => [p.x, p.y - box.top]);
   wire.firstElementChild.setAttribute("d", "M" + path.map((p) => p.map((n) => n.toFixed(1)).join(" ")).join("L"));
-  const u = calm ? 1 : 1 - Math.abs((((clock - outFor) * 0.42) % 1) * 2 - 1), s = u * u * (3 - 2 * u) * 24, k = Math.min(23, Math.floor(s)), dot = wire.lastElementChild;
+  const u = calm ? 1 : 1 - Math.abs(((clock * 0.42) % 1) * 2 - 1), s = u * u * (3 - 2 * u) * 24, k = Math.min(23, Math.floor(s)), dot = wire.lastElementChild;
   dot.setAttribute("cx", mix(path[k][0], path[k + 1][0], s - k)); dot.setAttribute("cy", mix(path[k][1], path[k + 1][1], s - k));
 }
 
-/* ---------- settings ---------- */
-const WISHES = [
-  ["Let Expenses make changes ", ["only when I say yes", "on its own", "never"]],
-  ["Remember that ", ["I’m vegetarian", "I count in rupees", "I fly from Delhi"]],
-  ["Talk with me in ", ["Hindi", "English", "either one"]],
-  ["Take ", ["a moment", "longer", "no time"], " to think"],
-  ["Look ", ["dark", "light", "like my computer"]],
-];
-const wishes = $("wishes");
-wishes.innerHTML = WISHES.map(([a, options, b = ""], i) => `<li>${a}<button type="button" data-i="${i}" data-at="0"><span>${options[0]}</span></button>${b}.</li>`).join("");
-wishes.addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  const options = WISHES[b.dataset.i][1], span = document.createElement("span");
-  b.dataset.at = (+b.dataset.at + 1) % options.length;
-  span.textContent = options[b.dataset.at];
-  b.replaceChildren(span);
-});
-
-/* ---------- the name, at the end ---------- */
+/* ---------- the name, at the end: the dust gathers into it, then it is filled in ---------- */
+const nameEl = document.querySelector(".end .name");
+nameEl.querySelector("[aria-hidden]").innerHTML = document.querySelector(".logo span").innerHTML;
 function setName() {
   const room = W - 2 * gutter(), g = document.createElement("canvas").getContext("2d"), font = (s) => `600 ${s}px ${LOGO}`;
   g.font = font(100);
-  const raw = g.measureText("intelligent u").width / 100, size = Math.min(H * 0.5, room / (raw + 0.2)), w = Math.ceil(size * (raw + 0.4)), h = Math.ceil(size * 1.35), foot = size * 0.95;
-  const pic = fromPicture(w, h, (x) => {
+  const raw = g.measureText("intelligent u").width / 100, size = Math.min(H * 0.5, room / (raw + 0.2)), w = Math.ceil(size * (raw + 0.4)), h = Math.ceil(size * 1.35), foot = size * 0.95, top = H * 0.4 - h / 2;
+  g.font = font(size);
+  const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText("u"), line = size * 1.2;
+  nameEl.style.cssText = `font-size:${size}px;line-height:${line}px;left:${(W - size * (raw + 0.2)) / 2}px;top:${scene.end.height - H + top + foot - (line + up - down) / 2}px`;
+  const calmDown = clamp((size / 215) ** 1.3 * 1.15, 0.2, 1);
+  return picture("name", w, h, (x) => {
     x.font = font(size); x.fillStyle = "#000"; x.fillText("intelligent u", 0, foot);
     const left = size * (raw + 0.045), thick = size * 0.115, tall = size * 0.5;
     x.fillStyle = "rgb(255,0,0)"; x.beginPath(); x.roundRect(left, foot - tall, thick, tall, thick / 2); x.fill();
     x.translate(left + thick / 2, foot - tall - size * 0.17); x.scale(size * 0.0155, size * 0.0155);
     x.fill(new Path2D("M0,-10C1.3,-1.3 1.3,-1.3 10,0C1.3,1.3 1.3,1.3 0,10C-1.3,1.3 -1.3,1.3 -10,0C-1.3,-1.3 -1.3,-1.3 0,-10Z"));
-  });
-  const calmDown = clamp((size / 215) ** 1.3 * 1.15, 0.2, 1), pale = [hex("#fff8ea"), hex("#ffcf9f"), hex("#ff9a5e")], hot = hex("#fff6e6");
-  stage.add("name", { ...inPlace(stage, pic, { x: (W - size * (raw + 0.2)) / 2, y: H * 0.4 - h / 2 }, 1, (p, rand) => ({ color: p.r > 100 ? hot : ramp(pale, p.y / h), light: (p.r > 100 ? 1 : 0.75 + rand() * 0.25) * calmDown, size: mix(0.7, 1.05, calmDown) })), view: (t, c) => ({ mode: 0, y: c.end }) });
+  }, (t, c) => ({ mode: 0, y: c.end }), { at: { x: (W - size * (raw + 0.2)) / 2, y: top }, calmDown });
 }
 
 /* ---------- every frame ---------- */
-let last = 0, eased = 0, dayNow = null, covered = false, clock = 0, introDone = false;
+const foot = document.querySelector(".foot"), bar = document.querySelector(".bar"), inked = [bar, answer, tags];   // only these change with the sky
+let last = 0, beat = 0.016, rest = false, moved = 0, wasAt = 0, eased = 0, dayNow = "", footWas = 1, clock = 0, introDone = false;
 function wantAt(y) {
-  const { trust, voice, apps, end } = scene;
+  const { apps, end } = scene;
   if (y < H * 0.42) return hero.want;
-  if (y > trust.top - H * 0.7 && y < trust.top + trust.height - H * 0.8) return "peaks";
-  if (y > voice.top - H * 0.35 && y < voice.top + voice.height - H * 0.75) return "voice";
-  if (y > apps.top - H * 0.6 && y < apps.top + apps.height - H * 0.8) return "apps";
+  if (late(y) && y < apps.top + apps.height - H * 0.8) return "apps";
   return y > end.top - H * 0.45 ? "name" : "dust";
 }
 function frame(ms) {
-  const dt = Math.min(1, (ms - last) / 1000), y = scrollY;
+  requestAnimationFrame(frame);
+  const y = scrollY;
+  if (y !== wasAt) { wasAt = y; moved = ms; }
+  rest = !rest && beat < 0.0095 && ms - moved > 400;   // a fast screen gets every second frame while the page stands still
+  if (rest) return;
+  const dt = Math.min(1, (ms - last) / 1000);
+  if (ms - moved < 400 && dt < 0.1) beat += (dt - beat) * 0.1;
   last = ms; clock += dt;
-  eased = calm ? y : eased + (y - eased) * (1 - Math.exp(-dt * 9));
+  eased = calm ? y : eased + (y - eased) * (1 - Math.exp(-dt * 14));
   if (Math.abs(eased - y) < 0.2) eased = y;
   pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 3); pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 3);
   if (!held) { spot.yaw *= Math.exp(-dt * 0.5); spot.push *= Math.exp(-dt * 0.7); }
+  if (lit.far) lit.far = Math.min(9, lit.far + dt * (0.5 + lit.far * 1.5));
 
-  const seen = (s) => y + H > s.top - 80 && y < s.top + s.height + 80;
-  if (seen(scene.dawn)) drawDawn(progress(scene.dawn, eased));
-  if (seen(scene.change)) drawChange(progress(scene.change, eased));
-  if (seen(scene.kinds)) kinds.draw(clock);
-  if (seen(scene.trust)) drawTrust(clamp((eased - scene.trust.top + H) / H));
-  if (seen(scene.voice)) drawVoice(progress(scene.voice, eased));
-  if (seen(scene.apps)) drawApps(progress(scene.apps, eased));
-  for (const [k, to] of [["you", level.toYou], ["it", level.toIt]]) {
-    const beat = calm ? to * 0.6 : to * (0.62 + 0.38 * Math.sin(clock * 9.1) * Math.sin(clock * 5.3 + 1) + 0.16 * Math.sin(clock * 17));
-    level[k] += (beat - level[k]) * Math.min(1, dt * (to ? 9 : 13));
-  }
-
-  const look = skyAt(eased), day = look.night < 0.5;
-  if (day !== dayNow) { dayNow = day; document.documentElement.classList.toggle("day", day); }
-  const over = y > scene.kinds.top - 40 && y < scene.trust.top || y > scene.mine.top && y < scene.end.top;
-  if (over !== covered) { covered = over; document.documentElement.classList.toggle("covered", over); }
+  const { show, apps, end } = scene, seen = (s) => y + H > s.top - 80 && y < s.top + s.height + 80;
+  const shown = progress(show, eased);
+  if (seen(show)) drawShow(shown);
+  moveDot(eased, shown); moveTitle(eased);
+  const faint = clamp(1.25 - (y / H) * 5);
+  if (faint !== footWas) { footWas = faint; foot.style.opacity = faint; foot.style.visibility = faint ? "" : "hidden"; }
+  wall.prepare();
+  if (seen(apps)) drawApps(progress(apps, eased));
+  const over = !late(y) ? SKIES[lit.from === lit.to || lit.far > 0.9 ? lit.to : lit.from] : SKIES[dusk(y) > 0.82 ? "end" : "apps"], on = covered && y > show.top && y < show.top + show.height - H * 0.1;
+  const day = on ? barDay : over.day;
+  if (day !== dayNow) { dayNow = day; for (const el of inked) { el.classList.toggle("day", day); el.style.setProperty("--ink", day ? night : paper); } }
   if (stage) {
-    const want = wantAt(y);
+    const want = stage.shapes[wantAt(y)] ? wantAt(y) : "dust";
     if (introDone && want !== (stage.next?.name ?? stage.to.name)) stage.go(want, calm ? 0.001 : want === "dust" ? 1.5 : inHero() ? 2.1 : 1.2);
     if (introDone && inHero() && !hero.busy) {
       hero.wait -= dt;
       if (hero.auto && hero.wait <= 0) { hero.at = (hero.at + 1) % ORDER.length; ask(KNOWS[ORDER[hero.at]].ask, ORDER[hero.at]); }
     }
-    const pinned = (s) => { const out = s.top + s.height - H; return y < s.top ? ((y - s.top) / H) * 2 : y > out ? ((y - out) / H) * 2 : 0; };
+    const pinned = (s) => { const out = s.top + s.height - H; return y > out ? ((y - out) / H) * 2 : 0; };
     const turned = spot.yaw;
     spot.yaw += pointer.x * 0.16 * moves; spot.rx = spot.push - pointer.y * 0.1 * moves;
-    stage.draw(dt, look, {
-      pointer: [pointer.x, pointer.y], scroll: eased / H, y, you: level.you, it: level.it,
-      title: calm ? 1 : introDone ? clamp(1.15 - (y / H) * 1.5) : showTitle, trust: pinned(scene.trust), apps: pinned(scene.apps), end: ((y - (scene.end.top + scene.end.height - H)) / H) * 2,
+    stage.draw(dt, skyAt(y), {
+      ready: introDone, hidden: covered && y >= show.top && y + H <= show.top + show.height,
+      scroll: eased / H, y, apps: pinned(apps), end: ((y - (end.top + end.height - H)) / H) * 2,
     });
-    range.classList.toggle("formed", stage.to.name === "peaks");
-    if (seen(scene.apps)) moveNames();
+    if (seen(apps)) moveNames();
+    nameEl.classList.toggle("lit", stage.to.name === "name" && stage.p > 0.72);
     if (tagged.length && inHero()) moveTags();
     spot.yaw = turned;
   }
-  requestAnimationFrame(frame);
 }
 
-async function intro() {
-  if (!calm && inHero()) {
-    stage.go("title", 1.9);
-    await settled("title");
-    const from = performance.now();
-    await new Promise((done) => { const up = (now) => { showTitle = clamp((now - from) / 900); if (showTitle < 1) requestAnimationFrame(up); else done(); }; requestAnimationFrame(up); });
-  }
-  introDone = true;
-  if (inHero()) ask(KNOWS.saturn.ask, "saturn");
+// The first picture is there at once. The next ones are asked for, so one sees how it is done.
+async function greet(words) {
+  const me = ++turnNo, stale = () => me !== turnNo;
+  hero.busy = true;
+  chips.querySelector("[data-k=saturn]").setAttribute("aria-pressed", true);
+  await known("saturn"); if (stale()) return;
+  hero.want = hero.shown = "saturn";
+  await words; if (stale()) return;
+  say(KNOWS.saturn.ask, KNOWS.saturn.said);
+  await settled("saturn"); if (stale()) return;
+  showTags("saturn");
+  hero.busy = false; hero.wait = 4.5;
 }
 function arrange() {
-  measure();
-  if (stage) { stage.resize(); setTitle(); setRange(); setName(); }
-  chart.layout(); kinds.layout(); toldFor = -1;
-  measure();
-  drawDawn(progress(scene.dawn, scrollY)); drawChange(progress(scene.change, scrollY)); drawVoice(progress(scene.voice, scrollY)); drawApps(progress(scene.apps, scrollY));
+  W = document.documentElement.clientWidth; H = innerHeight;
+  fitTitle(); measure();
+  stage?.resize();
+  chart.layout();
+  const box = chartEl.getBoundingClientRect(), frameBox = frameEl.getBoundingClientRect(), pin = press.parentNode.getBoundingClientRect(), d = Math.min(1.5, devicePixelRatio || 1);
+  const stops = STOPS.map((s) => { const r = s.getBoundingClientRect(), half = s.offsetWidth / 2; return { x: r.left + r.width / 2 - pin.left, y: r.top + r.height / 2 - pin.top, r: half }; });
+  at = { x: box.left - pin.left, y: box.top - pin.top, stops, frame: [frameBox.left - pin.left, frameBox.top - pin.top] };
+  const view = appsView(0, { apps: 0 });
+  hub = [((view.x / aspect + 1) / 2) * W, ((1 - view.y) / 2) * H];
+  wall.layout({ left: box.left - frameBox.left, top: box.top - frameBox.top });
+  press.width = W * d; press.height = H * d; ink.setTransform(d, 0, 0, d, 0, 0);
+  drawnAt = -1;
+  drawShow(progress(scene.show, scrollY)); drawApps(progress(scene.apps, scrollY));
 }
+// The first time a kind of line, glow or fill is drawn, the graphics chip stops to prepare it. Do that now, too faint to see, not in the middle of a scroll.
+async function rehearse() {
+  const back = document.createElement("div");
+  back.id = "rehearsal"; back.inert = true;
+  const add = (s) => { const copy = s.el.cloneNode(false); copy.append(s.el.querySelector(".pin").cloneNode(true)); back.append(copy); return copy; };
+  for (const fold of [0.5, 1.5, 2]) { chart.draw(fold, 1, () => Math.ceil(fold), "rehearsal"); const copy = add(scene.show); copy.className = `show${fold === 1.5 ? " pulling" : ""}`; }
+  drawnAt = -1; drawShow(progress(scene.show, eased));
+  const copy = add(scene.apps);
+  for (const el of copy.querySelectorAll(".off")) el.classList.remove("off");
+  copy.querySelector("#wire").style.opacity = 0.5;
+  copy.querySelector("#wire path").setAttribute("d", "M0 0L90 40L180 60");
+  document.body.append(back);
+  for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+  back.remove();
+}
+const FONTS = [...[500, 650, 700, 800].map((w) => [`${w} 40px "Bricolage Grotesque"`, "Get"]), ['600 40px "Anek Devanagari"', "ui"]];
+const named = (async () => {
+  const css = $("fonts");
+  if (css.media !== "all") await new Promise((done) => { css.addEventListener("load", done); css.addEventListener("error", done); });
+})();
+const loaded = async (list) => { await named; await Promise.all(list.map((f) => document.fonts.load(...f))); };
 async function start() {
-  await Promise.all([...[400, 460, 500].map((w) => document.fonts.load(`${w} 40px "Mona Sans"`, "Get")), document.fonts.load('600 40px "Anek Devanagari"', "ui दिखाओ")]);
-  const isLand = await landAt();
-  kinds = makeKinds($("rows"), isLand);
-  try { stage = new Stage($("stage")); document.documentElement.classList.add("gl"); }
-  catch (error) { console.error(error); document.documentElement.classList.add("still"); }
-  if (stage) {
-    const made = { saturn, globe: () => globe(isLand), dna, caffeine, ripple, music };
-    stage.add("voice", { ...voice(), view: () => ({ mode: 5, scale: wide ? 1.0 : 0.8, y: wide ? 0.04 : 0.16, gain: 0.85 }) });
-    stage.add("apps", { ...apps(), view: (t, c) => ({ mode: 1, scale: wide ? Math.min(0.56, aspect * 0.33) : Math.min(0.35, aspect * 0.5), front: 9, gain: 0.95, x: wide ? aspect * 0.36 : 0, y: (W > 1100 ? 0.04 : 0.11) + c.apps, yaw: Math.sin(t * 0.2) * 0.16 * moves + spot.yaw * 0.5, rx: 0.72 + spot.rx * 0.6, beat: 0.3, rest: 0.6 }) });
-    for (const k of ORDER) { stage.add(k, { ...made[k](), view: KNOWS[k].view }); await new Promise((r) => setTimeout(r)); }
-    stage.onlevel = setTitle;
-    $("stage").addEventListener("webglcontextlost", () => location.reload());
-  }
+  wall = makeWall($("wall"), chart);
+  eased = wasAt = scrollY;
+  // The headline waits only for its own font, while the graphics are set up.
+  const words = Promise.race([loaded(FONTS.slice(0, 4)), new Promise((r) => setTimeout(r, 1400))]).then(() => {
+    arrange();
+    document.documentElement.classList.add("in");
+    titled = true; stop.drop = clock + 0.45;
+  });
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  try { stage = new Stage($("stage")); await stage.compiled(); }
+  catch (error) { console.error(error); stage = undefined; document.documentElement.classList.add("still"); }
   arrange();
-  eased = scrollY;
+  if (stage) $("stage").addEventListener("webglcontextlost", () => location.reload());
+  requestAnimationFrame((ms) => { last = ms; frame(ms); document.documentElement.classList.toggle("gl", !!stage); });
+  if (stage) {
+    introDone = true;
+    if (inHero() && !turnNo && document.activeElement !== box) greet(words); else known("saturn");
+    shape({ name: "apps" }, appsView);
+  }
+  await words;
   let wait, was = [innerWidth, innerHeight];
+  const letter = () => { arrange(); if (stage) setName(); };
   addEventListener("resize", () => {
     clearTimeout(wait);
     wait = setTimeout(() => {
       const bar = innerWidth === was[0] && was[0] < 700 && Math.abs(innerHeight - was[1]) < 120;   // a phone's address bar
-      if (!bar) { was = [innerWidth, innerHeight]; arrange(); }
+      if (!bar) { was = [innerWidth, innerHeight]; letter(); }
     }, 160);
   });
-  requestAnimationFrame((ms) => { last = ms; frame(ms); });
-  if (stage) intro();
+  if (stage) rehearse();
+  await loaded(FONTS);
+  letter();
+  if (stage) for (const k of ORDER) known(k, false);
 }
 start();
 }

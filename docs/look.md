@@ -6,7 +6,7 @@ Set on 14 December 2026, and given the Stardust theme on 16 December 2026 and th
 
 ## Stardust
 
-The app and the landing page (`web/public/welcome/`) are one world in one light: a deep teal sky, cream words and a low sun.
+The app is a deep teal sky, cream words and a low sun. The landing page (`web/public/welcome/`) shares its dust and colours, but since 19 December 2026 is a poster: four inks (cream, teal-black, sun, teal) with two tints, a day sky and a night sky, and its own large type (Bricolage Grotesque, weight 800). Words are solid text above everything, at least 4.5:1 against what is behind them; texture stays in the skies and the shapes.
 Both themes share one scene, drawn by `Sky.tsx` behind the whole app: two layers of dust that drift up and twinkle, faint
 haze, film grain and a vignette, moving a little with the pointer. Dark is the sky before sunrise; light is a cream, sunlit room, with soft
 beams and motes. The start page and the sign-in page (`.gate`) stand on the rim of a planet lit from behind (`.horizon`). The text box is glass with a
