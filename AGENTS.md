@@ -6,7 +6,7 @@ Text or speech in, an answer with a streamed visual out. FastAPI in `server/`, R
 
 - Server (from `server/`, Python 3.12 or newer, venv in `.venv`): `python -m pytest -q`, `uvicorn app.main:app --reload --port 8000`
 - Web (from `web/`): `npm run dev`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:sandbox` (needs Playwright's Chromium)
-- Speed (from `web/`, after `npm run build`, with the server on the build in demo mode: launch config `perf`, port 8020): `node scripts/perf.mjs http://localhost:8020/ <label>`. `DIST=<folder>` serves another build through the same server, to compare two. Uses the computer's Chrome.
+- Speed (from `web/`, after `npm run build`, with the server on the build in demo mode: from `server/`, `INTELLIGENT_UI_DEMO=1 uvicorn app.main:app --port 8020`): `node scripts/perf.mjs http://localhost:8020/ <label>`. `DIST=<folder>` serves another build through the same server, to compare two. Uses the computer's Chrome.
 - After changing `server/schemas/components.py`: `python -m schemas.export` (from `server/`, writes `web/src/visual_spec.schema.json`), then `npm run gen-types` (from `web/`). `npm run build` rewrites `visual-spec.gen.ts` with LF endings: with no schema change, `git checkout` it
 
 ## Gotchas

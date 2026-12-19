@@ -1,5 +1,5 @@
 """/api/auth/...: sign-in requests passed on to Neon Auth. A plain proxy can't: Vercel names this site in
-x-forwarded-host, and Neon then answers INVALID_HOSTNAME. So only these headers go, as in PaceExpense's server/auth.ts."""
+x-forwarded-host, and Neon then answers INVALID_HOSTNAME. So only these headers go."""
 from __future__ import annotations
 
 import re

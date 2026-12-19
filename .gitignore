@@ -26,3 +26,9 @@ web/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# kept on this computer only
+.claude/
+PROGRESS.md
+docs/research/
+motion-preview.html

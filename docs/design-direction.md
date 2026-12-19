@@ -1,6 +1,6 @@
 # Design direction
 
-Drawn from the three reports in `docs/research/`, checked against the code on 12 December 2026.
+Drawn from three research reports (visual design, UX and motion), checked against the code on 12 December 2026.
 Status: approved. Look, layout and colours are now set in [ui-plan.md](ui-plan.md), which wins where the two differ.
 Motion is now set in [motion-plan.md](motion-plan.md).
 

@@ -1,4 +1,4 @@
-// Signing in online, with Neon Auth (Better Auth), as PaceExpense does. The sign-in itself is a cookie no script can
+// Signing in online, with Neon Auth (Better Auth). The sign-in itself is a cookie no script can
 // read; from it comes a token for the server, good for a quarter of an hour. Both go through this site's /api/auth.
 
 export const ONLINE = import.meta.env?.VITE_ONLINE === "1";

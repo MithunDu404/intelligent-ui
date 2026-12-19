@@ -3,7 +3,7 @@
 > The page is now a scrolling chat: [chat-plan.md](chat-plan.md) replaces what is said here about one answer at a time,
 > the headline question and History. Everything about visuals still holds.
 
-How the app behaves. How it looks is in [ui-plan.md](ui-plan.md). Drawn mainly from the UX report in `docs/research/`,
+How the app behaves. How it looks is in [ui-plan.md](ui-plan.md). Drawn mainly from a research report on UX,
 checked against what the app really does. What I got wrong the first time is in [ux-review.md](ux-review.md).
 
 ## The idea

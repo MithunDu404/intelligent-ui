@@ -1,6 +1,6 @@
 # Motion plan
 
-How the app moves. It builds on the motion report in `docs/research/` and on [design-direction.md](design-direction.md), and wins
+How the app moves. It builds on a research report on motion and on [design-direction.md](design-direction.md), and wins
 where they differ, because both were written before the page became a chat.
 
 ## The idea: nothing is replaced, things go somewhere
