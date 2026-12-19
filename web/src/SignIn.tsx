@@ -1,10 +1,8 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AuthError, authRequest, checkUser, onUser, signedIn, storedUser, UNREACHABLE, type User } from "./session.ts";
-import { Dust } from "./Dust.tsx";
 import { Wordmark } from "./Logo.tsx";
 import { Notice } from "./Notice.tsx";
 import { keepFocus } from "./keep-focus.ts";
-import { Sky } from "./Sky.tsx";
 import { setSpace } from "./space.ts";
 
 const WORDS: Record<string, string> = {
@@ -55,13 +53,12 @@ export function SignedIn({ children }: { children: (user: User) => ReactNode }) 
 
   if (!user) return (
     <>
-      <Sky />
       <div className="gate">
-        <Dust />
+        <div className="planet" aria-hidden="true" />
         <header><a href="/welcome/" aria-label="Intelligent UI: what it does"><Wordmark /></a></header>
         <main className="sign-in" aria-busy={user === undefined}>
           {user === undefined ? <p className="muted">Checking your sign-in…</p> : <SignInPage problem={problem} />}
-          <div className="horizon" aria-hidden="true" />
+          <div className="ground" aria-hidden="true" />
         </main>
       </div>
     </>
@@ -153,8 +150,7 @@ function SignInPage({ problem }: { problem: string }) {
     <>
       <h1>{copy.title}</h1>
       <p className="muted">{copy.hint}</p>
-      <form className={`connector-form${busy ? " sign-in-busy" : ""}`} onSubmit={onSubmit}>
-        <span className="comet" aria-hidden="true" />
+      <form className="connector-form" onSubmit={onSubmit}>
         {(mode === "login" || mode === "signup") && (
           <div className="switch" role="group" aria-label="Sign in or create an account">
             <button type="button" aria-pressed={mode === "login"} onClick={() => switchTo("login")}>Sign in</button>

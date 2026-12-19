@@ -7,7 +7,7 @@ const BAR = 2.5;
 const SAMPLE_MS = 33;
 const OPENS_MS = 280;
 
-/** The voice in the text box while talking: a bar for each moment, a dot when quiet, from the real sound levels. The level also lights the box and the horizon (`--lv`). */
+/** The voice in the text box while talking: a bar for each moment, a dot when quiet, from the real sound levels. */
 export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
   const { on, phase } = agent;
   const session = agent.agent.session;
@@ -23,7 +23,6 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
     if (!on || !el) return;
     const ctx = el.getContext("2d")!;
     const color = getComputedStyle(el).color;
-    const lit = el.closest<HTMLElement>(".composer");
     let frame = 0;
     let last = 0;
     const begun = opened.current ||= performance.now();
@@ -47,7 +46,6 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
       data.push(before + (Math.min(1, level) - before) * (level > before ? 0.6 : 0.3));
       const most = Math.ceil(w / STEP) + 1;
       if (data.length > most) data.splice(0, data.length - most);
-      lit?.style.setProperty("--lv", data.at(-1)!.toFixed(2));
 
       const mid = h / 2;
       const parted = phase === "muted" || phase === "error" ? 16 : 0;
@@ -76,7 +74,7 @@ export function VoiceLine({ agent }: { agent: UseVoiceAgent }) {
       ctx.globalAlpha = 1;
     };
     frame = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(frame); lit?.style.removeProperty("--lv"); };
+    return () => cancelAnimationFrame(frame);
   }, [on, phase, session, theme, still]);
 
   useEffect(() => { if (!on) { samples.current = []; opened.current = 0; gap.current = 0; } }, [on]);

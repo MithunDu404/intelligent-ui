@@ -1,5 +1,5 @@
 /** How things move. The plan is in docs/motion-plan.md. */
-export const MS = { quick: 120, leave: 160, move: 280, data: 280, morph: 480 };
+export const MS = { quick: 120, leave: 160, move: 200, data: 240, morph: 360 };
 export const CURVE = { move: "cubic-bezier(0.32, 0.72, 0, 1)", out: "cubic-bezier(0, 0, 0.38, 0.9)", in: "cubic-bezier(0.2, 0, 1, 0.9)" };
 const STEP = 25;        // between rows or pins that follow each other
 const STEPS = 5;

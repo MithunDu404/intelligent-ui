@@ -25,8 +25,8 @@ export function moreLegend(names: string[], width: number, mark: number): number
 /** A colour with the sheet showing through it. ECharts takes rgba; `mix` needs the hex. */
 export const see = (hex: string, alpha: number) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${alpha})`;
 
-/** A mark lit at its far end, where its value is, and fading into the sheet towards zero (docs/look.md, Stardust). */
-export function lit(color: string, toward: "up" | "down" | "left" | "right", fade = 0.6) {
+/** The fill of a mark, the same all over unless `fade` says how much is left of it towards zero. */
+export function lit(color: string, toward: "up" | "down" | "left" | "right", fade = 1) {
   const [x, y, x2, y2] = { up: [0, 0, 0, 1], down: [0, 1, 0, 0], right: [1, 0, 0, 0], left: [0, 0, 1, 0] }[toward];
   return { type: "linear", x, y, x2, y2, colorStops: [{ offset: 0, color }, { offset: 1, color: see(color, fade) }] };
 }

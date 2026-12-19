@@ -1,14 +1,14 @@
 import { useId, useState } from "react";
-import { Icon, IconButton } from "./icons.tsx";
+import { Icon, IconButton, Tile, type IconName } from "./icons.tsx";
 import { deleteKey, saveKey, type KeyName, type KeyState, type SettingsState } from "./settings-client.ts";
 
-const KEYS: { name: KeyName; title: string; does: string; get: string; contact?: boolean }[] = [
-  { name: "openrouter", title: "OpenRouter", does: "Answers and visuals. The one you need.", get: "https://openrouter.ai/settings/keys" },
-  { name: "deepgram", title: "Deepgram", does: "Writes down what you say. Your voice goes there.", get: "https://console.deepgram.com" },
-  { name: "sarvam", title: "Sarvam", does: "Speaks the answers.", get: "https://dashboard.sarvam.ai" },
-  { name: "gemini", title: "Google AI Studio", does: "Hears you, talks live and makes quick choices, if picked under Voice and Quick choices. Free tier: Google may use what you send.", get: "https://aistudio.google.com/apikey" },
-  { name: "youtube", title: "YouTube", does: "Finds videos. Optional.", get: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
-  { name: "wikimedia", title: "Wikimedia", does: "Finds free videos. It only asks for a way to reach you. Optional.", get: "https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy", contact: true },
+const KEYS: { name: KeyName; icon: IconName; title: string; does: string; get: string; contact?: boolean }[] = [
+  { name: "openrouter", icon: "model", title: "OpenRouter", does: "Answers and visuals. The one you need.", get: "https://openrouter.ai/settings/keys" },
+  { name: "deepgram", icon: "mic", title: "Deepgram", does: "Writes down what you say. Your voice goes there.", get: "https://console.deepgram.com" },
+  { name: "sarvam", icon: "talk", title: "Sarvam", does: "Speaks the answers.", get: "https://dashboard.sarvam.ai" },
+  { name: "gemini", icon: "chat", title: "Google AI Studio", does: "Hears you, talks live and makes quick choices, if picked under Voice and Quick choices. Free tier: Google may use what you send.", get: "https://aistudio.google.com/apikey" },
+  { name: "youtube", icon: "play", title: "YouTube", does: "Finds videos. Optional.", get: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" },
+  { name: "wikimedia", icon: "image", title: "Wikimedia", does: "Finds free videos. It only asks for a way to reach you. Optional.", get: "https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy", contact: true },
 ];
 
 const whereFrom = ({ source, ends }: KeyState) => (source ? `${ends ? `•••• ${ends}` : "Added"}${source === "env" ? ", from server/.env" : ""}` : "");
@@ -25,7 +25,7 @@ export function Keys({ state, onState }: { state: SettingsState; onState: (s: Se
   );
 }
 
-function Key({ name, title, does, get, contact, now, editable, onState }: (typeof KEYS)[number] & { now: KeyState; editable: boolean; onState: (s: SettingsState) => void }) {
+function Key({ name, icon, title, does, get, contact, now, editable, onState }: (typeof KEYS)[number] & { now: KeyState; editable: boolean; onState: (s: SettingsState) => void }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,6 +48,7 @@ function Key({ name, title, does, get, contact, now, editable, onState }: (typeo
   return (
     <li>
       <div className="key-row">
+        <Tile icon={icon} />
         <div>
           <b>{title}</b>
           <p className="small muted">{does}</p>

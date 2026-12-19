@@ -130,7 +130,7 @@ test("Connectors renders read/write badges, Set all for 2-8 tools, and Sign out 
 
 test("styles.css includes semantic danger, success, and reduced-motion-safe icon animations", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  for (const selector of [".btn-danger", ".choice-danger", ".icon-danger", ".row-danger", ".did-ask-danger", "@keyframes icon-wiggle", "@media (prefers-reduced-motion: no-preference)"]) {
+  for (const selector of [".btn-danger", ".choice-danger", ".icon-danger", ".row-danger", ".did-ask-danger", "@keyframes icon-pop", "@media (prefers-reduced-motion: no-preference)"]) {
     assert.ok(css.includes(selector), `Expected ${selector} in styles.css`);
   }
 });

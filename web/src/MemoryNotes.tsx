@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { langOf } from "./entries.ts";
-import { IconButton } from "./icons.tsx";
+import { IconButton, Tile } from "./icons.tsx";
 import { Notice } from "./Notice.tsx";
 import { forgetNote, getMemory, keepNote, type Memory, type Note } from "./memory.ts";
 
@@ -50,7 +50,7 @@ export function MemoryNotes({ memory, onMemory, channels }: {
                       <button type="submit" className="btn btn-sm" disabled={busy || !changing.text.trim()}>Save</button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChanging(null)}>Cancel</button>
                     </form>
-                  ) : <><span lang={langOf(n.text)}>{n.text}</span>
+                  ) : <><Tile icon="memory" /><span lang={langOf(n.text)}>{n.text}</span>
                     <span className="note-acts">
                       <IconButton icon="pen" size={16} disabled={busy} label={`Change: ${n.text}`} title="Change" onClick={() => setChanging({ id: n.id, text: n.text })} />
                       <IconButton icon="trash" danger size={16} disabled={busy} label={`Forget: ${n.text}`} title="Forget" onClick={() => void run(() => forgetNote(n.id)).then((ok) => ok && setGone(n))} /></span></>}</li>

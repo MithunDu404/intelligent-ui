@@ -64,6 +64,11 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
   );
 }
 
+/** The symbol before a row in Settings: an icon, or a kind of visual. */
+export function Tile({ icon, kind }: { icon?: IconName; kind?: string }) {
+  return <i className="tile">{icon ? <Icon name={icon} /> : <Kind of={kind} size={17} />}</i>;
+}
+
 /** A button that is only an icon. Its `label` is read out, and shown on hover. */
 export function IconButton({ icon, label, size = 18, danger = false, className = "", ...rest }: { icon: IconName; label: string; size?: number; danger?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" aria-label={label} title={label} {...rest} className={`icon-btn ${danger ? "icon-danger " : ""}${className}`.trim()}><Icon name={icon} size={size} /></button>;

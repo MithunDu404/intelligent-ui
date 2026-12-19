@@ -4,7 +4,7 @@ import {
   type Connector, type ConnectorList, type Mode,
 } from "./connectors.ts";
 import { langOf } from "./entries.ts";
-import { Icon, IconButton } from "./icons.tsx";
+import { Icon, IconButton, Tile } from "./icons.tsx";
 import { Choice, Menu } from "./Menu.tsx";
 import { Notice } from "./Notice.tsx";
 
@@ -155,6 +155,7 @@ function Row({ c, onList, open, onOpen }: { c: Connector; onList: (l: ConnectorL
   return (
     <li aria-busy={!!busy}>
       <div className="key-row">
+        <Tile icon="plug" />
         <div>
           <b lang={langOf(c.name)}>{c.name}</b>
           {told ? <p className="small problem" role={problem ? "alert" : undefined}>{told}</p>

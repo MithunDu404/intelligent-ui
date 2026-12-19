@@ -119,7 +119,6 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
           <IconButton icon="close" size={16} label={`Take ${file.name} off`} title="Take it off" onClick={() => { onDropFile(); input.current?.focus(); }} /></p>
       )}
       <div className={`box${tall || on ? " box-tall" : ""}`} data-stay="box" data-from="bottom" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, textarea")) input.current?.focus(); }}>
-        <i className="comet" aria-hidden="true" />
         <VoiceLine agent={agent} />
         <label htmlFor="prompt" className="sr-only">Your question</label>
         <textarea id="prompt" ref={input} value={text} rows={1} enterKeyHint="send" lang={langOf(text)}
@@ -149,7 +148,7 @@ export function Composer({ agent, draft, onTyped, onSend, onStop, onSettings, wo
             : !busy && !on && !dictating && <button type="button" className="round round-solid" onClick={talk} disabled={phase === "starting"} aria-label="Talk" title="Talk instead of typing"><Icon name="talk" size={18} strokeWidth={1.9} /></button>}
         </div>
       </div>
-      {start && <div className="horizon" aria-hidden="true" />}
+      {start && <div className="ground" aria-hidden="true" />}
       {over > 0 && <p className="problem small" role="status">Too long by {over.toLocaleString()} characters. The limit is {MAX_TEXT.toLocaleString()}.</p>}
     </form>
   );

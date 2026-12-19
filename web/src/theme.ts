@@ -47,7 +47,7 @@ export const useTheme = () => useContext(ThemeContext);
 export const FONT = '"Anek Devanagari Variable", system-ui, sans-serif';
 
 /** Colours for the drawing libraries, kept in step with the CSS variables in styles.css. `page` is the sheet a visual stands on, `desk` the page around it.
- * Stardust (docs/look.md): `palette[0]` is the sunlight on what matters, `soft` the dust of the rest; the other hues are kept
+ * `palette[0]` is the sun's orange on what matters, `soft` the quiet teal of the rest (docs/look.md); the other hues are kept
  * for things that must be told apart, `palette[2]` also for what is below zero. `accent` is the one highlight of a drawing, a widget or a 3D scene, where ink is the outline. */
 export interface ChartColors {
   text: string; muted: string; grid: string; border: string; page: string; desk: string; surface: string;
@@ -56,11 +56,11 @@ export interface ChartColors {
 
 export const CHART_COLORS: Record<Theme, ChartColors> = {
   light: {
-    text: "#14191c", muted: "#58605f", grid: "#e6dece", border: "#88877e", page: "#fffdf8", desk: "#f5efe4", surface: "#fffdf8",
-    palette: ["#dd5a1e", "#427679", "#224692", "#6b5406", "#801d53", "#6f9779"], soft: "#d6d8d2", accent: "#dd5a1e",
+    text: "#06282e", muted: "#3f5a5e", grid: "#e6dece", border: "#7d8a82", page: "#fffcf5", desk: "#fff3df", surface: "#fffcf5",
+    palette: ["#ff5a24", "#0d7773", "#224692", "#6b5406", "#801d53", "#6f9779"], soft: "#a8d8d0", accent: "#ff5a24",
   },
   dark: {
-    text: "#fff8ec", muted: "#abb0ad", grid: "#26343b", border: "#727c80", page: "#0e171d", desk: "#060d12", surface: "#121d24",
-    palette: ["#ff9a5e", "#82bec3", "#6d93c7", "#fccd67", "#cc7386", "#a2dfbd"], soft: "#3a4a52", accent: "#ff9a5e",
+    text: "#f4efe6", muted: "#a8a196", grid: "#383430", border: "#7d766b", page: "#1e1c1a", desk: "#171614", surface: "#232120",
+    palette: ["#ff7d4a", "#6fc4bd", "#7396d6", "#fccd67", "#c8658f", "#b4ecca"], soft: "#49615f", accent: "#ff7d4a",
   },
 };

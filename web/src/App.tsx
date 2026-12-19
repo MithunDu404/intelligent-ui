@@ -8,9 +8,7 @@ import { Before } from "./Before.tsx";
 import { channelTools, Desk, now as timeNow, aboutChannels, actionsOf, STEADY, type Ask, type Handed } from "./channels.ts";
 import { asksBack, changedSomething, claimsDone, nothingRan } from "./claims.ts";
 import { Chats, chatsOf, dayOf } from "./Chats.tsx";
-import { Sky } from "./Sky.tsx";
 import { Wordmark } from "./Logo.tsx";
-import { Dust } from "./Dust.tsx";
 import { numbersIn } from "./check-numbers.ts";
 import { CompareWith } from "./CompareWith.tsx";
 import { Composer } from "./Composer.tsx";
@@ -1009,7 +1007,7 @@ export function App() {
   }
   const inDrawer = narrow && panel === "chats";
   const drawer = useDialog(inDrawer, () => setPanel(null), "left");
-  const newChat = (into = channel) => { setLeaving(null); startNew(into); requestAnimationFrame(() => input.current?.focus()); };   // once the drawer is closed
+  const newChat = (into = channel) => { setLeaving(null); startNew(into); requestAnimationFrame(() => { window.scrollTo({ top: 0 }); input.current?.focus({ preventScroll: true }); }); };   // once the drawer is closed
   const pickChannel = (into: string) => { if (working) setLeaving(into); else newChat(into); };
   const channels = useMemo(() => [{ id: "", name: "Main" }, ...connectors], [connectors]);
   const leaveBar = leaving !== null && (
@@ -1030,7 +1028,6 @@ export function App() {
 
   return (
     <ThemeContext value={theme}>
-      <Sky />
       <div className={`app${side && !narrow ? " app-side" : ""}${shown.length ? "" : " app-start"}${dropping ? " app-drop" : ""}`} onDrop={drop}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}>
@@ -1039,7 +1036,7 @@ export function App() {
         {!narrow && <aside className={side ? "side" : "side side-off"} inert={!side || !!big}>{chats}</aside>}
         {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{chats}</dialog>}
         <div className="page">
-          {!shown.length && <Dust />}
+          {!shown.length && <div className="planet" aria-hidden="true" />}
           {(narrow || !side) && (
             <header data-stay="bar" className="bar" inert={!!big}>
               <IconButton icon="menu" size={20} label="Show your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))} />
@@ -1072,7 +1069,7 @@ export function App() {
                   <div ref={scroll.end} className="thread-end" />
                 </>
               : <div data-stay="hello" className="hello">
-                  <h1 lang={here && langOf(here.name)}>{here ? here.name : "What do you want to know?"}</h1>
+                  <h1 lang={here && langOf(here.name)}>{here ? here.name : <>What do you want to know<span>?</span></>}</h1>
                 </div>}
           </main>
 
@@ -1103,11 +1100,10 @@ export function App() {
           )}
           {!shown.length && !here && (
             <div data-stay="examples" className="examples">
-              {recentList}
-              {recentList && <h2>Try</h2>}
-              <ul aria-label="Examples">
-                {EXAMPLES.map(({ text, kind }) => <li key={text}><button type="button" lang={langOf(text)} onClick={() => void askIfPossible(text, { kind })}><Kind of={kind} />{text}</button></li>)}
+              <ul aria-label="Examples" className="chips">
+                {EXAMPLES.map(({ text, kind }) => <li key={text}><button type="button" lang={langOf(text)} onClick={() => void askIfPossible(text, { kind })}><Kind of={kind} /><span>{text}</span></button></li>)}
               </ul>
+              {recentList}
             </div>
           )}
         </div>

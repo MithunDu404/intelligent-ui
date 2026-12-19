@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Connectors } from "./Connectors.tsx";
 import type { ConnectorList } from "./connectors.ts";
-import { Icon, IconButton, type IconName } from "./icons.tsx";
+import { Icon, IconButton, Tile, type IconName } from "./icons.tsx";
 import { Keys } from "./Keys.tsx";
 import type { Memory } from "./memory.ts";
 import { MemoryNotes } from "./MemoryNotes.tsx";
@@ -25,6 +25,8 @@ const PAGES: [Page, string, IconName][] = [["general", "General", "settings"], [
   ["choices", "Quick choices", "check"], ["keys", "Keys", "key"],
   ["connectors", "Connectors", "plug"], ["memory", "Memory", "memory"], ["shortcuts", "Shortcuts", "keyboard"]];
 const ROLES: Role[] = ["voice", "visuals", "exact", "interactive", "drawing", "complex"];
+const ROLE_KIND: Record<Role, string> = { voice: "", visuals: "bar_chart", exact: "map", interactive: "widget", drawing: "drawing", complex: "scene3d" };
+const DECIDE_ICON: Record<keyof Decide, IconName> = { visuals: "table", memory: "memory", photos: "image", drawings: "pen" };
 const sameAs = (role: Role) => `Same as ${ROLE_TEXT[FOLLOWS[role]!].title.replace(/^./, (c) => c.toLowerCase())}`;
 const SHOW_MAX = 150;
 const THEMES: [ThemePref, string][] = [["system", "Auto"], ["light", "Light"], ["dark", "Dark"]];
@@ -159,12 +161,13 @@ const hasKeys = (s: SettingsState) => `${s.mode} ${s.hearing} ${s.talking} ${s.d
 
 type Options<T extends string> = readonly (readonly [T, string])[];
 const labelled = <T extends string>(texts: Record<T, { label: string }>) => (Object.keys(texts) as T[]).map((t) => [t, texts[t].label] as const);
-interface RowProps<T extends string> { title: string; does?: string; options: Options<T>; value: T; off?: boolean; onPick: (value: T) => void }
+interface RowProps<T extends string> { icon: IconName; title: string; does?: string; options: Options<T>; value: T; off?: boolean; onPick: (value: T) => void }
 
 /** A few choices side by side. */
-function PickOne<T extends string>({ name, title, does, options, value, off, onPick }: RowProps<T> & { name: string }) {
+function PickOne<T extends string>({ name, icon, title, does, options, value, off, onPick }: RowProps<T> & { name: string }) {
   return (
     <div className="set-row">
+      <Tile icon={icon} />
       <span id={`${name}-h`}>{title}{does && <span className="muted small">{does}</span>}</span>
       <div className="switch" role="radiogroup" aria-labelledby={`${name}-h`}>
         {options.map(([v, label]) => <label key={v}><input type="radio" name={name} checked={value === v} disabled={off} onChange={() => onPick(v)} />{label}</label>)}
@@ -173,9 +176,9 @@ function PickOne<T extends string>({ name, title, does, options, value, off, onP
   );
 }
 
-function SelectRow<T extends string>({ title, does, options, value, off, onPick }: RowProps<T>) {
+function SelectRow<T extends string>({ icon, title, does, options, value, off, onPick }: RowProps<T>) {
   return (
-    <label className="set-row select"><span>{title}{does && <span className="muted small">{does}</span>}</span>
+    <label className="set-row select"><Tile icon={icon} /><span>{title}{does && <span className="muted small">{does}</span>}</span>
       <select value={value} disabled={off} onChange={(e) => onPick(e.target.value as T)}>
         {options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
       </select></label>
@@ -197,14 +200,14 @@ function Voice({ state, keep, onKeys }: { state: SettingsState; keep: Keep; onKe
     <>
       {!state.editable && <p className="small muted">Only the computer running the server can change these.</p>}
       {google && <NeedsGoogle state={state} onKeys={onKeys} />}
-      <PickOne name="talking" title="Talking" does={TALKING_TEXT[state.talking].does} options={labelled(TALKING_TEXT)} value={state.talking} off={off} onPick={(talking) => pick({ talking })} />
+      <PickOne icon="talk" name="talking" title="Talking" does={TALKING_TEXT[state.talking].does} options={labelled(TALKING_TEXT)} value={state.talking} off={off} onPick={(talking) => pick({ talking })} />
       {state.talking === "live" && <>
-        <SelectRow title="Voice" options={[...new Set([state.live.voice, ...LIVE_VOICES])].map((v) => [v, v])} value={state.live.voice} off={off} onPick={(voice) => live({ voice })} />
-        <SelectRow title="Language" does="Any lets it follow you between Hindi and English" options={LIVE_LANGUAGES} value={state.live.language} off={off} onPick={(language) => live({ language })} />
-        <SelectRow title="Thinking" does="Minimal answers soonest" options={[["minimal", "Minimal"], ["low", "Low"]]} value={state.live.thinking} off={off} onPick={(thinking) => live({ thinking })} />
+        <SelectRow icon="play" title="Voice" options={[...new Set([state.live.voice, ...LIVE_VOICES])].map((v) => [v, v])} value={state.live.voice} off={off} onPick={(voice) => live({ voice })} />
+        <SelectRow icon="chat" title="Language" does="Any lets it follow you between Hindi and English" options={LIVE_LANGUAGES} value={state.live.language} off={off} onPick={(language) => live({ language })} />
+        <SelectRow icon="model" title="Thinking" does="Minimal answers soonest" options={[["minimal", "Minimal"], ["low", "Low"]]} value={state.live.thinking} off={off} onPick={(thinking) => live({ thinking })} />
         <p className="small muted">Typed questions still go to the Chat model, outside a call.</p>
       </>}
-      <PickOne name="hearing" title={state.talking === "live" ? "Writing down what you say" : "Hearing"} does={HEARING_TEXT[state.hearing].does} options={labelled(HEARING_TEXT)} value={state.hearing} off={off}
+      <PickOne icon="mic" name="hearing" title={state.talking === "live" ? "Writing down what you say" : "Hearing"} does={HEARING_TEXT[state.hearing].does} options={labelled(HEARING_TEXT)} value={state.hearing} off={off}
         onPick={(hearing) => pick({ hearing })} />
     </>
   );
@@ -220,6 +223,7 @@ export function QuickChoices({ state, keep, onKeys }: { state: SettingsState; ke
       {Object.values(state.decide).some(Boolean) && <NeedsGoogle state={state} onKeys={onKeys} />}
       {(Object.keys(DECIDE_TEXT) as (keyof Decide)[]).map((d) => (
         <div key={d} className="set-row">
+          <Tile icon={DECIDE_ICON[d]} />
           <span id={`${id}-${d}`}>{DECIDE_TEXT[d].title}<span className="muted small">{DECIDE_TEXT[d].does}</span></span>
           <label className="toggle">
             <input type="checkbox" role="switch" aria-labelledby={`${id}-${d}`} checked={state.decide[d]} disabled={!state.editable} onChange={(e) => choose({ [d]: e.target.checked })} />
@@ -249,17 +253,17 @@ function General({ themePref, onThemePref, chats, onClearChats }: { themePref: T
   }
   return (
     <>
-      <PickOne name="theme" title="Theme" options={THEMES} value={themePref} onPick={onThemePref} />
+      <PickOne icon="theme" name="theme" title="Theme" options={THEMES} value={themePref} onPick={onThemePref} />
       <h3>Chats</h3>
       <p className="muted small">Kept in this browser only.</p>
-      <button type="button" className="set-row" onClick={save}><span>Save a copy</span><Icon name="download" /></button>
-      <button type="button" className="set-row" onClick={() => chooser.current!.click()}><span>Put a copy back</span><Icon name="undo" /></button>
+      <button type="button" className="set-row" onClick={save}><Tile icon="download" /><span>Save a copy</span></button>
+      <button type="button" className="set-row" onClick={() => chooser.current!.click()}><Tile icon="undo" /><span>Put a copy back</span></button>
       <input ref={chooser} type="file" hidden accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void putBack(f); e.target.value = ""; }} />
       {chats > 0 && (sure
         ? <div className="set-row confirm-danger" role="alert"><span>Delete {chats === 1 ? "the chat" : `all ${chats} chats`}?</span><span className="set-acts">
             <button type="button" className="btn btn-sm" autoFocus onClick={() => setSure(false)}>Keep</button>
             <button type="button" className="btn btn-danger btn-sm" onClick={() => { setSure(false); onClearChats(); }}>Delete</button></span></div>
-        : <button type="button" className="set-row row-danger" onClick={() => setSure(true)}><span>Delete all chats</span><Icon name="trash" /></button>)}
+        : <button type="button" className="set-row row-danger" onClick={() => setSure(true)}><Tile icon="trash" /><span>Delete all chats</span></button>)}
       {told && <p className={told.wrong ? "problem small" : "small"} role={told.wrong ? "alert" : "status"}>{told.text}</p>}
       {ONLINE && <Account />}
     </>
@@ -278,7 +282,7 @@ function Account() {
     <>
       <h3>Account</h3>
       <p className="muted small">Signed in as {storedUser()?.email}. Signing out here keeps your other devices signed in.</p>
-      <button type="button" className="set-row" disabled={busy} onClick={() => void out()}><span>{busy ? "Signing out…" : "Sign out"}</span></button>
+      <button type="button" className="set-row" disabled={busy} onClick={() => void out()}><Tile icon="close" /><span>{busy ? "Signing out…" : "Sign out"}</span></button>
       {problem && <Notice compact>{problem}</Notice>}
     </>
   );
@@ -309,12 +313,13 @@ function Models({ state, keep, busy, role, onRole }: { state: SettingsState; kee
           <Fragment key={r}>
           {r === "visuals" && <h3>Visuals, easiest first</h3>}
           <button type="button" className="set-row" data-role={r} onClick={() => onRole(r)}>
+            <Tile kind={ROLE_KIND[r]} />
             <span>{ROLE_TEXT[r].title}<span className="muted small">{ROLE_TEXT[r].does}</span></span>
             <span className="set-value"><span>{state.roles[r].source === FOLLOWS[r] ? sameAs(r) : nameOf(state.roles[r].model)}</span><Icon name="right" size={16} /></span>
           </button>
           </Fragment>
         ))}
-        <PickOne name="charts" title="Charts and tables" does={CHARTS_TEXT[state.charts].does} options={labelled(CHARTS_TEXT)} value={state.charts} off={off} onPick={(charts) => keep(() => saveSettings({ charts }), (s) => ({ ...s, charts }))} />
+        <PickOne icon="table" name="charts" title="Charts and tables" does={CHARTS_TEXT[state.charts].does} options={labelled(CHARTS_TEXT)} value={state.charts} off={off} onPick={(charts) => keep(() => saveSettings({ charts }), (s) => ({ ...s, charts }))} />
         {state.editable && chosen && <button type="button" className="link small set-reset" disabled={busy} onClick={() => keep(resetSettings)}>Use the defaults</button>}
       </>}
     </>
@@ -346,7 +351,7 @@ export function RolePicker({ role, current, picks, models, disabled, onChange, o
   return (
     <>
       {warning && <Notice tone="warn" compact>{warning}</Notice>}
-      <SelectRow title="Thinking" does={now && !now.levels.includes("off") && now.levels.length ? "This model can't turn it off" : "Slower, sometimes better"} value={current.thinking} off={disabled}
+      <SelectRow icon="model" title="Thinking" does={now && !now.levels.includes("off") && now.levels.length ? "This model can't turn it off" : "Slower, sometimes better"} value={current.thinking} off={disabled}
         options={(Object.keys(THINKING_TEXT) as Thinking[]).filter((t) => t === "auto" || t === current.thinking || !now || now.levels.includes(t))
           .map((t) => [t, `${THINKING_TEXT[t]}${t === "auto" && now?.default_level ? ` (${now.default_level})` : ""}`])}
         onPick={(thinking) => onChange({ model: current.model, thinking })} />
