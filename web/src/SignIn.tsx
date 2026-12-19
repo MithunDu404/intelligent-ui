@@ -4,6 +4,7 @@ import { Wordmark } from "./Logo.tsx";
 import { Notice } from "./Notice.tsx";
 import { keepFocus } from "./keep-focus.ts";
 import { setSpace } from "./space.ts";
+import { Living } from "./Start.tsx";
 
 const WORDS: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "That email and password do not match.",
@@ -54,10 +55,10 @@ export function SignedIn({ children }: { children: (user: User) => ReactNode }) 
   if (!user) return (
     <>
       <div className="gate">
-        <div className="planet" aria-hidden="true" />
         <header><a href="/welcome/" aria-label="Intelligent UI: what it does"><Wordmark /></a></header>
         <main className="sign-in" aria-busy={user === undefined}>
           {user === undefined ? <p className="muted">Checking your sign-in…</p> : <SignInPage problem={problem} />}
+          <Living />
           <div className="ground" aria-hidden="true" />
         </main>
       </div>

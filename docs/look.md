@@ -6,7 +6,7 @@ Set on 14 December 2026, and given the Stardust theme on 16 December 2026 and th
 
 ## The inks
 
-The landing page (`web/public/welcome/`) is loud, the app is not. They share the cream, the orange (the sun), the planet and the
+The landing page (`web/public/welcome/`) is loud, the app is not. They share the cream, the orange (the sun) and the
 headline's typeface.
 
 - **Day** is cream `#fff3df` with night words `#06282e`. **Night** is a warm, neutral charcoal `#171614` with words `#f4efe6`: no teal or
@@ -16,8 +16,12 @@ headline's typeface.
 - **The sidebar** is one step away from the page in the same colour, with a hairline. A chat has a plain grey icon for what it last drew,
   the one you are in a soft grey row. No coloured tiles.
 - **The text box** is the same light or charcoal card on Start and in a chat.
-- **Start and sign-in** have the landing page's planet over a curve of ground, as a still picture (`.planet`, two files in
-  `web/src/pictures`, and `.ground`): orange by day, a lighter charcoal by night. Nothing there moves or answers the pointer.
+- **Start** shows what the app can draw, growing out of the text box (`figures.ts`): one set of solid pills that rearranges every seven
+  seconds into the answer to each example question, whose button is lit meanwhile. Pointing at a question shows its figure. The
+  figures are true: the flight's great circle, the signups, a loan's interest, caffeine's bonds, the tune's notes. The sign-in page has the
+  same picture. Both stand on a curve of `.ground`: orange by day, a lighter charcoal by night.
+- **A light runs round the text box** (`Light.tsx`): one streak on the edge, sun to amber, with a faint halo. It is there on Start, while
+  there is something to send, and three times faster while an answer is made. Never two lights, never another hue.
 - **Settings** has the sidebar's look: a list of pages with icons, a run of rows as one card, and a plain icon (`Tile`) before a row.
 - **Big type** is Bricolage Grotesque (`--display`, from Google Fonts, like the landing page), for the line on Start and sign-in only.
   Everything else is Anek Devanagari.
@@ -45,7 +49,7 @@ Measured in December 2026. Claude's values come from screenshots and other peopl
 3. **A hairline holds a visual.** Words have no box, a question has a small bubble on the right.
 4. **Corners:** rows 8px, buttons and switches 9px, a visual 14px, Settings 16px, the text box 22px.
 5. **Controls are 32px with a mouse and 44px with a finger** (`--tap`).
-6. **Flat, still and fast.** No dust, glow, grain or glass panels, no blue-to-purple gradients or coloured halos, nothing that follows
+6. **Flat, calm and fast.** Only Start's picture and the text box's light move by themselves. No dust, grain or glass panels, no other glow, no blue-to-purple gradients or coloured halos, nothing that follows
    the pointer, no icon that dances. A change of page or panel is one fade or slide of under 0.2 seconds.
 7. **An icon for an action everyone knows, words for the rest.** Every icon button is an `IconButton` with a name, which is also
    its tooltip. One set, drawn in `icons.tsx`; never an emoji.

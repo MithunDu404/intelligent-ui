@@ -18,7 +18,7 @@ import { aboutApp, appTools, changeConnector, checkConnector, getConnectors, typ
 import { change, namesIn, partLabel, partsOf, type Change } from "./edit-spec.ts";
 import { changesIn, entriesFrom, langOf, nameOf, outdated, ownerOf, placesOf, showVersion, touch, unanswered, withVersion, without, type Entry, type Item, type Work } from "./entries.ts";
 import { fetchHealth, type Health } from "./health.ts";
-import { Icon, IconButton, Kind } from "./icons.tsx";
+import { Icon, IconButton } from "./icons.tsx";
 import { keepFocus } from "./keep-focus.ts";
 import { checkDrawing, checksDrawings } from "./decide.ts";
 import { pictureOf } from "./save-image.ts";
@@ -29,6 +29,7 @@ import { loadSettings } from "./settings-client.ts";
 import { getReady } from "./registry.tsx";
 import { PickBar } from "./PickBar.tsx";
 import { loadTalks, saveTalks, type Saved, type Store } from "./saved.ts";
+import { Examples, Living } from "./Start.tsx";
 import { mine } from "./space.ts";
 import { newId, Sketches } from "./sketches.ts";
 import type { Page } from "./SettingsDialog.tsx";
@@ -48,7 +49,7 @@ import { ReplyNet } from "./WholePage.tsx";
 
 const SettingsDialog = late(async () => (await import("./SettingsDialog.tsx")).SettingsDialog);
 
-/** One for each way of answering. Without the AI, only the ones with a `kind` work. */
+/** One for each way of answering, in the order of the figures in `figures.ts`. Without the AI, only the ones with a `kind` work. */
 const EXAMPLES: { text: string; kind: KindHint }[] = [
   { text: "Show a flight from Delhi to Tokyo on the globe", kind: "globe" },
   { text: "What stands out? Signups: Jul 120, Aug 180, Sep 240, Oct 310, Nov 390", kind: "bar_chart" },
@@ -1036,7 +1037,6 @@ export function App() {
         {!narrow && <aside className={side ? "side" : "side side-off"} inert={!side || !!big}>{chats}</aside>}
         {narrow && <dialog {...drawer} className="drawer" aria-label="Your chats" onClose={() => setPanel((p) => (p === "chats" ? null : p))}>{chats}</dialog>}
         <div className="page">
-          {!shown.length && <div className="planet" aria-hidden="true" />}
           {(narrow || !side) && (
             <header data-stay="bar" className="bar" inert={!!big}>
               <IconButton icon="menu" size={20} label="Show your chats" onClick={() => (narrow ? setPanel("chats") : showSide(true))} />
@@ -1070,6 +1070,7 @@ export function App() {
                 </>
               : <div data-stay="hello" className="hello">
                   <h1 lang={here && langOf(here.name)}>{here ? here.name : <>What do you want to know<span>?</span></>}</h1>
+                  <Living />
                 </div>}
           </main>
 
@@ -1100,9 +1101,7 @@ export function App() {
           )}
           {!shown.length && !here && (
             <div data-stay="examples" className="examples">
-              <ul aria-label="Examples" className="chips">
-                {EXAMPLES.map(({ text, kind }) => <li key={text}><button type="button" lang={langOf(text)} onClick={() => void askIfPossible(text, { kind })}><Kind of={kind} /><span>{text}</span></button></li>)}
-              </ul>
+              <Examples examples={EXAMPLES} onAsk={(text, kind) => void askIfPossible(text, { kind })} />
               {recentList}
             </div>
           )}
