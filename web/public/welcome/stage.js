@@ -76,7 +76,7 @@ uniform vec4 uA[3], uB[3];
 uniform vec4 uWake[6];
 uniform vec3 uDustC;
 uniform vec2 uLevel;    // dust alpha, how solid
-uniform float uT, uP, uAspect, uPx, uScroll, uGrow;
+uniform float uT, uP, uAspect, uPx, uScroll, uGrow, uStir;
 out vec4 vC; out float vSoft;
 
 vec3 dice(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; v ^= v >> 16u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; return vec3(v) / 4294967295.; }
@@ -152,8 +152,8 @@ void main(){
   if (!always) {
     vec3 f = pos * 2.1 + r * .5;
     vec3 c = vec3(sin(f.y*1.7 + uT*.5) + cos(f.z*1.3), sin(f.z*1.5 + uT*.4) + cos(f.x*1.9), sin(f.x*1.6 - uT*.45) + cos(f.y*1.4));
-    pos += c * mid * (.10 + .24 * r.y);
-    float turn = mid * (.5 + r.x * .7);
+    pos += c * mid * (.10 + .24 * r.y) * uStir;
+    float turn = mid * (.5 + r.x * .7) * uStir;
     vec2 m = pos.xy - uB[1].xy;
     pos.xy = uB[1].xy + mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * m;
   }
@@ -171,7 +171,8 @@ void main(){
   vec4 col = mix(cA, cB, t);
   float lum = mix(P.w, Q.w, t);
   float blur = mix(ba, bb, t);
-  float size = uPx * uGrow * mix(abs(a.w), abs(b.w), t) * persp * (1. + mid * .25);
+  float ballA = abs(A0.x - 2.) < .5 && ca.a > .5 ? uA[2].w : 1., ballB = abs(B0.x - 2.) < .5 && cb.a > .5 ? uB[2].w : 1.;
+  float size = uPx * uGrow * mix(abs(a.w) * ballA, abs(b.w) * ballB, t) * persp * (1. + mid * .25);
   float big = size * (1. + blur * 15.);
   // Solid dust keeps its place in the shade instead of fading, so a shape reads as a thing in front of the sky.
   float solid = uLevel.y * (1. - mix(dA ? 1. : 0., dB ? 1. : 0., t));   // loose dust stays light
@@ -218,7 +219,7 @@ class Stage {
   constructor(canvas) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL 2 is not available");
-    Object.assign(this, { gl, canvas, p: 1, next: null, level: 0, time: 0, frames: [], wake: [], count: COUNT });
+    Object.assign(this, { gl, canvas, p: 1, stir: 1, next: null, level: 0, time: 0, frames: [], wake: [], count: COUNT });
     this.half = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
     gl.getExtension("OES_texture_float_linear");
     this.sky = this.program(QUAD, SKY);
@@ -268,15 +269,15 @@ class Stage {
     return (this.shapes[name] = Object.assign(shape, { view, labels }));
   }
   get settled() { return this.p >= 1; }
-  go(name, seconds = 2) {
+  go(name, seconds = 2, stir = 1) {
     const last = this.next?.name ?? this.to.name;
     if (last === name) return;
-    if (!this.settled) { this.next = { name, seconds }; return; }
-    this.from = this.to; this.to = this.shapes[name]; this.p = 0; this.seconds = seconds;
+    if (!this.settled) { this.next = { name, seconds, stir }; return; }
+    this.from = this.to; this.to = this.shapes[name]; this.p = 0; this.seconds = seconds; this.stir = stir;
   }
   // The dust takes off from `name` (words, as points) towards `to`.
-  burst(name, to, seconds) {
-    this.from = this.shapes[name]; this.to = this.shapes[to]; this.p = 0; this.seconds = seconds; this.next = null;
+  burst(name, to, seconds, stir = 1) {
+    this.from = this.shapes[name]; this.to = this.shapes[to]; this.p = 0; this.seconds = seconds; this.stir = stir; this.next = null;
   }
   target(w, h, small) {
     const { gl } = this, tex = this.texture(), fb = gl.createFramebuffer();
@@ -353,7 +354,7 @@ class Stage {
     this.time += Math.min(dt, 0.05);
     if (this.p < 1) {
       this.p = Math.min(1, this.p + (dt / this.seconds) * (this.next ? 2.6 : 1));
-      if (this.p >= 1 && this.next) { const { name, seconds } = this.next; this.next = null; this.go(name, seconds); }
+      if (this.p >= 1 && this.next) { const { name, seconds, stir } = this.next; this.next = null; this.go(name, seconds, stir); }
     }
     this.wake.forEach((w) => { w[2] *= Math.exp(-dt * 3.4); });
     this.seen = this.to.view(this.time, ctx);
@@ -369,7 +370,7 @@ class Stage {
     const values = {
       tPA: this.from.tp, tPB: this.to.tp, tCA: this.from.tc, tCB: this.to.tc,
       uA: pack(this.from.view(this.time, ctx)), uB: pack(this.seen), uWake: wake, uDustC: look.dustC,
-      uLevel: [look.dustA, look.solid], uT: this.time, uP: this.p, uAspect: this.aspect,
+      uLevel: [look.dustA, look.solid], uT: this.time, uP: this.p, uStir: this.stir, uAspect: this.aspect,
       uPx: look.grain * this.dpr * Math.min(1.25, Math.max(0.8, this.H / 860)), uScroll: ctx.scroll, uGrow: this.W < 700 ? 1 : Math.min(1.5, Math.sqrt(COUNT / this.count) ** 0.8),
     };
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.dust.fb);

@@ -2,7 +2,7 @@
 "use strict";
 importScripts("data.js", "shapes.js");
 
-const MAKES = { saturn, globe: async () => globe(await landAt()), dna, caffeine, ripple, music, apps };
+const MAKES = { saturn, globe: async () => globe(await landAt()), dna, caffeine, ripple, music, apps, few: () => apps(false) };
 const warm = (pale, deep, h) => { const stops = [hex(pale), hex(deep)]; return (p) => ramp(stops, p.y / h); };
 // How the points of a picture look: colour, light and size, from where they are in it.
 const LOOKS = {

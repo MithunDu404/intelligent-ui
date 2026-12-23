@@ -7,7 +7,7 @@
 <meta name="description" content="Ask in words, typed or spoken. Intelligent UI answers you and draws what it means: a chart, a globe, a molecule, a tune.">
 <meta name="theme-color" content="#fff3df">
 <link rel="icon" href="https://intelligent-ui.vercel.app/icon.svg" type="image/svg+xml">
-<meta name="claude:search" content="Landing page for Intelligent UI, an AI chat that answers in pictures and connects to your own apps. A question box turns words into shapes made of dust, a chart changes as you ask and pulls back into a wall of living pictures, and apps orbit your chat. Four inks, large solid type above everything.">
+<meta name="claude:search" content="Landing page for Intelligent UI, an AI chat that answers in pictures and connects to your own apps. A question box turns words into shapes made of dust, a chart changes as you ask and pulls back into a wall of living pictures, the camera flies into four of them that can be turned, played, changed and pointed at, and apps orbit your chat. Four inks, large solid type above everything.">
 <meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,6 +18,7 @@
 <script defer src="stage.js"></script>
 <script defer src="shapes.js"></script>
 <script defer src="chart.js"></script>
+<script defer src="demos.js"></script>
 <script defer src="kinds.js"></script>
 <script defer src="main.js"></script>
 <noscript><style>html:not(.in) #title { animation: none; } .apps, .end { background: #06282e; }</style></noscript>
@@ -30,7 +31,7 @@
 <a class="skip" href="#ask">Skip to the question box</a>
 <header class="bar day">
   <a class="logo" href="#top" aria-label="Intelligent UI, back to the top"><span aria-hidden="true">intelligent u<svg viewBox="0 0 36 100"><rect x="11" y="40" width="14" height="60" rx="7"/><path transform="translate(18 20) scale(1.6)" d="M0,-10C1.3,-1.3 1.3,-1.3 10,0C1.3,1.3 1.3,1.3 0,10C-1.3,1.3 -1.3,1.3 -10,0C-1.3,-1.3 -1.3,-1.3 0,-10Z"/></svg></span></a>
-  <nav aria-label="Sections"><a href="#pictures">Pictures</a><a href="#apps">Your apps</a></nav>
+  <nav aria-label="Sections"><a href="#go-globe">Try it</a><a href="#apps">Your apps</a></nav>
   <a class="button open" href="https://intelligent-ui.vercel.app/">Open the app <i aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></i></a>
 </header>
 
@@ -55,14 +56,42 @@
 </section>
 
 <section class="show early" id="show">
-  <i id="pictures"></i>
+  <i id="go-globe"></i><i id="go-score"></i><i id="go-loan"></i><i id="go-molecule"></i>
   <div class="pin">
     <canvas id="press" aria-hidden="true"></canvas>
     <h2 class="shout" id="shout">Ask, and it changes.</h2>
     <div class="typed" id="typed" aria-hidden="true"></div>
-    <ol class="sr" id="asks"></ol>
+    <ol class="told" id="asks"></ol>
     <svg id="chart" role="img" aria-label="Signups by month as bars, then a line, then a ring of shares. March is the best month."></svg>
     <div class="frame"><ul class="wall" id="wall" aria-label="Some of what it draws"></ul></div>
+    <canvas id="play" aria-hidden="true"></canvas>
+    <section class="demo" data-k="globe">
+      <p class="asked">Flights from Delhi</p>
+      <h2>Turn it.</h2>
+      <div class="spots" role="group" aria-label="Cities on the globe"></div>
+      <div class="act"><p class="big"><b>6,727</b> km</p><p class="note">Delhi to London</p></div>
+    </section>
+    <section class="demo" data-k="score">
+      <p class="asked">Twinkle, twinkle as sheet music</p>
+      <h2>Play it.</h2>
+      <div class="words" role="group" aria-label="Notes of the tune"></div>
+      <div class="act row"><button class="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M8 5.2v13.6L19 12z"/><path class="stop" d="M7 7h10v10H7z"/></svg><span>Play</span></button><button class="slow" type="button" aria-pressed="false">Slower</button></div>
+    </section>
+    <section class="demo night" data-k="loan">
+      <p class="asked spoken" lang="hi">लोन की EMI निकालने का कैलकुलेटर बनाओ</p>
+      <h2>Change it.</h2>
+      <p class="tip away" aria-hidden="true"></p>
+      <div class="act"><p class="big"><b>₹43,391</b> a month</p><p class="note">Interest: ₹54.1 lakh, more than the loan</p>
+        <label><span>Rate</span><output>8.5%</output><input type="range" min="6" max="14" step="0.1" value="8.5"></label>
+        <label><span>Time</span><output>20 years</output><input type="range" min="5" max="30" step="1" value="20"></label>
+        <p class="key"><i></i>the loan<i></i>interest, year by year on ₹50 lakh</p></div>
+    </section>
+    <section class="demo night" data-k="molecule">
+      <p class="asked">What does caffeine look like?</p>
+      <h2>Point at it.</h2>
+      <p class="tip" aria-hidden="true"></p>
+      <div class="act"><p class="big"><b>Oxygen</b></p><p class="note">Two of them, both on the larger ring.</p><div class="atoms" role="group" aria-label="Atoms"></div><p class="key">Every atom from PubChem, none from the model.</p></div>
+    </section>
   </div>
 </section>
 
@@ -73,8 +102,12 @@
     <div class="names" id="names" role="group" aria-label="Examples of connected apps"></div>
     <div class="panels" id="panels">
       <div class="panel" data-at="add"><p class="address"><span id="address"></span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></p></div>
-      <div class="panel off" data-at="read"><p class="asked">What did I spend this week?</p><div class="week" id="week" role="img" aria-label="Spending by day, Friday the highest"></div><p class="sum" id="sum">₹2,340</p></div>
-      <div class="panel off" data-at="manage"><p class="asked">You decide what it may do.</p><ul class="tools" id="tools"></ul></div>
+      <div class="panel off" data-at="use">
+        <p class="asked" id="wish">What did I spend this week?</p>
+        <div class="week" id="week" role="img" aria-label="Spending by day, Friday the highest"></div>
+        <p class="sum" id="sum">₹2,340</p>
+        <div class="leave" id="leave"><p>Add ₹180 to Expenses?</p><button type="button" id="yes">Yes, add it</button><button type="button" id="no">No</button></div>
+      </div>
       <div class="panel off" data-at="look"><p class="asked" id="look"></p></div>
     </div>
   </div>
@@ -86,7 +119,7 @@
     <h2>What do you want to see?</h2>
     <a class="ask open" href="https://intelligent-ui.vercel.app/"><span class="comet" aria-hidden="true"><i></i></span>Open Intelligent UI<span class="go" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></span></a>
   </div>
-  <footer><p>Runs on your own OpenRouter key.</p><p>The signups, apps and spending here are examples.</p></footer>
+  <footer><p>Free and open source. <a href="https://github.com/MithunDu404/intelligent-ui">Read the code</a></p><p>Runs on your own OpenRouter key, kept in your browser.</p><p>The signups, apps and spending here are examples.</p></footer>
 </section>
 </main>
 

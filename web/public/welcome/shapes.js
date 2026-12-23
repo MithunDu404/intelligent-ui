@@ -170,23 +170,25 @@ const staffBend = (x) => Math.sin(x * 2.1 + 0.4) * 0.22;
 const ORBIT = [[1.5, 152, 0.19, INK.sea, INK.mist], [0.92, 215, 0.14, INK.sun, INK.glow], [1.5, 285, 0.16, INK.glow, INK.paper], [0.92, 330, 0.15, "#5fb5ae", INK.paper], [1.5, 24, 0.18, INK.glow, INK.sun], [1.5, 80, 0.24, INK.sun, "#ffd3a6"]]
   .map(([r, a, size, dark, pale]) => ({ at: [Math.cos((a * Math.PI) / 180) * r, 0, Math.sin((a * Math.PI) / 180) * r], r, size, dark: hex(dark), pale: hex(pale) }));
 const link = (k, t) => ORBIT[k].at.map((v, i) => v * t + (i === 1 ? Math.sin(Math.PI * t) * 0.16 : 0));
-function apps() {
+/** `own` false: your own app is still inside the star. Every other point is the same, so only that planet moves when it comes out. */
+function apps(own = true) {
+  const out = (k, at) => (own || k < 5 ? at : at.map((v) => v * 0.02));
   const total = ORBIT.reduce((a, o) => a + o.size ** 2, 0), [white, warm, thread] = inks("paper", "glow", "mist");
   return cloud((rand) => {
     const u = rand();
     if (u < 0.13) {
-      const a = rand() * Math.PI * 2, r = 0.34 * Math.sqrt(rand()), p = (v) => Math.sign(v) * Math.abs(v) ** 3;
-      return { at: [p(Math.cos(a)) * r, p(Math.sin(a)) * r, (rand() - 0.5) * 0.05], size: 1.1, color: blend(white, warm, r * 1.8), light: 1 };
+      const r = 0.4 * rand() ** 0.3, n = onBall(rand);
+      return { at: n.map((v) => Math.sign(v) * Math.abs(v) ** 3 * r), size: 1.1, color: blend(white, warm, r * 1.6), light: 1 };
     }
     if (u < 0.6) {
       let w = rand() * total, k = 0;
       while ((w -= ORBIT[k].size ** 2) > 0 && k < ORBIT.length - 1) k++;
       const o = ORBIT[k], n = onBall(rand), toStar = -(n[0] * o.at[0] + n[2] * o.at[2]) / o.r, band = 0.5 + 0.5 * Math.sin(n[1] * 9 + k * 2 + Math.sin(n[0] * 3));
-      return { at: o.at.map((v, i) => v + n[i] * o.size), size: 1.75, color: blend(o.dark, o.pale, band), light: 0.84 + 0.3 * clamp(toStar * 0.75 + n[1] * 0.4 + 0.15) };
+      return { at: out(k, o.at.map((v, i) => v + n[i] * o.size)), size: 1.75, color: blend(o.dark, o.pale, band), light: 0.84 + 0.3 * clamp(toStar * 0.75 + n[1] * 0.4 + 0.15) };
     }
     if (u < 0.82) {
       const k = Math.floor(rand() * ORBIT.length), t = rand(), j = onBall(rand), at = link(k, 0.16 + t * (0.84 - ORBIT[k].size / ORBIT[k].r));
-      return { at: at.map((v, i) => v + j[i] * 0.006), size: 0.85, color: ORBIT[k].pale, light: 0.8, beat: clamp(0.02 + t * 0.97) };
+      return { at: out(k, at.map((v, i) => v + j[i] * 0.006)), size: 0.85, color: ORBIT[k].pale, light: 0.8, beat: clamp(0.02 + t * 0.97) };
     }
     const r = rand() < 0.38 ? 0.92 : 1.5, a = rand() * Math.PI * 2, j = (rand() - 0.5) * 0.012;
     return { at: [Math.cos(a) * (r + j), j * 0.5, Math.sin(a) * (r + j)], size: 0.62, color: thread, light: 0.7 };

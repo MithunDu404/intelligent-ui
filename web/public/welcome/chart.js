@@ -94,23 +94,32 @@ function makeChart(svg) {
     under.setAttribute("d", `${path}L${spots.at(-1)[0].toFixed(1)} ${box.b}L${spots[0][0].toFixed(1)} ${box.b}Z`); under.style.opacity = thread;
     grid.style.color = ON[tone(W / 2, H / 2)].words; grid.style.opacity = clamp(1 - (at - 1) * 2.4);
   }
-  /** What falls from the sky and piles up into the first bars: `q` 0 to 1 is how much of it has landed. */
-  function rain(x, q) {
-    const across = W < 620 ? 3 : 4;
+  const across = () => (W < 620 ? 3 : 5), pile = (i) => Math.ceil(MONTHS[i][1] / (W < 620 ? 24 : 22) / across()) * across();
+  const night = hex(INK.night);
+  let grains = [], grain = 8;
+  function sow(spots, size) {
+    const count = total(), chosen = Array.from({ length: count }, (_, k) => spots[Math.floor((k / count) * spots.length)]).sort((a, b) => a[0] - b[0]);
+    let from = 0;
+    grain = size * 0.47;
+    grains = MONTHS.map((_, i) => chosen.slice(from, (from += pile(i))).sort((a, b) => b[1] - a[1]));
+  }
+  const total = () => MONTHS.reduce((n, _, i) => n + pile(i), 0);
+  /** `born` 0 to 1: the dots take the letters' place. `q` 0 to 1: they fall and pile up into the first bars. */
+  function rain(x, born, q) {
     states[0].forEach(({ shape }, i) => {
-      const n = Math.ceil(MONTHS[i][1] / (across === 3 ? 24 : 40) / across) * across, w = shape.long / across, h = shape.thick / (n / across), left = shape.x - shape.long / 2;
-      x.fillStyle = inkOn(0, i);
+      const n = pile(i), wide = across(), w = shape.long / wide, h = shape.thick / (n / wide), left = shape.x - shape.long / 2, hot = hex(inkOn(0, i)), plain = inkOn(0, i) === INK.night;
+      x.fillStyle = INK.night;
       for (let k = 0; k < n; k++) {
-        const odd = Math.sin(i * 91.7 + k * 47.3) * 0.5 + 0.5, u = clamp((q * 1.9 - (k / n) * 0.62 - i * 0.035 - odd * 0.07) / 0.5);
-        if (!u) continue;
-        const fall = u < 0.72 ? (u / 0.72) ** 2 : 1 - 0.07 * Math.sin(((u - 0.72) / 0.28) * Math.PI), land = box.b - (Math.floor(k / across) + 0.5) * h, sky = -H * 0.6 - odd * H * 0.3;
-        const px = mix(W / 2 + (odd - 0.5) * W * 0.5, left + (k % across + 0.5) * w, Math.min(1, u * 1.3) ** 0.6), py = sky + (land - sky) * fall;
-        const fill = ease(clamp((q - 0.8) / 0.2)), r = Math.min(w, h, 34) * 0.43, a = mix(r, w / 2 + 0.4, fill), b = mix(r, h / 2 + 0.4, fill);
+        const odd = Math.sin(i * 91.7 + k * 47.3) * 0.5 + 0.5, u = clamp((q * 1.9 - (k / n) * 0.62 - i * 0.035 - odd * 0.07) / 0.5), [gx, gy] = grains[i][k];
+        const fall = u < 0.72 ? (u / 0.72) ** 2 : 1 - 0.07 * Math.sin(((u - 0.72) / 0.28) * Math.PI), land = box.b - (Math.floor(k / wide) + 0.5) * h, over = Math.min(1, u * 1.38);
+        const px = mix(gx, left + (k % wide + 0.5) * w, over * over * (3 - 2 * over)), py = mix(gy, land, fall) - Math.sin(Math.PI * Math.min(1, u * 2.2)) * H * 0.07 * odd;
+        const fill = ease(clamp((q - 0.8) / 0.2)), r = mix(grain * born, Math.min(w, h, 34) * 0.43, over), a = mix(r, w / 2 + 0.4, fill), b = mix(r, h / 2 + 0.4, fill);
+        if (!plain) x.fillStyle = `rgb(${blend(night, hot, over)})`;
         x.beginPath(); x.roundRect(px - a, py - b, a * 2, b * 2, mix(r, 0, fill)); x.fill();
       }
     });
   }
-  return { layout, draw, rain, get ring() { return ring; } };
+  return { layout, draw, rain, sow, total, get ring() { return ring; } };
 }
 const GAP = 0.014;
 /** The ring again, for a canvas: the same slices, so one can stand in for the other. */
